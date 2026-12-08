@@ -283,6 +283,24 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         Assert.DoesNotContain("secret upstream detail", text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/success")]
+    public async Task Desktop_pages_are_not_served_in_http_mode(string path) {
+        using var response = await _client.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_in_http_mode_says_to_reconnect_and_starts_no_flow() {
+        using var response = await _client.GetAsync("/login");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("reconnect the HaloPSA connector", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Empty(_haloRequests);
+    }
+
     [Fact]
     public async Task Rejected_tool_input_reaches_the_client_with_the_reason() {
         var bearer = await SignInAsync();

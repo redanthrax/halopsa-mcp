@@ -22,7 +22,7 @@ RUN dotnet publish -c Release -o /app/publish --no-restore
 FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine@sha256:2ed709f1f77e0d3fd033bbf28d8b183ad636e0fe7aae11eb6a58c78b5d5ea11c
 
 # Apply Alpine security updates (base image may lag behind apk index).
-RUN apk upgrade --no-cache
+RUN apk upgrade --no-cache && apk add --no-cache tzdata
 
 # Non-root user (alpine has addgroup/adduser, not groupadd/useradd)
 RUN addgroup -g 1001 -S dotnet && adduser -S -u 1001 -G dotnet dotnet

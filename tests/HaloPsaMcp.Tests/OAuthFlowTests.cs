@@ -32,6 +32,7 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         Directory.CreateDirectory(_tempDir);
         SetEnv("MCP_ALLOW_OPEN_DCR", "1");
         SetEnv("MCP_DCR_INITIAL_ACCESS_TOKEN", null);
+        SetEnv("MCP_DCR_ALLOWED_REDIRECT_URIS", RedirectUri);
         SetEnv("MCP_HTTP_STATELESS", null);
         SetEnv("HALOPSA_TOKEN_STORE_BACKEND", null);
         SetEnv("HALOPSA_DPKEY_DIR", Path.Combine(_tempDir, "dp-keys"));
@@ -181,6 +182,19 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         var code = await AuthorizeAndCallbackAsync(clientId, challenge);
         using var tokenResponse = await ExchangeCodeAsync(clientId, code, verifier);
         return (await tokenResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("access_token").GetString()!;
+    }
+
+    [Fact]
+    public async Task Authorize_rejects_a_client_registered_before_its_redirect_left_the_allowlist() {
+        var clientId = await RegisterClientAsync();
+        Environment.SetEnvironmentVariable("MCP_DCR_ALLOWED_REDIRECT_URIS", "https://claude.ai/api/mcp/auth_callback");
+
+        using var authorize = await _client.GetAsync(
+            $"/authorize?client_id={clientId}&redirect_uri={Uri.EscapeDataString(RedirectUri)}" +
+            $"&code_challenge={Pkce().Challenge}&code_challenge_method=S256&state=s");
+
+        Assert.Equal(HttpStatusCode.BadRequest, authorize.StatusCode);
+        Assert.Contains("MCP_DCR_ALLOWED_REDIRECT_URIS", await authorize.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
     [Fact]

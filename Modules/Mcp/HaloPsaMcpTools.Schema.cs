@@ -298,17 +298,12 @@ ORDER BY charge_hours DESC";
             var rows = new List<object>();
             if (hoursResult?.Rows != null) {
                 foreach (var row in hoursResult.Rows) {
-                    int cid = row.TryGetValue("client_id", out var cidVal) && cidVal != null
-                        ? Convert.ToInt32(cidVal, CultureInfo.InvariantCulture) : 0;
-                    int contractId = row.TryGetValue("contract_id", out var ctrVal) && ctrVal != null
-                        ? Convert.ToInt32(ctrVal, CultureInfo.InvariantCulture) : 0;
-                    string name = row.TryGetValue("client_name", out var nVal) ? nVal?.ToString() ?? "" : "";
-                    double charged = row.TryGetValue("charge_hours", out var hVal) && hVal != null
-                        ? Convert.ToDouble(hVal, CultureInfo.InvariantCulture) : 0;
-                    int tickets = row.TryGetValue("ticket_count", out var tVal) && tVal != null
-                        ? Convert.ToInt32(tVal, CultureInfo.InvariantCulture) : 0;
-                    int actions = row.TryGetValue("action_count", out var aVal) && aVal != null
-                        ? Convert.ToInt32(aVal, CultureInfo.InvariantCulture) : 0;
+                    var cid = row.GetInt32("client_id");
+                    var contractId = row.GetInt32("contract_id");
+                    var name = row.GetString("client_name");
+                    var charged = row.GetDouble("charge_hours");
+                    var tickets = row.GetInt32("ticket_count");
+                    var actions = row.GetInt32("action_count");
 
                     double? entitled = null;
                     if (entitlementByContract.TryGetValue(contractId, out var ec)) {

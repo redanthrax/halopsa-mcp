@@ -2,6 +2,7 @@ using System.Diagnostics;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Services;
+using HaloPsaMcp.Modules.Common.Security;
 
 namespace HaloPsaMcp.Modules.Authentication.Middleware;
 
@@ -43,7 +44,7 @@ internal class McpAuthenticationMiddleware {
         if (string.IsNullOrEmpty(token)) {
             _logger.LogWarning(
                 "Auth rejected — no Bearer token | path={Path} method={Method}",
-                context.Request.Path, context.Request.Method);
+                LogValue.Clean(context.Request.Path), LogValue.Clean(context.Request.Method));
             await Reject401(context, appConfig, "unauthorized", "Bearer token required").ConfigureAwait(false);
             return;
         }
@@ -55,7 +56,7 @@ internal class McpAuthenticationMiddleware {
             sw.Stop();
             _logger.LogWarning(
                 "Auth rejected — invalid/expired session | mcp={Hint} path={Path} elapsed={ElapsedMs}ms",
-                hint, context.Request.Path, sw.ElapsedMilliseconds);
+                hint, LogValue.Clean(context.Request.Path), sw.ElapsedMilliseconds);
             await Reject401(context, appConfig, "invalid_token", "Token is invalid or expired").ConfigureAwait(false);
             return;
         }
@@ -73,12 +74,12 @@ internal class McpAuthenticationMiddleware {
         if (expiresIn.TotalMinutes < 0) {
             _logger.LogWarning(
                 "Auth OK but HaloPSA access expired | mcp={Hint} expiresIn={ExpiresIn}m path={Path}",
-                hint, (int)expiresIn.TotalMinutes, context.Request.Path);
+                hint, (int)expiresIn.TotalMinutes, LogValue.Clean(context.Request.Path));
         } else {
             _logger.LogInformation(
                 "Auth OK | mcp={Hint} expiresIn={ExpiresIn}m path={Path} elapsed={ElapsedMs}ms",
                 hint, (int)expiresIn.TotalMinutes,
-                context.Request.Path, sw.ElapsedMilliseconds);
+                LogValue.Clean(context.Request.Path), sw.ElapsedMilliseconds);
         }
 
         if (HaloPsaTokenRefresher.NeedsRefresh(entry.ExpiresAt) &&
@@ -97,7 +98,7 @@ internal class McpAuthenticationMiddleware {
                 sw.Stop();
                 _logger.LogWarning(
                     "Auth rejected — HaloPSA refresh failed | mcp={Hint} path={Path} elapsed={ElapsedMs}ms",
-                    hint, context.Request.Path, sw.ElapsedMilliseconds);
+                    hint, LogValue.Clean(context.Request.Path), sw.ElapsedMilliseconds);
                 await Reject401(
                     context, appConfig, "invalid_token",
                     "HaloPSA session expired — sign in again").ConfigureAwait(false);

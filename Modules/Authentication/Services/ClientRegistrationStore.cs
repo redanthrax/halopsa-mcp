@@ -32,7 +32,7 @@ public sealed class ClientRegistrationStore : IDisposable {
         ILogger<ClientRegistrationStore> logger) {
         var dir = Path.GetDirectoryName(config.HaloPsa.TokenStorePath) ?? ".";
         Directory.CreateDirectory(dir);
-        _filePath = Path.Combine(dir, "clients.json");
+        _filePath = Path.Join(dir, "clients.json");
         _protector = dpProvider.CreateProtector("HaloPsaMcp.ClientRegistrations.v1");
         _logger = logger;
         _ = LoadAsync();

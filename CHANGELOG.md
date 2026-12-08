@@ -13,6 +13,8 @@ All notable changes to this project are documented here. Version numbers match [
 ### Fixed
 - `halopsa_update_ticket` with `user_id` always failed: it queried non-existent `FAULTS` columns and cast `JsonElement` values with `Convert.ToInt32`. It now reads the user's `client_id`/`site_id` from `/api/Users/{id}`
 - `halopsa_get_contract_utilisation` threw `InvalidCastException` whenever the hours query returned rows
+- CodeQL findings: request path and method are stripped of line breaks before logging (log forging); the OAuth token-exchange request/response and port-probe listeners are disposed; `Path.Combine` → `Path.Join`
+- `halopsa_get_contract_utilisation` validates `startDate`/`endDate` as ISO 8601 instead of putting raw input into its SQL
 
 ## [1.0.35] - 2026-12-08
 

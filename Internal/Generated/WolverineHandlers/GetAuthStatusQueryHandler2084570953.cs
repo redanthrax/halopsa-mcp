@@ -6,7 +6,7 @@ namespace Internal.Generated.WolverineHandlers
 {
     // START: GetAuthStatusQueryHandler2084570953
     [global::System.CodeDom.Compiler.GeneratedCode("JasperFx", "1.0.0")]
-    internal sealed class GetAuthStatusQueryHandler2084570953 : Wolverine.Runtime.Handlers.MessageHandler
+    public sealed class GetAuthStatusQueryHandler2084570953 : Wolverine.Runtime.Handlers.MessageHandler
     {
         private readonly HaloPsaMcp.Modules.Authentication.Services.McpAuthenticationService _mcpAuthenticationService;
 

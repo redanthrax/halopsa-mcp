@@ -38,7 +38,7 @@ internal static class StdioHost {
         });
 
         var app = builder.Build();
-        app.MapHaloPsaMcpCommon(startedAt);
+        app.MapHaloPsaMcpCommon(startedAt, McpHostMode.DesktopStdio);
 
         var loginUrl = HaloPsaMcpConstants.GetLoginUrl(appConfig);
         Log.Information("HaloPSA MCP ready (desktop stdio)");

@@ -9,20 +9,20 @@ using System.Net.Http;
 
 namespace Internal.Generated.WolverineHandlers
 {
-    // START: CreateTimesheetQueryHandler159122834
+    // START: UpdateTimesheetCommandHandler2141108390
     [global::System.CodeDom.Compiler.GeneratedCode("JasperFx", "1.0.0")]
-    public sealed class CreateTimesheetQueryHandler159122834 : Wolverine.Runtime.Handlers.MessageHandler
+    public sealed class UpdateTimesheetCommandHandler2141108390 : Wolverine.Runtime.Handlers.MessageHandler
     {
         private readonly HaloPsaMcp.Modules.Authentication.Services.ITokenStore _tokenStore;
         private readonly HaloPsaMcp.Modules.Authentication.Services.McpAuthenticationService _mcpAuthenticationService;
         private readonly HaloPsaMcp.Modules.HaloPsa.Models.HaloPsaConfig _haloPsaConfig;
         private readonly HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaTokenRefresher _haloPsaTokenRefresher;
         private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor _httpContextAccessor;
-        private readonly Microsoft.Extensions.Logging.ILogger<HaloPsaMcp.Modules.HaloPsa.Queries.Timesheets.CreateTimesheetQuery> _loggerForMessage;
+        private readonly Microsoft.Extensions.Logging.ILogger<HaloPsaMcp.Modules.HaloPsa.Commands.Timesheets.UpdateTimesheetCommand> _loggerForMessage;
         private readonly Microsoft.Extensions.Logging.ILogger<HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaClientFactory> _loggerOfHaloPsaClientFactory;
         private readonly System.Net.Http.IHttpClientFactory _httpClientFactory;
 
-        public CreateTimesheetQueryHandler159122834(HaloPsaMcp.Modules.Authentication.Services.ITokenStore tokenStore, HaloPsaMcp.Modules.Authentication.Services.McpAuthenticationService mcpAuthenticationService, HaloPsaMcp.Modules.HaloPsa.Models.HaloPsaConfig haloPsaConfig, HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaTokenRefresher haloPsaTokenRefresher, Microsoft.AspNetCore.Http.IHttpContextAccessor httpContextAccessor, Microsoft.Extensions.Logging.ILogger<HaloPsaMcp.Modules.HaloPsa.Queries.Timesheets.CreateTimesheetQuery> loggerForMessage, Microsoft.Extensions.Logging.ILogger<HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaClientFactory> loggerOfHaloPsaClientFactory, System.Net.Http.IHttpClientFactory httpClientFactory)
+        public UpdateTimesheetCommandHandler2141108390(HaloPsaMcp.Modules.Authentication.Services.ITokenStore tokenStore, HaloPsaMcp.Modules.Authentication.Services.McpAuthenticationService mcpAuthenticationService, HaloPsaMcp.Modules.HaloPsa.Models.HaloPsaConfig haloPsaConfig, HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaTokenRefresher haloPsaTokenRefresher, Microsoft.AspNetCore.Http.IHttpContextAccessor httpContextAccessor, Microsoft.Extensions.Logging.ILogger<HaloPsaMcp.Modules.HaloPsa.Commands.Timesheets.UpdateTimesheetCommand> loggerForMessage, Microsoft.Extensions.Logging.ILogger<HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaClientFactory> loggerOfHaloPsaClientFactory, System.Net.Http.IHttpClientFactory httpClientFactory)
         {
             _tokenStore = tokenStore;
             _mcpAuthenticationService = mcpAuthenticationService;
@@ -38,14 +38,14 @@ namespace Internal.Generated.WolverineHandlers
         {
             var haloPsaClientFactory = new HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaClientFactory(_haloPsaConfig, _mcpAuthenticationService, _tokenStore, _httpClientFactory, _haloPsaTokenRefresher, _loggerOfHaloPsaClientFactory);
             // The actual message body
-            var createTimesheetQuery = (HaloPsaMcp.Modules.HaloPsa.Queries.Timesheets.CreateTimesheetQuery)context.Envelope.Message;
+            var updateTimesheetCommand = (HaloPsaMcp.Modules.HaloPsa.Commands.Timesheets.UpdateTimesheetCommand)context.Envelope.Message;
 
             await HaloPsaMcp.Modules.HaloPsa.Middleware.ToolAuditMiddleware.BeforeAsync(context.Envelope, _httpContextAccessor, _tokenStore, ((Microsoft.Extensions.Logging.ILogger)_loggerForMessage), cancellation).ConfigureAwait(false);
-            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "HaloPsaMcp.Modules.HaloPsa.Handlers.Timesheets.CreateTimesheetQueryHandler");
-            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "HaloPsaMcp.Modules.HaloPsa.Handlers.Timesheets.CreateTimesheetQueryHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("message.handler", "HaloPsaMcp.Modules.HaloPsa.Handlers.Timesheets.UpdateTimesheetCommandHandler");
+            Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "HaloPsaMcp.Modules.HaloPsa.Handlers.Timesheets.UpdateTimesheetCommandHandler");
             
             // The actual message execution
-            var outgoing1 = await HaloPsaMcp.Modules.HaloPsa.Handlers.Timesheets.CreateTimesheetQueryHandler.Handle(createTimesheetQuery, haloPsaClientFactory, _httpContextAccessor).ConfigureAwait(false);
+            var outgoing1 = await HaloPsaMcp.Modules.HaloPsa.Handlers.Timesheets.UpdateTimesheetCommandHandler.Handle(updateTimesheetCommand, haloPsaClientFactory, _httpContextAccessor).ConfigureAwait(false);
 
             
             // Outgoing, cascaded message
@@ -55,7 +55,7 @@ namespace Internal.Generated.WolverineHandlers
         }
     }
 
-    // END: CreateTimesheetQueryHandler159122834
+    // END: UpdateTimesheetCommandHandler2141108390
     
     
 }

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using ModelContextProtocol.AspNetCore;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using HaloPsaMcp.Modules.Common;
 
 namespace HaloPsaMcp.Modules.Mcp;
 
@@ -54,19 +55,14 @@ internal static class McpServerSetup {
             try {
                 var result = await next(context, cancellationToken).ConfigureAwait(false);
                 var status = result.IsError == true ? "error" : "ok";
-                logger.LogInformation(
-                    "tool_audit user={User} tool={Tool} args_hash={ArgsHash} ts={Ts} traceId={TraceId} status={Status}",
-                    user, tool, argsHash, started.ToString("O"), traceId, status);
+                logger.ToolAudit(user, tool, argsHash, started, traceId, status);
                 Activity.Current?.SetTag("mcp.tool", tool);
                 Activity.Current?.SetTag("mcp.tool.args_hash", argsHash);
                 Activity.Current?.SetTag("mcp.tool.status", status);
                 Activity.Current?.SetTag("mcp.user", user);
                 return result;
             } catch (Exception ex) {
-                logger.LogWarning(
-                    ex,
-                    "tool_audit user={User} tool={Tool} args_hash={ArgsHash} ts={Ts} traceId={TraceId} status={Status}",
-                    user, tool, argsHash, started.ToString("O"), traceId, "exception");
+                logger.ToolAuditFailed(ex, user, tool, argsHash, started, traceId, "exception");
                 Activity.Current?.SetTag("mcp.tool.status", "exception");
                 throw;
             }

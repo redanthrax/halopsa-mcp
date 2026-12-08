@@ -201,9 +201,9 @@ internal partial class HaloPsaMcpTools {
 
             string sizeWarning = "";
             if (responseSizeKB > 500) {
-                sizeWarning = "\n\n" + string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.LargeResponseWarningTemplate, responseSizeKB);
+                sizeWarning = "\n\n" + string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.LargeResponseWarningFormat, responseSizeKB);
             } else if (responseSizeKB > 100) {
-                sizeWarning = "\n\n" + string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.MediumResponseWarningTemplate, responseSizeKB);
+                sizeWarning = "\n\n" + string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.MediumResponseWarningFormat, responseSizeKB);
             }
 
             if (result.Count == 0 && result.RawResponse != null) {
@@ -211,7 +211,7 @@ internal partial class HaloPsaMcpTools {
             }
 
             string rowCountInfo = result.Count == 1 ? "1 row" : $"{result.Count} rows";
-            return string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.QueryResultTemplate, rowCountInfo, sizeWarning, jsonResponse);
+            return string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.QueryResultFormat, rowCountInfo, sizeWarning, jsonResponse);
         } catch (UnauthorizedAccessException) {
             return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
         } catch (TaskCanceledException) {
@@ -220,7 +220,7 @@ internal partial class HaloPsaMcpTools {
             return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
         } catch (Exception ex) {
             var hint = HaloPsaMcpConstants.BuildColumnHint(ex.Message, sql, catalog);
-            return string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.QueryFailedTemplate, ex.Message)
+            return string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.QueryFailedFormat, ex.Message)
                 + hint
                 + $"\nlogin_url={HaloPsaMcpConstants.GetLoginUrl(appConfig)}";
         }
@@ -274,7 +274,7 @@ internal partial class HaloPsaMcpTools {
         var examplesText = string.Join("\n\n", HaloPsaSchema.ExampleQueries.Select((q, i) =>
             $"### Example {i + 1}\n```sql\n{q}\n```"));
 
-        return string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.SchemaTemplate,
+        return string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.SchemaFormat,
             string.Join("\n", HaloPsaSchema.ImportantNotes.Select(n => $"- {n}")),
             statusListText,
             agentListText,
@@ -339,13 +339,13 @@ internal partial class HaloPsaMcpTools {
         } catch (HttpRequestException ex) {
             return JsonSerializer.Serialize(new {
                 authenticated = false,
-                error = string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.AuthNetworkErrorTemplate, ex.Message),
+                error = string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.AuthNetworkErrorFormat, ex.Message),
                 login_url = HaloPsaMcpConstants.GetLoginUrl(appConfig)
             }, IndentedJsonOptions);
         } catch (Exception ex) {
             return JsonSerializer.Serialize(new {
                 authenticated = false,
-                error = string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.AuthFailedTemplate, ex.Message),
+                error = string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.AuthFailedFormat, ex.Message),
                 login_url = HaloPsaMcpConstants.GetLoginUrl(appConfig)
             }, IndentedJsonOptions);
         }
@@ -535,7 +535,7 @@ internal partial class HaloPsaMcpTools {
 
             string sizeWarning = "";
             if (responseSizeKB > 100) {
-                sizeWarning = "\n\n" + string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.ListLargeResponseWarningTemplate, responseSizeKB);
+                sizeWarning = "\n\n" + string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.ListLargeResponseWarningFormat, responseSizeKB);
             }
 
             return $"{jsonResponse}{sizeWarning}";
@@ -685,7 +685,7 @@ internal partial class HaloPsaMcpTools {
 
             string sizeWarning = "";
             if (responseSizeKB > 100) {
-                sizeWarning = "\n\n" + string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.ActionsLargeResponseWarningTemplate, responseSizeKB);
+                sizeWarning = "\n\n" + string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.ActionsLargeResponseWarningFormat, responseSizeKB);
             }
 
             return $"{jsonResponse}{sizeWarning}";

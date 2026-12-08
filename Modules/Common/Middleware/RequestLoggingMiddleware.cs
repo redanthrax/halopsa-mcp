@@ -45,8 +45,8 @@ internal class RequestLoggingMiddleware {
                       : statusCode >= 400 ? LogLevel.Warning
                       : LogLevel.Information;
 
-            _logger.Log(level,
-                "HTTP {Method} {Path} → {StatusCode} | req={RequestBytes}B res={ResponseBytes}B elapsed={ElapsedMs}ms",
+            _logger.HttpRequestCompleted(
+                level,
                 LogValue.Clean(context.Request.Method),
                 LogValue.Clean(context.Request.Path),
                 statusCode,

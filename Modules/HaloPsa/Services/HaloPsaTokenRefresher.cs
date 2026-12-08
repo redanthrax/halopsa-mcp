@@ -45,7 +45,7 @@ public sealed class HaloPsaTokenRefresher {
     /// </summary>
     public async Task<(string AccessToken, string RefreshToken, long ExpiresAt)> EnsureFreshAsync(
         string sessionLockKey,
-        string? mcpSessionToken,
+        string? sessionId,
         string accessToken,
         string refreshToken,
         long expiresAt,
@@ -64,8 +64,8 @@ public sealed class HaloPsaTokenRefresher {
         var gate = _locks.GetOrAdd(sessionLockKey, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try {
-            if (!string.IsNullOrEmpty(mcpSessionToken)) {
-                var stored = await _tokenStore.GetTokenAsync(mcpSessionToken, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrEmpty(sessionId)) {
+                var stored = await _tokenStore.GetSessionAsync(sessionId, cancellationToken).ConfigureAwait(false);
                 if (stored is not null) {
                     accessToken = stored.AccessToken;
                     refreshToken = stored.RefreshToken;
@@ -84,16 +84,16 @@ public sealed class HaloPsaTokenRefresher {
             try {
                 var refreshed = await RefreshWithHaloPsaAsync(refreshToken, cancellationToken).ConfigureAwait(false);
                 onRefreshed?.Invoke(refreshed.AccessToken, refreshed.RefreshToken, refreshed.ExpiresAt);
-                if (!string.IsNullOrEmpty(mcpSessionToken)) {
+                if (!string.IsNullOrEmpty(sessionId)) {
                     await _tokenStore.UpdateSessionTokensAsync(
-                        mcpSessionToken,
+                        sessionId,
                         refreshed.AccessToken,
                         refreshed.RefreshToken,
                         refreshed.ExpiresAt).ConfigureAwait(false);
                 }
                 return refreshed;
             } catch (HttpRequestException ex) when (HaloPsaResponseSanitizer.IsTokenRefreshFailure(ex)) {
-                await InvalidateSessionAfterRefreshFailureAsync(mcpSessionToken).ConfigureAwait(false);
+                await InvalidateSessionAfterRefreshFailureAsync(sessionId).ConfigureAwait(false);
                 throw;
             }
         } finally {
@@ -101,28 +101,26 @@ public sealed class HaloPsaTokenRefresher {
         }
     }
 
-    private async Task InvalidateSessionAfterRefreshFailureAsync(string? mcpSessionToken) {
-        if (string.IsNullOrEmpty(mcpSessionToken)) {
+    private async Task InvalidateSessionAfterRefreshFailureAsync(string? sessionId) {
+        if (string.IsNullOrEmpty(sessionId)) {
             return;
         }
-        if (await _tokenStore.InvalidateSessionAsync(mcpSessionToken).ConfigureAwait(false)) {
+        if (await _tokenStore.InvalidateSessionAsync(sessionId).ConfigureAwait(false)) {
             _logger.LogWarning(
-                "MCP session removed after HaloPSA refresh failure | mcp={Hint}",
-                SecretRedactor.Hint(mcpSessionToken));
+                "MCP session removed after HaloPSA refresh failure | session={Hint}",
+                SecretRedactor.Hint(sessionId));
         }
     }
 
     /// <summary>
     /// Refresh HaloPSA tokens for an MCP session during OAuth refresh_token grant handling.
-    /// Caller is responsible for MCP refresh-token rotation after this returns.
     /// </summary>
     public Task<(string AccessToken, string RefreshToken, long ExpiresAt)> RefreshSessionAsync(
-        string mcpAccessToken,
         UserTokenEntry session,
         CancellationToken cancellationToken = default) =>
         EnsureFreshAsync(
-            mcpAccessToken,
-            mcpAccessToken,
+            session.SessionId,
+            session.SessionId,
             session.AccessToken,
             session.RefreshToken,
             session.ExpiresAt,

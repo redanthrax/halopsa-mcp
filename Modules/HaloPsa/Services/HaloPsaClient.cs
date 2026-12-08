@@ -12,7 +12,7 @@ public class HaloPsaClient {
     private readonly HttpClient _httpClient;
     private readonly HaloPsaTokenRefresher _tokenRefresher;
     private readonly string? _sessionLockKey;
-    private readonly string? _mcpSessionToken;
+    private readonly string? _sessionId;
     private readonly ILogger<HaloPsaClient>? _logger;
 
     public HaloPsaClient(
@@ -20,13 +20,13 @@ public class HaloPsaClient {
         HttpClient httpClient,
         HaloPsaTokenRefresher tokenRefresher,
         string? sessionLockKey = null,
-        string? mcpSessionToken = null,
+        string? sessionId = null,
         ILogger<HaloPsaClient>? logger = null) {
         _config = config;
         _httpClient = httpClient;
         _tokenRefresher = tokenRefresher;
         _sessionLockKey = sessionLockKey;
-        _mcpSessionToken = mcpSessionToken;
+        _sessionId = sessionId;
         _logger = logger;
     }
 
@@ -38,10 +38,10 @@ public class HaloPsaClient {
         if (!string.IsNullOrEmpty(_config.DirectRefreshToken) &&
             _config.DirectTokenExpiresAt.HasValue &&
             HaloPsaTokenRefresher.NeedsRefresh(_config.DirectTokenExpiresAt.Value)) {
-            var lockKey = _sessionLockKey ?? _mcpSessionToken ?? _config.DirectRefreshToken!;
+            var lockKey = _sessionLockKey ?? _sessionId ?? _config.DirectRefreshToken!;
             var refreshed = await _tokenRefresher.EnsureFreshAsync(
                 lockKey,
-                _mcpSessionToken,
+                _sessionId,
                 _config.DirectToken,
                 _config.DirectRefreshToken,
                 _config.DirectTokenExpiresAt.Value,

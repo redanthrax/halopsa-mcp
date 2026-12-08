@@ -234,6 +234,8 @@ Production checklist:
 | `MCP_METRICS_TOKEN` | _(unset)_ | Optional bearer token required for `/metrics` |
 | `MCP_HTTP_STATELESS` | auto | `1`/`0`/`auto` — stateless Streamable HTTP (no `Mcp-Session-Id` affinity). **Auto: enabled when `HALOPSA_TOKEN_STORE_BACKEND=redis`.** Required for multi-replica + server-to-server MCP callers (Claude.ai org connector). When off, clients using the initialize handshake get a session and clients on the 2026-07-28 protocol revision or later are served statelessly on the same endpoint. |
 | `MCP_HTTP_IDLE_TIMEOUT_MINUTES` | `120` | When not stateless: idle TTL for initialize-handshake sessions before 404 |
+| `MCP_ACCESS_TOKEN_TTL_SECONDS` | `3600` | Lifetime of an MCP bearer token (300–86400). Clients renew it with their refresh token |
+| `MCP_SESSION_MAX_AGE_DAYS` | `30` | Absolute session lifetime from sign-in (1–365); after it, refresh fails and the user signs in again (desktop stdio included) |
 | `HALOPSA_DPKEY_DIR` | `./data/dp-keys` | DataProtection key ring |
 | `HTTP_PORT` | `3000` | Listener port |
 | `AUTH_BASE_URL` | `http://localhost:3000` | External base URL — used in OAuth callbacks and `WWW-Authenticate`. The HaloPSA redirect URI is always `${AUTH_BASE_URL}/callback`. |
@@ -260,7 +262,7 @@ Production checklist:
 ## Security Posture
 
 - OAuth 2.1 Authorization Code + PKCE
-- Distinct rotating refresh tokens (`mcr_*`); bearer (`mcp_*`) stable across rotation
+- Short-lived bearer tokens (`mcp_*`, 1 hour by default) and one-time rotating refresh tokens (`mcr_*`); replaying a rotated refresh token revokes the session, and sessions end after 30 days
 - Dynamic Client Registration optionally gated by Initial Access Token
 - SQL allowlist (`SqlGuard`) on `halopsa_query`: only `SELECT`/`WITH … SELECT`, no comments/`;`/DDL/DML/EXEC, 8000-char cap
 - HSTS + ForwardedHeaders enabled in HTTP mode

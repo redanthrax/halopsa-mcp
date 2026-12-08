@@ -105,6 +105,8 @@ persistence:
 
 # HaloPSA Configuration
 halopsa:
+  # IANA time zone of the organisation (e.g. America/Los_Angeles). Unset = UTC.
+  timezone: ""
   # Your HaloPSA instance URL (e.g., https://your-tenant.halopsa.com)
   url: "https://your-instance.halopsa.com"
   

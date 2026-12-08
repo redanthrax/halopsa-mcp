@@ -145,6 +145,13 @@ If you expose this to the public internet, front it with a TLS-terminating rever
 
 The Helm chart at `helm/halopsa-mcp/` ships with hardened defaults: read-only root filesystem, `seccompProfile: RuntimeDefault`, no auto-mounted SA token, **NetworkPolicy enabled by default**, PodDisruptionBudget, and a generated Secret for `dcrInitialAccessToken` / client secret / Redis connection.
 
+The chart isn't published to a chart repository; install it from a checkout of the [release](https://github.com/redanthrax/halopsa-mcp/releases) tag you deploy. The chart's `appVersion` matches that release, so the default image tag is the same version:
+
+```bash
+git clone --depth 1 --branch vX.Y.Z https://github.com/redanthrax/halopsa-mcp.git
+cd halopsa-mcp
+```
+
 ```bash
 helm upgrade --install halopsa-mcp helm/halopsa-mcp/ \
   --namespace halopsa-mcp --create-namespace \

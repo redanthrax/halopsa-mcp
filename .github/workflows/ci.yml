@@ -43,6 +43,15 @@ jobs:
       - name: Test
         run: dotnet test tests/HaloPsaMcp.Tests/HaloPsaMcp.Tests.csproj --configuration Release --no-build --verbosity normal
 
+      - name: Wolverine generated code is current
+        run: |
+          scripts/wolverine-codegen.sh
+          if [[ -n "$(git status --porcelain -- Internal)" ]]; then
+            git status --short -- Internal
+            echo "::error::Internal/Generated is stale: run scripts/wolverine-codegen.sh and commit the result"
+            exit 1
+          fi
+
       - name: Vulnerable package scan
         run: |
           set -euo pipefail

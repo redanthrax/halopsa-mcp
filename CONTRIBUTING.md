@@ -8,7 +8,7 @@ Please read our [Code of Conduct](CODE_OF_CONDUCT.md) before participating.
 
 ### Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- [.NET 11 SDK](https://dotnet.microsoft.com/download)
 - A HaloPSA tenant with an OAuth API application (see [README.md](README.md#halopsa-setup))
 
 ### Local setup
@@ -46,6 +46,14 @@ dotnet run -- --http
 | `helm/halopsa-mcp/` | Kubernetes deployment chart |
 
 Handlers live in `Modules/HaloPsa/Handlers/` and are invoked by Wolverine from MCP tools. Prefer adding business logic in handlers rather than in the tool layer.
+
+Wolverine runs in `TypeLoadMode.Static`: the handler code it dispatches through is pre-generated into `Internal/Generated/`. After adding, removing or changing a handler (including its parameters or the services it takes), regenerate and commit the result:
+
+```bash
+scripts/wolverine-codegen.sh
+```
+
+The app fails at startup with `MissingPreBuiltTypesException` if a handler has no generated code, and CI fails if `Internal/Generated/` is stale.
 
 ## Making changes
 

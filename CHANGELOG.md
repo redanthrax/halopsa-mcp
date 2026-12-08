@@ -5,6 +5,8 @@ All notable changes to this project are documented here. Version numbers match [
 ## [Unreleased]
 
 ### Changed
+- The Helm chart defaults `dcrAllowedRedirectUris` to the Claude callbacks and adds `dcrAllowAnyRedirect`
+- docker-compose defaults `MCP_ALLOW_OPEN_DCR` to 0 (1 silently overrode a configured initial access token) and publishes on 127.0.0.1 only
 - `scripts/local-mcp.sh` runs the working tree as a local stdio MCP server in Docker for testing against a real tenant (see CONTRIBUTING)
 - `HALOPSA_LOG_UPSTREAM_ERRORS=1` (off by default) logs a cleaned 500-character excerpt of HaloPSA 4xx response bodies to diagnose rejected requests
 - CI fails when the CHANGELOG version and the Helm chart `version`/`appVersion` disagree; the release workflow also checks the tag and creates the GitHub release from the CHANGELOG section
@@ -30,6 +32,8 @@ All notable changes to this project are documented here. Version numbers match [
 - README: the Helm chart is installed from a checkout of the release tag (it isn't published to a chart repository)
 
 ### Fixed
+- **Security:** `--http` now refuses to start with open client registration and no redirect allowlist. The startup check promised in SECURITY.md never ran, so a default deployment let anyone register a client with their own redirect URI and phish users into issuing MCP tokens to it. Set `MCP_DCR_ALLOWED_REDIRECT_URIS` or `MCP_DCR_INITIAL_ACCESS_TOKEN`; `MCP_DCR_ALLOW_ANY_REDIRECT=1` skips the check for local testing
+- **Security:** `/authorize` enforces `MCP_DCR_ALLOWED_REDIRECT_URIS` too, so tightening it cuts off clients registered before the change
 - `halopsa_query` reported "0 rows" for every result: HaloPSA returns the rows under `report.rows`, and only a top-level `rows` was read. Both shapes are read now, which also fixes `halopsa_get_contract_utilisation`'s hours
 - `halopsa_get_outcomes` returned only IDs and colours: the field list didn't include HaloPSA's `outcome` name field
 - `halopsa_create_ticket` never worked: it sent a single JSON object, but HaloPSA's `POST /api/Tickets` requires an array. It also gains optional `category` and `impact`, which tenants can make mandatory, and reports the new ticket's ID when HaloPSA returns an array

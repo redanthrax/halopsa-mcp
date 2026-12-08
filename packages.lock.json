@@ -32,12 +32,6 @@
         "resolved": "3.11.1",
         "contentHash": "WZL9g2+9NPICW4Es6zjIBj4mmKxAnI8RCru3gAZUliCMZPnuaxRynXq4cXoU+IYvI7kXY4ydSrrJ1R9EEHr+Lw=="
       },
-      "Microsoft.SqlServer.TransactSql.ScriptDom": {
-        "type": "Direct",
-        "requested": "[180.154.0, )",
-        "resolved": "180.154.0",
-        "contentHash": "epYZJ+0ZSx/u1KZwF8e8wfqPO3KS67EijVJi+EgveLuQaU3a4GRNP5R6kOUrGBv8K+kDpAtCcGBjn5c9NwWW6A=="
-      },
       "ModelContextProtocol": {
         "type": "Direct",
         "requested": "[2.4.1, )",

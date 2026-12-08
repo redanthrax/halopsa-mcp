@@ -153,11 +153,9 @@ internal sealed class SchemaCatalogService {
             if (table.Name.Contains(term, StringComparison.OrdinalIgnoreCase)) {
                 hits.Add(new SearchHit(table.Name, table.Domain, table.RowCount, "table", table.Name));
             }
-            foreach (var col in table.Columns) {
-                if (col.Name.Contains(term, StringComparison.OrdinalIgnoreCase)) {
-                    hits.Add(new SearchHit(table.Name, table.Domain, table.RowCount, "column", col.Name));
-                }
-            }
+            hits.AddRange(table.Columns
+                .Where(col => col.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
+                .Select(col => new SearchHit(table.Name, table.Domain, table.RowCount, "column", col.Name)));
             if (hits.Count >= limit * 4) {
                 break;
             }

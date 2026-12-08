@@ -92,11 +92,9 @@ internal sealed class RedisOAuthFlowStore : IOAuthFlowStore {
 
     private int PruneIndex(RedisKey indexKey, string valuePrefix) {
         var removed = 0;
-        foreach (var member in _db.SetMembers(indexKey)) {
-            if (!_db.KeyExists(valuePrefix + member.ToString())) {
-                _db.SetRemove(indexKey, member);
-                removed++;
-            }
+        foreach (var member in _db.SetMembers(indexKey).Where(m => !_db.KeyExists(valuePrefix + m))) {
+            _db.SetRemove(indexKey, member);
+            removed++;
         }
         return removed;
     }

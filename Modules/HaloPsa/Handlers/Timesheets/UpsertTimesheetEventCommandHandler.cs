@@ -15,15 +15,9 @@ public static class UpsertTimesheetEventCommandHandler {
         var result = await client.PostAsync<JsonElement>("/api/TimesheetEvent", payload, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         int? eventId = null;
-        if (result.ValueKind == JsonValueKind.Array && result.GetArrayLength() > 0) {
-            var first = result[0];
-            if (first.TryGetProperty("id", out var idProp)) {
-                eventId = idProp.GetInt32();
-            }
-        } else if (result.ValueKind == JsonValueKind.Object) {
-            if (result.TryGetProperty("id", out var idProp)) {
-                eventId = idProp.GetInt32();
-            }
+        var created = result.ValueKind == JsonValueKind.Array && result.GetArrayLength() > 0 ? result[0] : result;
+        if (created.ValueKind == JsonValueKind.Object && created.TryGetProperty("id", out var idProp)) {
+            eventId = idProp.GetInt32();
         }
         return new UpsertTimesheetEventResult(eventId);
     }

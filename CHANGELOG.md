@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Version numbers match [
 
 ## [Unreleased]
 
+### Changed
+- Tool descriptions no longer tell every user's model that the user is in Pacific Time, and timesheet `utcOffset` no longer defaults to 480 (PST, which is also wrong during daylight time). Set `HALOPSA_TIMEZONE` (IANA id) to name the organisation's time zone in the session instructions and to compute an omitted `utcOffset` for the timesheet's date; unset means UTC. The image now includes `tzdata`
+- The bundled HaloPSA schema catalog and ERDs no longer include one tenant's custom fields and custom tables
+
 ## [1.0.36] - 2026-12-08
 
 ### Changed

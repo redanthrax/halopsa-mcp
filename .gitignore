@@ -143,3 +143,6 @@ test-mcp.sh
 !helm/**/*.tgz
 
 .crush
+
+# Claude Code local state and agent worktrees
+.claude/

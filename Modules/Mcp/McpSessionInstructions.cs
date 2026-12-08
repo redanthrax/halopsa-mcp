@@ -14,7 +14,7 @@ internal static class McpSessionInstructions {
             return string.Format(
                 System.Globalization.CultureInfo.InvariantCulture,
                 AuthenticatedFormat,
-                config.HaloPsa.Url);
+                config.HaloPsa.Url) + TimeZoneNote();
         }
 
         return mode == McpHostMode.DesktopStdio
@@ -28,7 +28,7 @@ internal static class McpSessionInstructions {
             return string.Format(
                 System.Globalization.CultureInfo.InvariantCulture,
                 AuthenticatedFormat,
-                config.HaloPsa.Url);
+                config.HaloPsa.Url) + TimeZoneNote();
         }
 
         var authenticated = await tokenStore.HasValidTokensAsync(cancellationToken).ConfigureAwait(false);
@@ -46,6 +46,11 @@ internal static class McpSessionInstructions {
         var token = authHeader["Bearer ".Length..];
         return await tokenStore.IsValidSessionAsync(token, cancellationToken).ConfigureAwait(false);
     }
+
+    private static string TimeZoneNote() =>
+        OrgTimeZone.Configured is { } zone
+            ? $"\nThe organisation's time zone is {zone.Id}. HaloPSA stores datetimes in UTC: convert users' local times to UTC."
+            : "";
 
     private const string AuthenticatedTemplate = """
         HaloPSA MCP session is active for {0}.

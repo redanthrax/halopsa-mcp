@@ -13,7 +13,7 @@ internal static class HaloPsaSchema
     public static readonly string[] ImportantNotes = [
         "WORKFLOW: When you don't know which table or column holds a concept, ALWAYS call halopsa_db_search FIRST (e.g. db_search('elapsed'), db_search('contract hours'), db_search('satisfaction')). Do not try information_schema queries before halopsa_db_search.",
         "DEEPER SCHEMA: For full reference docs and ERDs use halopsa_db_reference and halopsa_db_erd. catalog.json column-level detail is via halopsa_db_columns.",
-        "All datetimes are stored in UTC. The user is in Pacific Time (UTC-8 standard / UTC-7 DST). Always convert local times to UTC for WHERE clauses (e.g. user's 'today March 4' = UTC range 2026-03-04T08:00:00Z to 2026-03-05T07:59:59Z).",
+        "All datetimes are stored in UTC. Always convert the user's local times to UTC for WHERE clauses (e.g. user's 'today March 4' = UTC range 2026-03-04T08:00:00Z to 2026-03-05T07:59:59Z).",
         "Default scope: current calendar month in UTC unless the user specifies otherwise.",
         "FDeleted='False' is a STRING comparison, not integer.",
         "Closed tickets have Status=9. Never use the Fclosed column (broken). Close date is `datecleared`, not `Closeddate`.",

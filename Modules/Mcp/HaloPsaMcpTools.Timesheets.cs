@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Commands.Timesheets;
 using HaloPsaMcp.Modules.HaloPsa.Models;
@@ -28,7 +29,7 @@ internal partial class HaloPsaMcpTools {
         AppConfig appConfig,
         IMessageBus bus,
         [Description("Timesheet ID (get from halopsa_get_timesheet or halopsa_query)")] int id,
-        [Description("Timezone offset in minutes from UTC. Pacific Standard=480, Pacific Daylight=420")] int utcOffset = 480,
+        [Description("Minutes behind UTC (UTC-8 = 480, UTC+1 = -60). Omit to use the server's configured time zone, or UTC")] int? utcOffset = null,
         [Description("Shift start time in UTC ISO 8601 (e.g. 2026-03-02T15:30:00Z)")] string? startTime = null,
         [Description("Shift end time in UTC ISO 8601 (e.g. 2026-03-02T23:30:00Z)")] string? endTime = null,
         [Description("Submit timesheet for manager approval")] bool submitApproval = false,
@@ -37,7 +38,7 @@ internal partial class HaloPsaMcpTools {
         [Description("Revert a previously submitted approval")] bool revertApproval = false,
         CancellationToken cancellationToken = default) =>
         Invoke<UpdateTimesheetResult>(bus, appConfig,
-            new UpdateTimesheetCommand(id, utcOffset, startTime, endTime, submitApproval, approve, reject, revertApproval),
+            new UpdateTimesheetCommand(id, utcOffset ?? OrgTimeZone.UtcOffsetMinutes(DateTimeOffset.UtcNow), startTime, endTime, submitApproval, approve, reject, revertApproval),
             r => !r.Exists
                 ? ToJson(new {
                     success = false,
@@ -111,12 +112,13 @@ internal partial class HaloPsaMcpTools {
         IMessageBus bus,
         [Description("Agent ID (required)")] int agentId,
         [Description("Date of the timesheet day in UTC ISO 8601 (e.g. 2026-03-04T00:00:00Z)")] string date,
-        [Description("Shift start time in UTC ISO 8601 (e.g. 2026-03-04T15:30:00Z for 7:30 AM Pacific)")] string? startTime = null,
-        [Description("Shift end time in UTC ISO 8601 (e.g. 2026-03-04T23:30:00Z for 3:30 PM Pacific)")] string? endTime = null,
-        [Description("Timezone offset in minutes from UTC. Pacific Standard=480, Pacific Daylight=420")] int utcOffset = 480,
+        [Description("Shift start time in UTC ISO 8601 (e.g. 2026-03-04T15:30:00Z)")] string? startTime = null,
+        [Description("Shift end time in UTC ISO 8601 (e.g. 2026-03-04T23:30:00Z)")] string? endTime = null,
+        [Description("Minutes behind UTC (UTC-8 = 480, UTC+1 = -60). Omit to use the server's configured time zone, or UTC")] int? utcOffset = null,
         CancellationToken cancellationToken = default) =>
         InvokeJson<CreateTimesheetCommand, CreateTimesheetResult>(bus, appConfig,
-            new CreateTimesheetCommand(agentId, date, startTime, endTime, utcOffset),
+            new CreateTimesheetCommand(agentId, date, startTime, endTime, utcOffset ?? OrgTimeZone.UtcOffsetMinutes(
+                DateTimeOffset.TryParse(date, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var day) ? day : DateTimeOffset.UtcNow)),
             r => r.Data, cancellationToken);
 
     [McpServerTool]

@@ -14,7 +14,7 @@ internal static class MetricsEndpoint {
             return;
         }
 
-        app.MapGet("/metrics", (
+        app.MapGet("/metrics", async (
             ITokenStore tokens,
             IOAuthFlowStore oauth,
             ClientRegistrationStore clients,
@@ -26,8 +26,8 @@ internal static class MetricsEndpoint {
             var uptime = (long)(DateTime.UtcNow - startedAt).TotalSeconds;
             var sb = new StringBuilder(512);
             AppendGauge(sb, "halopsa_mcp_uptime_seconds", uptime);
-            AppendGauge(sb, "halopsa_mcp_sessions_total", tokens.SessionCount);
-            AppendGauge(sb, "halopsa_mcp_sessions_active", tokens.ActiveSessionCount);
+            AppendGauge(sb, "halopsa_mcp_sessions_total", await tokens.GetSessionCountAsync(http.RequestAborted).ConfigureAwait(false));
+            AppendGauge(sb, "halopsa_mcp_sessions_active", await tokens.GetActiveSessionCountAsync(http.RequestAborted).ConfigureAwait(false));
             AppendGauge(sb, "halopsa_mcp_oauth_pending", oauth.PendingCount);
             AppendGauge(sb, "halopsa_mcp_oauth_completed", oauth.CompletedCount);
             AppendGauge(sb, "halopsa_mcp_dcr_clients", clients.Count);

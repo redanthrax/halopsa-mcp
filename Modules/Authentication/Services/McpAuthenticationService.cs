@@ -23,13 +23,11 @@ public class McpAuthenticationService {
     }
 
     /// <summary>Validates the supplied MCP session token (local lookup only).</summary>
-    public Task<bool> ValidateTokenAsync(string mcpToken) {
-        return Task.FromResult(_storage.IsValidSession(mcpToken));
-    }
+    public Task<bool> ValidateTokenAsync(string mcpToken) => _storage.IsValidSessionAsync(mcpToken);
 
-    public Task<(bool IsValid, bool FromCache)> ValidateTokenWithCacheInfoAsync(string mcpToken) {
+    public async Task<(bool IsValid, bool FromCache)> ValidateTokenWithCacheInfoAsync(string mcpToken) {
         // Always "from cache" — local lookup, no remote call ever made.
-        return Task.FromResult((_storage.IsValidSession(mcpToken), true));
+        return (await _storage.IsValidSessionAsync(mcpToken).ConfigureAwait(false), true);
     }
 
     /// <summary>Records the MCP session and HaloPSA tokens in the request context.</summary>

@@ -29,7 +29,7 @@ internal sealed class DesktopLoginBootstrapService(
             return;
         }
 
-        if (tokenStore.HasValidTokens()) {
+        if (await tokenStore.HasValidTokensAsync(cancellationToken).ConfigureAwait(false)) {
             return;
         }
 

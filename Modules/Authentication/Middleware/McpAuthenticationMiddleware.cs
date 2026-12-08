@@ -59,7 +59,7 @@ internal class McpAuthenticationMiddleware {
         }
 
         sw.Stop();
-        var entry = tokenStorage.GetToken(token);
+        var entry = await tokenStorage.GetTokenAsync(token, context.RequestAborted).ConfigureAwait(false);
         if (entry is null) {
             await Reject401(context, appConfig, "invalid_token", "Session not found").ConfigureAwait(false);
             return;
@@ -85,7 +85,7 @@ internal class McpAuthenticationMiddleware {
                     entry.ExpiresAt,
                     onRefreshed: null,
                     context.RequestAborted).ConfigureAwait(false);
-                entry = tokenStorage.GetToken(token) ?? entry;
+                entry = await tokenStorage.GetTokenAsync(token, context.RequestAborted).ConfigureAwait(false) ?? entry;
             } catch (HttpRequestException ex) when (HaloPsaResponseSanitizer.IsTokenRefreshFailure(ex)) {
                 sw.Stop();
                 _logger.AuthRefreshFailed(hint, LogValue.Clean(context.Request.Path), sw.ElapsedMilliseconds);

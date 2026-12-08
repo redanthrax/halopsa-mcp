@@ -23,11 +23,11 @@ internal static class McpServerSetup {
         });
 
     internal static void ConfigureHttpSessionInstructions(HttpServerTransportOptions options) {
-        options.ConfigureSessionOptions = (context, mcpOptions, cancellationToken) => {
+        options.ConfigureSessionOptions = async (context, mcpOptions, cancellationToken) => {
             var config = context.RequestServices.GetRequiredService<AppConfig>();
             var tokenStore = context.RequestServices.GetRequiredService<ITokenStore>();
-            mcpOptions.ServerInstructions = McpSessionInstructions.BuildForHttpSession(context, config, tokenStore);
-            return Task.CompletedTask;
+            mcpOptions.ServerInstructions = await McpSessionInstructions
+                .BuildForHttpSessionAsync(context, config, tokenStore, cancellationToken).ConfigureAwait(false);
         };
     }
 
@@ -72,7 +72,9 @@ internal static class McpServerSetup {
         AppConfig config,
         ITokenStore tokenStore) : IConfigureOptions<McpServerOptions> {
         public void Configure(McpServerOptions options) {
-            options.ServerInstructions = McpSessionInstructions.Build(config, tokenStore, McpRuntime.HostMode);
+            // IConfigureOptions is synchronous and runs once at stdio startup.
+            var authenticated = tokenStore.HasValidTokensAsync().GetAwaiter().GetResult();
+            options.ServerInstructions = McpSessionInstructions.Build(config, authenticated, McpRuntime.HostMode);
         }
     }
 

@@ -8,9 +8,9 @@ internal static class McpSessionInstructions {
     private static readonly System.Text.CompositeFormat DesktopUnauthenticatedFormat = System.Text.CompositeFormat.Parse(DesktopUnauthenticatedTemplate);
     private static readonly System.Text.CompositeFormat AuthenticatedFormat = System.Text.CompositeFormat.Parse(AuthenticatedTemplate);
 
-    internal static string Build(AppConfig config, ITokenStore tokenStore, McpHostMode mode) {
+    internal static string Build(AppConfig config, bool authenticated, McpHostMode mode) {
         var loginUrl = HaloPsaMcpConstants.GetLoginUrl(config);
-        if (tokenStore.HasValidTokens()) {
+        if (authenticated) {
             return string.Format(
                 System.Globalization.CultureInfo.InvariantCulture,
                 AuthenticatedFormat,
@@ -22,18 +22,21 @@ internal static class McpSessionInstructions {
             : string.Format(System.Globalization.CultureInfo.InvariantCulture, HttpUnauthenticatedFormat, loginUrl);
     }
 
-    internal static string BuildForHttpSession(HttpContext context, AppConfig config, ITokenStore tokenStore) {
-        if (IsBearerSessionValid(context, tokenStore)) {
+    internal static async Task<string> BuildForHttpSessionAsync(
+        HttpContext context, AppConfig config, ITokenStore tokenStore, CancellationToken cancellationToken) {
+        if (await IsBearerSessionValidAsync(context, tokenStore, cancellationToken).ConfigureAwait(false)) {
             return string.Format(
                 System.Globalization.CultureInfo.InvariantCulture,
                 AuthenticatedFormat,
                 config.HaloPsa.Url);
         }
 
-        return Build(config, tokenStore, McpHostMode.Http);
+        var authenticated = await tokenStore.HasValidTokensAsync(cancellationToken).ConfigureAwait(false);
+        return Build(config, authenticated, McpHostMode.Http);
     }
 
-    internal static bool IsBearerSessionValid(HttpContext context, ITokenStore tokenStore) {
+    internal static async Task<bool> IsBearerSessionValidAsync(
+        HttpContext context, ITokenStore tokenStore, CancellationToken cancellationToken) {
         var authHeader = context.Request.Headers.Authorization.FirstOrDefault();
         if (string.IsNullOrEmpty(authHeader) ||
             !authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) {
@@ -41,7 +44,7 @@ internal static class McpSessionInstructions {
         }
 
         var token = authHeader["Bearer ".Length..];
-        return tokenStore.IsValidSession(token);
+        return await tokenStore.IsValidSessionAsync(token, cancellationToken).ConfigureAwait(false);
     }
 
     private const string AuthenticatedTemplate = """

@@ -23,7 +23,7 @@ internal sealed class CleanupHostedService : BackgroundService {
         while (!stoppingToken.IsCancellationRequested) {
             try {
                 var oauthRemoved = _oauth.CleanExpiredEntries();
-                var pruned = _tokens.PruneExpired();
+                var pruned = await _tokens.PruneExpiredAsync(stoppingToken).ConfigureAwait(false);
                 if (pruned > 0 || oauthRemoved > 0) {
                     _logger.LogInformation(
                         "Periodic cleanup | prunedSessions={Sessions} oauthEntries={OAuth}",

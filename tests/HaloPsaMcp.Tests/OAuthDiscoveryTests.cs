@@ -1,6 +1,5 @@
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
-using HaloPsaMcp.Modules.Common.Security;
 using Xunit;
 
 namespace HaloPsaMcp.Tests;
@@ -78,17 +77,6 @@ public class OAuthDiscoveryTests {
         } finally {
             Environment.SetEnvironmentVariable("MCP_DCR_INITIAL_ACCESS_TOKEN", null);
             Environment.SetEnvironmentVariable("MCP_ALLOW_OPEN_DCR", null);
-        }
-    }
-
-    [Fact]
-    public void EnsureHttpModeSecurity_does_not_throw_without_iat() {
-        Environment.SetEnvironmentVariable("MCP_DCR_INITIAL_ACCESS_TOKEN", null);
-        Environment.SetEnvironmentVariable("MCP_ALLOW_OPEN_DCR", null);
-        try {
-            HttpStartupGuards.EnsureHttpModeSecurity();
-        } finally {
-            Environment.SetEnvironmentVariable("MCP_DCR_INITIAL_ACCESS_TOKEN", null);
         }
     }
 }

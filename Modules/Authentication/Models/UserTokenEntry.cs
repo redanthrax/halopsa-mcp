@@ -8,7 +8,7 @@ namespace HaloPsaMcp.Modules.Authentication.Models;
 /// rotating refresh credential we hand out to the MCP client; it is distinct
 /// from the bearer access token so a stolen bearer cannot be replayed at /token.
 /// </summary>
-public class UserTokenEntry {
+public sealed record UserTokenEntry {
     [JsonPropertyName("access_token")]
     public required string AccessToken { get; init; }
 
@@ -18,6 +18,30 @@ public class UserTokenEntry {
     [JsonPropertyName("expires_at")]
     public required long ExpiresAt { get; init; }
 
+    [JsonPropertyName("session_id")]
+    public string SessionId { get; init; } = string.Empty;
+
+    [JsonPropertyName("created_at")]
+    public long CreatedAt { get; init; }
+
+    [JsonPropertyName("access_expires_at")]
+    public long AccessExpiresAt { get; init; }
+
+    [JsonPropertyName("access_token_hash")]
+    public string? AccessTokenHash { get; init; }
+
+    [JsonPropertyName("mcp_refresh_token_hash")]
+    public string? McpRefreshTokenHash { get; init; }
+
+    [JsonPropertyName("rotated_refresh_token_hashes")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? RotatedRefreshTokenHashes { get; init; }
+
+    /// <summary>Raw refresh token from entries written before tokens were hashed; read only to migrate them.</summary>
     [JsonPropertyName("mcp_refresh_token")]
-    public string? McpRefreshToken { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LegacyMcpRefreshToken { get; init; }
+
+    [JsonIgnore]
+    internal bool IsLegacy => string.IsNullOrEmpty(SessionId);
 }

@@ -24,7 +24,9 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
     private readonly Dictionary<string, string?> _priorEnv = [];
     private readonly bool _priorFallback = TokenStoreRuntime.DisableDefaultFallback;
     private readonly List<HttpRequestMessage> _haloRequests = [];
+    private readonly ManualTimeProvider _clock = new();
     private int _haloTokenCalls;
+    private int _haloExpiresIn = 3600;
     private WebApplication? _app;
     private HttpClient _client = null!;
 
@@ -32,6 +34,7 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         Directory.CreateDirectory(_tempDir);
         SetEnv("MCP_ALLOW_OPEN_DCR", "1");
         SetEnv("MCP_DCR_INITIAL_ACCESS_TOKEN", null);
+        SetEnv("MCP_DCR_ALLOWED_REDIRECT_URIS", RedirectUri);
         SetEnv("MCP_HTTP_STATELESS", null);
         SetEnv("HALOPSA_TOKEN_STORE_BACKEND", null);
         SetEnv("HALOPSA_DPKEY_DIR", Path.Combine(_tempDir, "dp-keys"));
@@ -50,6 +53,7 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         _app = HttpHost.Build([], config, DateTime.UtcNow, "text", builder => {
             builder.WebHost.UseTestServer();
             builder.Services.AddSingleton<IHttpClientFactory>(new SingleHttpClientFactory(new HttpClient(halo)));
+            builder.Services.AddSingleton<TimeProvider>(_clock);
         });
         await _app.StartAsync();
         _client = _app.GetTestClient();
@@ -79,7 +83,7 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         var path = request.RequestUri!.AbsolutePath;
         if (path == "/auth/token") {
             var n = Interlocked.Increment(ref _haloTokenCalls);
-            return Json($$"""{"access_token":"halo_access_{{n}}","refresh_token":"halo_refresh_{{n}}","expires_in":3600}""");
+            return Json($$"""{"access_token":"halo_access_{{n}}","refresh_token":"halo_refresh_{{n}}","expires_in":{{_haloExpiresIn}}}""");
         }
         if (path == "/api/Status") {
             return Json("""[{"id":1,"name":"New"}]""");
@@ -175,12 +179,46 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
     private static async Task<string> ToolTextAsync(HttpResponseMessage response) =>
         (await ToolResultAsync(response)).GetProperty("content")[0].GetProperty("text").GetString()!;
 
-    private async Task<string> SignInAsync() {
+    private async Task<string> SignInAsync() =>
+        (await SignInForTokensAsync()).GetProperty("access_token").GetString()!;
+
+    private async Task<JsonElement> SignInForTokensAsync() {
         var clientId = await RegisterClientAsync();
         var (verifier, challenge) = Pkce();
         var code = await AuthorizeAndCallbackAsync(clientId, challenge);
         using var tokenResponse = await ExchangeCodeAsync(clientId, code, verifier);
-        return (await tokenResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("access_token").GetString()!;
+        Assert.Equal(HttpStatusCode.OK, tokenResponse.StatusCode);
+        return await tokenResponse.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private Task<HttpResponseMessage> RefreshAsync(string refreshToken) =>
+        _client.PostAsync("/token", new FormUrlEncodedContent(new Dictionary<string, string> {
+            ["grant_type"] = "refresh_token",
+            ["refresh_token"] = refreshToken
+        }));
+
+    private static async Task AssertInvalidGrantAsync(HttpResponseMessage response) {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("invalid_grant", body.GetProperty("error").GetString());
+    }
+
+    private static void AssertInvalidToken(HttpResponseMessage response) {
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Contains("error=\"invalid_token\"", response.Headers.WwwAuthenticate.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Authorize_rejects_a_client_registered_before_its_redirect_left_the_allowlist() {
+        var clientId = await RegisterClientAsync();
+        Environment.SetEnvironmentVariable("MCP_DCR_ALLOWED_REDIRECT_URIS", "https://claude.ai/api/mcp/auth_callback");
+
+        using var authorize = await _client.GetAsync(
+            $"/authorize?client_id={clientId}&redirect_uri={Uri.EscapeDataString(RedirectUri)}" +
+            $"&code_challenge={Pkce().Challenge}&code_challenge_method=S256&state=s");
+
+        Assert.Equal(HttpStatusCode.BadRequest, authorize.StatusCode);
+        Assert.Contains("MCP_DCR_ALLOWED_REDIRECT_URIS", await authorize.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -267,5 +305,92 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         var text = result.GetProperty("content")[0].GetProperty("text").GetString()!;
         Assert.Equal("HaloPSA error: POST /api/Tickets failed (400).", text);
         Assert.DoesNotContain("secret upstream detail", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Expired_access_token_is_rejected_without_refreshing_HaloPsa() {
+        _haloExpiresIn = 60;
+        var bearer = await SignInAsync();
+        Assert.Equal(1, _haloTokenCalls);
+
+        _clock.Advance(TimeSpan.FromMinutes(61));
+        using var response = await CallToolAsync(bearer, "halopsa_list_statuses");
+
+        AssertInvalidToken(response);
+        Assert.Equal(1, _haloTokenCalls);
+    }
+
+    [Fact]
+    public async Task Refresh_issues_a_new_access_token_and_replaying_the_old_refresh_token_revokes_the_session() {
+        _haloExpiresIn = 7200;
+        var tokens = await SignInForTokensAsync();
+        Assert.Equal(3600, tokens.GetProperty("expires_in").GetInt32());
+        var oldAccess = tokens.GetProperty("access_token").GetString()!;
+        var oldRefresh = tokens.GetProperty("refresh_token").GetString()!;
+
+        using var refreshed = await RefreshAsync(oldRefresh);
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+        var rotated = await refreshed.Content.ReadFromJsonAsync<JsonElement>();
+        var newAccess = rotated.GetProperty("access_token").GetString()!;
+        Assert.NotEqual(oldAccess, newAccess);
+        Assert.NotEqual(oldRefresh, rotated.GetProperty("refresh_token").GetString());
+        Assert.Equal(3600, rotated.GetProperty("expires_in").GetInt32());
+
+        using (var old = await CallToolAsync(oldAccess, "halopsa_list_statuses")) {
+            AssertInvalidToken(old);
+        }
+        using (var current = await CallToolAsync(newAccess, "halopsa_list_statuses")) {
+            Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+        }
+
+        using var replay = await RefreshAsync(oldRefresh);
+        await AssertInvalidGrantAsync(replay);
+        using var afterRevoke = await CallToolAsync(newAccess, "halopsa_list_statuses");
+        AssertInvalidToken(afterRevoke);
+    }
+
+    [Fact]
+    public async Task Refresh_is_refused_once_the_session_is_older_than_the_maximum_age() {
+        var tokens = await SignInForTokensAsync();
+        var refreshToken = tokens.GetProperty("refresh_token").GetString()!;
+
+        _clock.Advance(TimeSpan.FromDays(31));
+        using var response = await RefreshAsync(refreshToken);
+
+        await AssertInvalidGrantAsync(response);
+        using var again = await RefreshAsync(refreshToken);
+        await AssertInvalidGrantAsync(again);
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/success")]
+    public async Task Desktop_pages_are_not_served_in_http_mode(string path) {
+        using var response = await _client.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_in_http_mode_says_to_reconnect_and_starts_no_flow() {
+        using var response = await _client.GetAsync("/login");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("reconnect the HaloPSA connector", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Empty(_haloRequests);
+    }
+
+    [Fact]
+    public async Task Rejected_tool_input_reaches_the_client_with_the_reason() {
+        var bearer = await SignInAsync();
+
+        using var response = await CallToolAsync(bearer, "halopsa_api_call",
+            new { endpoint = "/api/Report", method = "POST", body = """[{"sql":"SELECT 1"}]""" });
+
+        var result = await ToolResultAsync(response);
+        Assert.True(result.GetProperty("isError").GetBoolean());
+        var text = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+        Assert.StartsWith("Invalid request: POST/PUT to /api/Report is not allowed", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(_haloRequests, r => r.RequestUri!.AbsolutePath.Contains("/api/Report", StringComparison.OrdinalIgnoreCase));
     }
 }

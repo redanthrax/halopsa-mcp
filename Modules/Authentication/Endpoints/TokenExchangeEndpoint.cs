@@ -1,3 +1,4 @@
+using HaloPsaMcp.Modules.Authentication.Models;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Services;
@@ -122,14 +123,14 @@ internal static class TokenExchangeEndpoint {
         }
 
         var expiresAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + (completed.ExpiresIn - 60) * 1000;
-        var (mcpToken, mcpRefresh) = await tokenStorage.CreateSessionAsync(
+        var issued = await tokenStorage.CreateSessionAsync(
             completed.AccessToken, completed.RefreshToken, expiresAt).ConfigureAwait(false);
 
         return Results.Ok(new {
-            access_token = mcpToken,
+            access_token = issued.AccessToken,
             token_type = "Bearer",
-            expires_in = completed.ExpiresIn,
-            refresh_token = mcpRefresh,
+            expires_in = AccessTokenExpiresIn,
+            refresh_token = issued.RefreshToken,
             resource = boundResource
         });
     }
@@ -154,53 +155,57 @@ internal static class TokenExchangeEndpoint {
             });
         }
 
-        var found = await tokenStorage.FindByRefreshTokenAsync(refresh_token).ConfigureAwait(false);
-        if (found is null) {
-            logger.LogWarning("Refresh rejected — unknown refresh token | mcr={Hint}",
-                SecretRedactor.Hint(refresh_token));
-            return Results.BadRequest(new {
-                error = "invalid_grant", error_description = "Unknown or already-rotated refresh token"
-            });
+        // One-time-use rotation: the supplied refresh_token is now invalid; client
+        // must use the new value we return.
+        var redemption = await tokenStorage.RedeemRefreshTokenAsync(refresh_token).ConfigureAwait(false);
+        if (redemption is not { Status: RefreshRedemptionStatus.Rotated, Tokens: { } tokens, Session: { } session }) {
+            switch (redemption.Status) {
+                case RefreshRedemptionStatus.Reused:
+                    logger.LogWarning("Refresh token reuse detected; session revoked | mcr={Hint}",
+                        SecretRedactor.Hint(refresh_token));
+                    return InvalidGrant("Unknown or already-rotated refresh token");
+                case RefreshRedemptionStatus.SessionExpired:
+                    logger.LogInformation("Refresh rejected — session exceeded its maximum age | mcr={Hint}",
+                        SecretRedactor.Hint(refresh_token));
+                    return InvalidGrant("Session expired; sign in again");
+                default:
+                    logger.LogWarning("Refresh rejected — unknown refresh token | mcr={Hint}",
+                        SecretRedactor.Hint(refresh_token));
+                    return InvalidGrant("Unknown or already-rotated refresh token");
+            }
         }
-        var mcpAccessToken = found.Value.Key;
-        var session = found.Value.Value;
-        if (string.IsNullOrEmpty(session.RefreshToken)) {
-            return Results.BadRequest(new {
-                error = "invalid_grant", error_description = "Session has no upstream refresh token"
-            });
+
+        if (!SessionValidity.IsUsable(session)) {
+            await tokenStorage.InvalidateSessionAsync(session.SessionId).ConfigureAwait(false);
+            return InvalidGrant("Session has no upstream refresh token");
         }
 
         try {
-            var refreshed = await tokenRefresher.RefreshSessionAsync(mcpAccessToken, session).ConfigureAwait(false);
-            var expiresIn = Math.Max(
-                1,
-                (int)((refreshed.ExpiresAt - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) / 1000) + 60);
-
-            // One-time-use rotation: the supplied refresh_token is now invalid; client
-            // must use the new value we return.
-            var newMcpRefresh = await tokenStorage.RotateRefreshTokenAsync(
-                mcpAccessToken, refreshed.AccessToken, refreshed.RefreshToken, refreshed.ExpiresAt).ConfigureAwait(false);
-
-            logger.LogInformation("Refresh OK | mcp={Hint} expiresIn={Seconds}s",
-                SecretRedactor.Hint(mcpAccessToken), expiresIn);
-
-            return Results.Ok(new {
-                access_token = mcpAccessToken,
-                token_type = "Bearer",
-                expires_in = expiresIn,
-                refresh_token = newMcpRefresh,
-                resource = OAuthResourceValidation.BindResource(config, resource)
-            });
+            await tokenRefresher.RefreshSessionAsync(session).ConfigureAwait(false);
         } catch (HttpRequestException) {
             // EnsureFreshAsync invalidates on failure; keep an explicit revoke for safety.
-            await tokenStorage.InvalidateSessionAsync(mcpAccessToken).ConfigureAwait(false);
+            await tokenStorage.InvalidateSessionAsync(session.SessionId).ConfigureAwait(false);
             logger.LogError("HaloPSA refresh failed for MCP session | mcp={Hint}",
-                SecretRedactor.Hint(mcpAccessToken));
-            return Results.BadRequest(new {
-                error = "invalid_grant", error_description = "HaloPSA rejected the refresh token"
-            });
+                SecretRedactor.Hint(tokens.AccessToken));
+            return InvalidGrant("HaloPSA rejected the refresh token");
         }
+
+        logger.LogInformation("Refresh OK | mcp={Hint} expiresIn={Seconds}s",
+            SecretRedactor.Hint(tokens.AccessToken), AccessTokenExpiresIn);
+
+        return Results.Ok(new {
+            access_token = tokens.AccessToken,
+            token_type = "Bearer",
+            expires_in = AccessTokenExpiresIn,
+            refresh_token = tokens.RefreshToken,
+            resource = OAuthResourceValidation.BindResource(config, resource)
+        });
     }
+
+    private static int AccessTokenExpiresIn => (int)TokenLifetime.AccessTokenTtl.TotalSeconds;
+
+    private static IResult InvalidGrant(string description) =>
+        Results.BadRequest(new { error = "invalid_grant", error_description = description });
 
     internal sealed class TokenMarker { }
 }

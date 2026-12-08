@@ -100,6 +100,10 @@ spec:
         - name: MCP_ALLOW_OPEN_DCR
           value: "1"
         {{- end }}
+        {{- if .Values.dcrAllowAnyRedirect }}
+        - name: MCP_DCR_ALLOW_ANY_REDIRECT
+          value: "1"
+        {{- end }}
         {{- if ne (toString .Values.mcp.httpStateless) "" }}
         - name: MCP_HTTP_STATELESS
           value: {{ .Values.mcp.httpStateless | quote }}

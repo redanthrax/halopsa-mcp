@@ -1,5 +1,7 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using HaloPsaMcp.Modules.Authentication.Models;
+using Microsoft.AspNetCore.DataProtection;
 using StackExchange.Redis;
 
 namespace HaloPsaMcp.Modules.Authentication.Services;
@@ -13,10 +15,15 @@ internal sealed class RedisOAuthFlowStore : IOAuthFlowStore {
     private static readonly JsonSerializerOptions JsonOptions = new();
 
     private readonly IDatabase _db;
+    private readonly IDataProtector _protector;
     private readonly ILogger<RedisOAuthFlowStore> _logger;
 
-    public RedisOAuthFlowStore(IConnectionMultiplexer redis, ILogger<RedisOAuthFlowStore> logger) {
+    public RedisOAuthFlowStore(
+        IConnectionMultiplexer redis,
+        IDataProtectionProvider dpProvider,
+        ILogger<RedisOAuthFlowStore> logger) {
         _db = redis.GetDatabase();
+        _protector = dpProvider.CreateProtector("HaloPsaMcp.OAuthFlow.v1");
         _logger = logger;
     }
 
@@ -26,7 +33,7 @@ internal sealed class RedisOAuthFlowStore : IOAuthFlowStore {
     public void AddPending(string key, PendingAuth value) {
         var redisKey = PendingPrefix + key;
         var ttl = ExpiryTtl(value.Expires);
-        _db.StringSet(redisKey, JsonSerializer.Serialize(value, JsonOptions), ttl);
+        _db.StringSet(redisKey, Protect(value), ttl);
         _db.SetAdd("halopsa:oauth:pending:index", key);
     }
 
@@ -38,14 +45,14 @@ internal sealed class RedisOAuthFlowStore : IOAuthFlowStore {
             value = null;
             return false;
         }
-        value = JsonSerializer.Deserialize<PendingAuth>((string)raw!, JsonOptions);
+        value = Unprotect<PendingAuth>(raw!);
         return value is not null;
     }
 
     public void AddCompleted(string key, CompletedAuth value) {
         var redisKey = CompletedPrefix + key;
         var ttl = ExpiryTtl(value.Expires);
-        _db.StringSet(redisKey, JsonSerializer.Serialize(value, JsonOptions), ttl);
+        _db.StringSet(redisKey, Protect(value), ttl);
         _db.SetAdd("halopsa:oauth:completed:index", key);
     }
 
@@ -57,7 +64,7 @@ internal sealed class RedisOAuthFlowStore : IOAuthFlowStore {
             value = null;
             return false;
         }
-        value = JsonSerializer.Deserialize<CompletedAuth>((string)raw!, JsonOptions);
+        value = Unprotect<CompletedAuth>(raw!);
         return value is not null;
     }
 
@@ -70,6 +77,17 @@ internal sealed class RedisOAuthFlowStore : IOAuthFlowStore {
             _logger.LogDebug("OAuth flow index prune | removed={Count}", removed);
         }
         return removed;
+    }
+
+    private string Protect<T>(T value) => _protector.Protect(JsonSerializer.Serialize(value, JsonOptions));
+
+    private T? Unprotect<T>(string raw) where T : class {
+        try {
+            return JsonSerializer.Deserialize<T>(_protector.Unprotect(raw), JsonOptions);
+        } catch (Exception ex) when (ex is CryptographicException or JsonException) {
+            _logger.LogWarning("Discarding unreadable OAuth flow entry | type={Type}", typeof(T).Name);
+            return null;
+        }
     }
 
     private int PruneIndex(RedisKey indexKey, string valuePrefix) {

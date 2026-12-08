@@ -10,7 +10,8 @@ public static class ListAssetsQueryHandler
     public static async Task<ListAssetsResult> Handle(
         ListAssetsQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor)
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken)
     {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
         var queryParams = new Dictionary<string, string>
@@ -28,7 +29,7 @@ public static class ListAssetsQueryHandler
             queryParams["search"] = query.Search;
         }
 
-        var result = await client.GetAsync<JsonElement>("/api/Asset", queryParams).ConfigureAwait(false);
+        var result = await client.GetAsync<JsonElement>("/api/Asset", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new ListAssetsResult(result);
     }
 }

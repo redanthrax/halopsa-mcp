@@ -8,13 +8,14 @@ public static class UpdateTicketCommandHandler {
     public static async Task<UpdateTicketResult> Handle(
         UpdateTicketCommand query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor) {
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken) {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
 
         var request = query.Request;
 
         if (request.UserId is int userId) {
-            var user = await client.GetAsync<JsonElement>($"/api/Users/{userId}").ConfigureAwait(false);
+            var user = await client.GetAsync<JsonElement>($"/api/Users/{userId}", cancellationToken: cancellationToken).ConfigureAwait(false);
             if (TryGetInt(user, "client_id") is int clientId) {
                 request = request with { ClientId = clientId };
             }
@@ -24,7 +25,7 @@ public static class UpdateTicketCommandHandler {
         }
 
         var payload = new[] { request };
-        var result = await client.PostAsync<JsonElement>("/api/Tickets", payload).ConfigureAwait(false);
+        var result = await client.PostAsync<JsonElement>("/api/Tickets", payload, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new UpdateTicketResult(Data: result);
     }
 

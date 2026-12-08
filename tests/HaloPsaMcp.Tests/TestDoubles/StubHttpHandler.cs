@@ -10,6 +10,7 @@ internal sealed class StubHttpHandler : HttpMessageHandler {
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken) {
+        cancellationToken.ThrowIfCancellationRequested();
         LastRequest = request;
         LastRequestBody = request.Content is null
             ? null

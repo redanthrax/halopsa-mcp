@@ -18,7 +18,8 @@ public class ExecuteQueryQueryHandlerTests {
             ExecuteQueryQueryHandler.Handle(
                 new ExecuteQueryQuery(sql),
                 fixture.Factory,
-                fixture.ContextAccessor));
+                fixture.ContextAccessor,
+            CancellationToken.None));
 
         Assert.StartsWith("SQL rejected by guard:", ex.Message, StringComparison.Ordinal);
         Assert.Null(fixture.Handler.LastRequest);
@@ -39,7 +40,8 @@ public class ExecuteQueryQueryHandlerTests {
         var result = await ExecuteQueryQueryHandler.Handle(
             new ExecuteQueryQuery("SELECT TOP 1 id FROM faults"),
             fixture.Factory,
-            fixture.ContextAccessor);
+            fixture.ContextAccessor,
+            CancellationToken.None);
 
         Assert.Equal(1, result.Count);
         Assert.Single(result.Rows);

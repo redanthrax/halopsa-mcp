@@ -17,8 +17,10 @@ internal partial class HaloPsaMcpTools {
         AppConfig appConfig,
         IMessageBus bus,
         SchemaCatalogService catalog,
-        [Description("SQL SELECT query. Must include TOP N to limit results.")] string sql) {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        [Description("SQL SELECT query. Must include TOP N to limit results.")] string sql,
+        CancellationToken cancellationToken = default) {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cts.CancelAfter(TimeSpan.FromSeconds(30));
 
         try {
             var result = await bus.InvokeAsync<ExecuteQueryResult>(new ExecuteQueryQuery(sql), cts.Token).ConfigureAwait(false);
@@ -61,7 +63,8 @@ internal partial class HaloPsaMcpTools {
     public static async Task<string> HalopsaGetSchema(
         HaloPsaClientFactory clientFactory,
         IHttpContextAccessor? httpContextAccessor,
-        AppConfig appConfig) {
+        AppConfig appConfig,
+        CancellationToken cancellationToken = default) {
         var client = clientFactory.CreateClient(GetContext(httpContextAccessor));
         if (client == null) {
             return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
@@ -71,7 +74,7 @@ internal partial class HaloPsaMcpTools {
 
         try {
             var statuses = await client.GetAsync<JsonElement>("/api/Status",
-                new Dictionary<string, string> { ["type"] = "0" }).ConfigureAwait(false);
+                new Dictionary<string, string> { ["type"] = "0" }, cancellationToken).ConfigureAwait(false);
             if (statuses.ValueKind == JsonValueKind.Array) {
                 foreach (var s in statuses.EnumerateArray()) {
                     statusList.Add(new StatusInfo(
@@ -82,7 +85,7 @@ internal partial class HaloPsaMcpTools {
             }
 
             var agents = await client.GetAsync<JsonElement>("/api/Agent",
-                new Dictionary<string, string> { ["count"] = "100" }).ConfigureAwait(false);
+                new Dictionary<string, string> { ["count"] = "100" }, cancellationToken).ConfigureAwait(false);
             if (agents.ValueKind == JsonValueKind.Array) {
                 foreach (var a in agents.EnumerateArray()) {
                     agentList.Add(new AgentInfo(

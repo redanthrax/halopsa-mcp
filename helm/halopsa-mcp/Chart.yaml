@@ -2,8 +2,8 @@ apiVersion: v2
 name: halopsa-mcp
 description: A Helm chart for HaloPSA MCP Server with OAuth authentication
 type: application
-version: 1.0.23
-appVersion: "1.0.23"
+version: 1.0.35
+appVersion: "1.0.35"
 keywords:
   - halopsa
   - mcp

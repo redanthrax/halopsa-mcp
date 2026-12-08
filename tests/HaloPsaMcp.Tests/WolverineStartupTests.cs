@@ -8,7 +8,7 @@ using Xunit;
 
 namespace HaloPsaMcp.Tests;
 
-[Collection("TokenStoreRuntime")]
+[Collection("ProcessState")]
 public class WolverineStartupTests {
     [Fact]
     public async Task Pre_generated_handlers_dispatch_in_static_mode() {

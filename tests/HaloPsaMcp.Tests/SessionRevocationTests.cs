@@ -6,7 +6,7 @@ using Xunit;
 
 namespace HaloPsaMcp.Tests;
 
-[Collection("TokenStoreRuntime")]
+[Collection("ProcessState")]
 public class SessionRevocationTests {
     [Fact]
     public async Task FileTokenStore_InvalidateSessionAsync_removes_session() {

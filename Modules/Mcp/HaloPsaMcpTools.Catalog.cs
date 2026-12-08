@@ -1,10 +1,10 @@
 using System.ComponentModel;
-using System.Text.Json;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Agents;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Appointments;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Assets;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Clients;
+using HaloPsaMcp.Modules.HaloPsa.Queries.Contracts;
 using HaloPsaMcp.Modules.HaloPsa.Queries.KnowledgeBase;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Projects;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Reports;
@@ -16,25 +16,21 @@ using Wolverine;
 
 namespace HaloPsaMcp.Modules.Mcp;
 
-/// <summary>
-/// MCP tool methods that wrap the broader HaloPSA REST surface (clients, agents,
-/// users, sites, assets, knowledge base, reports, projects, etc). Each method is
-/// a thin shim that builds a query record and dispatches via Wolverine's
-/// <see cref="IMessageBus"/>; the matching handler in
-/// <c>Modules/HaloPsa/Handlers</c> does the actual API call.
-/// </summary>
 internal partial class HaloPsaMcpTools {
-    private static async Task<string> InvokeJson<TQuery, TResult>(
-        IMessageBus bus, AppConfig appConfig, TQuery query, Func<TResult, JsonElement> select)
-        where TQuery : class
-        where TResult : class {
-        try {
-            var result = await bus.InvokeAsync<TResult>(query).ConfigureAwait(false);
-            return JsonSerializer.Serialize(select(result), HaloPsaMcpConstants.IndentedJsonOptions);
-        } catch (UnauthorizedAccessException) {
-            return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
-        }
-    }
+    [McpServerTool]
+    [Description("List HaloPSA client contracts via /api/ClientContract REST endpoint. Returns contract details including budget/usage hours so you can identify overages. Filter by client_id or search term. Use this instead of SQL when the reporting DB is unavailable.")]
+    public static Task<string> HalopsaListContracts(
+        AppConfig appConfig,
+        IMessageBus bus,
+        [Description("Max contracts to return (default 25, max 100)")] int count = 25,
+        [Description("Optional client_id filter")] int clientId = 0,
+        [Description("Optional search string")] string? search = null) =>
+        InvokeJson<ListContractsQuery, ListContractsResult>(
+            bus, appConfig,
+            new ListContractsQuery(Math.Min(Math.Max(count, 1), 100),
+                clientId > 0 ? clientId : null,
+                string.IsNullOrEmpty(search) ? null : search),
+            r => r.Data);
 
     [McpServerTool]
     [Description("List HaloPSA clients (companies/organizations). Filter with `search`. Use halopsa_query for counts or aggregation.")]

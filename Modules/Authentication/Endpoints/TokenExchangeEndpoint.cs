@@ -79,15 +79,13 @@ internal static class TokenExchangeEndpoint {
             });
         }
 
-        if (!string.IsNullOrEmpty(completed.ClientId)) {
-            if (string.IsNullOrEmpty(client_id) ||
-                !string.Equals(client_id, completed.ClientId, StringComparison.Ordinal)) {
-                logger.LogWarning("Token rejected — client_id mismatch | codeHint={CodeHint}",
-                    SecretRedactor.Hint(code));
-                return Results.BadRequest(new {
-                    error = "invalid_grant", error_description = "client_id mismatch"
-                });
-            }
+        if (!string.IsNullOrEmpty(completed.ClientId) &&
+            !string.Equals(client_id, completed.ClientId, StringComparison.Ordinal)) {
+            logger.LogWarning("Token rejected — client_id mismatch | codeHint={CodeHint}",
+                SecretRedactor.Hint(code));
+            return Results.BadRequest(new {
+                error = "invalid_grant", error_description = "client_id mismatch"
+            });
         }
 
         if (!string.IsNullOrEmpty(completed.ClientRedirectUri) && !string.IsNullOrEmpty(redirect_uri) &&

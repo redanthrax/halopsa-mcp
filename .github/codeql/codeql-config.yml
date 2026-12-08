@@ -1,0 +1,6 @@
+name: halopsa-mcp CodeQL config
+queries:
+  - uses: security-and-quality
+# Wolverine's pre-generated handlers (scripts/wolverine-codegen.sh); not hand-written.
+paths-ignore:
+  - Internal/Generated

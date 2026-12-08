@@ -7,7 +7,7 @@ namespace HaloPsaMcp.Modules.Authentication.Services;
 /// is exposed to downstream tool handlers via HttpContext.Items.
 /// </summary>
 public class McpAuthenticationService {
-    public const string McpTokenContextKey = "mcp.session_token";
+    public const string McpSessionIdContextKey = "mcp.session_id";
     public const string HaloPsaTokenContextKey = "mcp.halopsa_token";
     public const string HaloPsaRefreshContextKey = "mcp.halopsa_refresh";
     public const string HaloPsaExpiryContextKey = "mcp.halopsa_expiry";
@@ -31,15 +31,15 @@ public class McpAuthenticationService {
     }
 
     /// <summary>Records the MCP session and HaloPSA tokens in the request context.</summary>
-    public void StoreSessionInContext(HttpContext context, string mcpToken, string haloPsaToken, string? refreshToken, long? expiresAt) {
-        context.Items[McpTokenContextKey] = mcpToken;
+    public void StoreSessionInContext(HttpContext context, string sessionId, string haloPsaToken, string? refreshToken, long? expiresAt) {
+        context.Items[McpSessionIdContextKey] = sessionId;
         context.Items[HaloPsaTokenContextKey] = haloPsaToken;
         context.Items[HaloPsaRefreshContextKey] = refreshToken;
         context.Items[HaloPsaExpiryContextKey] = expiresAt;
     }
 
-    public string? GetMcpTokenFromContext(HttpContext context) =>
-        context.Items[McpTokenContextKey] as string;
+    public string? GetSessionIdFromContext(HttpContext context) =>
+        context.Items[McpSessionIdContextKey] as string;
 
     public string? GetTokenFromContext(HttpContext context) =>
         context.Items[HaloPsaTokenContextKey] as string;
@@ -62,7 +62,8 @@ public class McpAuthenticationService {
 
     /// <summary>Revokes an MCP session so the bearer token is no longer accepted.</summary>
     public async Task<bool> InvalidateTokenAsync(string token) {
-        var removed = await _storage.InvalidateSessionAsync(token).ConfigureAwait(false);
+        var entry = await _storage.GetTokenAsync(token).ConfigureAwait(false);
+        var removed = entry is not null && await _storage.InvalidateSessionAsync(entry.SessionId).ConfigureAwait(false);
         if (removed) {
             _logger.LogInformation("MCP session revoked | mcpToken={Hint}", SecretRedactor.Hint(token));
         } else {

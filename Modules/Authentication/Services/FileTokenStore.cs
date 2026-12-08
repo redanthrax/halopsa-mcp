@@ -18,6 +18,7 @@ internal sealed class FileTokenStore : ITokenStore {
     private readonly string _tokenFilePath;
     private readonly ILogger<FileTokenStore> _logger;
     private readonly IDataProtector _protector;
+    private readonly TimeProvider _time;
     private readonly SemaphoreSlim _fileLock = new(1, 1);
     private readonly ConcurrentDictionary<string, UserTokenEntry> _memoryCache = new();
     private readonly FileSystemWatcher? _watcher;
@@ -34,10 +35,12 @@ internal sealed class FileTokenStore : ITokenStore {
     public FileTokenStore(
         AppConfig config,
         IDataProtectionProvider dpProvider,
-        ILogger<FileTokenStore> logger) {
+        ILogger<FileTokenStore> logger,
+        TimeProvider? timeProvider = null) {
         _tokenFilePath = config.HaloPsa.TokenStorePath;
         _logger = logger;
         _protector = dpProvider.CreateProtector("HaloPsaMcp.TokenStorage.v1");
+        _time = timeProvider ?? TimeProvider.System;
 
         var directory = Path.GetDirectoryName(_tokenFilePath);
         if (!string.IsNullOrEmpty(directory)) {
@@ -63,122 +66,153 @@ internal sealed class FileTokenStore : ITokenStore {
         }
     }
 
-    public async Task<(string AccessToken, string RefreshToken)> CreateSessionAsync(
-        string haloPsaAccess, string? haloPsaRefresh, long expiresAt) {
-        EnforceCap();
-        var mcpToken = McpTokenGenerator.GenerateMcpToken();
-        var mcpRefresh = McpTokenGenerator.GenerateMcpRefreshToken();
-        var entry = new UserTokenEntry {
-            AccessToken = haloPsaAccess,
-            RefreshToken = haloPsaRefresh ?? string.Empty,
-            ExpiresAt = expiresAt,
-            McpRefreshToken = mcpRefresh
-        };
-        _memoryCache[mcpToken] = entry;
-        await PersistAsync().ConfigureAwait(false);
-        _logger.LogInformation("MCP session created | mcpToken={Hint}", SecretRedactor.Hint(mcpToken));
-        return (mcpToken, mcpRefresh);
+    private long NowMs => _time.GetUtcNow().ToUnixTimeMilliseconds();
+
+    public async Task<IssuedTokens> CreateSessionAsync(string haloPsaAccess, string? haloPsaRefresh, long expiresAt) {
+        var entry = SessionTokens.NewSession(haloPsaAccess, haloPsaRefresh, expiresAt, NowMs, out var issued);
+        await _fileLock.WaitAsync().ConfigureAwait(false);
+        try {
+            EnforceCap();
+            _memoryCache[entry.SessionId] = entry;
+            await PersistLockedAsync().ConfigureAwait(false);
+        } finally {
+            _fileLock.Release();
+        }
+        _logger.LogInformation("MCP session created | mcpToken={Hint}", SecretRedactor.Hint(issued.AccessToken));
+        return issued;
     }
 
     public Task<UserTokenEntry?> GetTokenAsync(string mcpToken, CancellationToken cancellationToken = default) {
-        _memoryCache.TryGetValue(mcpToken, out var entry);
+        var hash = SessionTokens.Hash(mcpToken);
+        var now = NowMs;
+        var entry = _memoryCache.Values.FirstOrDefault(e =>
+            string.Equals(e.AccessTokenHash, hash, StringComparison.Ordinal));
+        return Task.FromResult(entry is not null && SessionValidity.HasCurrentAccessToken(entry, now) ? entry : null);
+    }
+
+    public Task<UserTokenEntry?> GetSessionAsync(string sessionId, CancellationToken cancellationToken = default) {
+        _memoryCache.TryGetValue(sessionId, out var entry);
         return Task.FromResult(entry);
     }
 
-    public Task<UserTokenEntry?> GetDefaultTokenAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(DefaultSession()?.Value);
-
-    public Task<KeyValuePair<string, UserTokenEntry>?> GetDefaultSessionAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(DefaultSession());
-
-    private KeyValuePair<string, UserTokenEntry>? DefaultSession() {
+    public Task<UserTokenEntry?> GetDefaultTokenAsync(CancellationToken cancellationToken = default) {
         if (TokenStoreRuntime.DisableDefaultFallback) {
-            return null;
+            return Task.FromResult<UserTokenEntry?>(null);
         }
-        var best = _memoryCache
-            .Where(kvp => SessionValidity.IsUsable(kvp.Value))
-            .OrderByDescending(kvp => kvp.Value.ExpiresAt)
+        var now = NowMs;
+        var best = _memoryCache.Values
+            .Where(e => SessionValidity.IsUsable(e, now))
+            .OrderByDescending(e => e.ExpiresAt)
             .FirstOrDefault();
-        if (string.IsNullOrEmpty(best.Key)) {
-            return null;
-        }
-        return best;
+        return Task.FromResult(best);
     }
 
-    public Task<bool> IsValidSessionAsync(string mcpToken, CancellationToken cancellationToken = default) =>
-        Task.FromResult(_memoryCache.TryGetValue(mcpToken, out var entry) && SessionValidity.IsUsable(entry));
+    public async Task<bool> IsValidSessionAsync(string mcpToken, CancellationToken cancellationToken = default) {
+        var entry = await GetTokenAsync(mcpToken, cancellationToken).ConfigureAwait(false);
+        return entry is not null && SessionValidity.IsUsable(entry, NowMs);
+    }
 
     public async Task UpdateSessionTokensAsync(
-        string mcpToken, string newHaloAccess, string newHaloRefresh, long newExpiresAt) {
-        if (!_memoryCache.TryGetValue(mcpToken, out var existing)) {
-            _logger.LogWarning("Refresh-update for unknown session | mcpToken={Hint}", SecretRedactor.Hint(mcpToken));
-            return;
-        }
-        _memoryCache[mcpToken] = new UserTokenEntry {
-            AccessToken = newHaloAccess,
-            RefreshToken = newHaloRefresh,
-            ExpiresAt = newExpiresAt,
-            McpRefreshToken = existing.McpRefreshToken
-        };
-        await PersistAsync().ConfigureAwait(false);
-    }
-
-    public Task<KeyValuePair<string, UserTokenEntry>?> FindByRefreshTokenAsync(
-        string mcpRefresh, CancellationToken cancellationToken = default) {
-        foreach (var kvp in _memoryCache) {
-            if (string.Equals(kvp.Value.McpRefreshToken, mcpRefresh, StringComparison.Ordinal)) {
-                return Task.FromResult<KeyValuePair<string, UserTokenEntry>?>(kvp);
+        string sessionId, string newHaloAccess, string newHaloRefresh, long newExpiresAt) {
+        await _fileLock.WaitAsync().ConfigureAwait(false);
+        try {
+            if (!_memoryCache.TryGetValue(sessionId, out var existing)) {
+                _logger.LogWarning("Refresh-update for unknown session | session={Hint}", SecretRedactor.Hint(sessionId));
+                return;
             }
+            _memoryCache[sessionId] = existing with {
+                AccessToken = newHaloAccess,
+                RefreshToken = newHaloRefresh,
+                ExpiresAt = newExpiresAt
+            };
+            await PersistLockedAsync().ConfigureAwait(false);
+        } finally {
+            _fileLock.Release();
         }
-        return Task.FromResult<KeyValuePair<string, UserTokenEntry>?>(null);
     }
 
-    public async Task<string> RotateRefreshTokenAsync(
-        string mcpAccessToken, string newHaloAccess, string newHaloRefresh, long newExpiresAt) {
-        if (!_memoryCache.TryGetValue(mcpAccessToken, out _)) {
-            throw new InvalidOperationException("Cannot rotate refresh for unknown session");
+    public async Task<RefreshRedemption> RedeemRefreshTokenAsync(
+        string mcpRefresh, CancellationToken cancellationToken = default) {
+        var hash = SessionTokens.Hash(mcpRefresh);
+        await _fileLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try {
+            var now = NowMs;
+            var current = _memoryCache.Values.FirstOrDefault(e =>
+                string.Equals(e.McpRefreshTokenHash, hash, StringComparison.Ordinal));
+            if (current is null) {
+                var reused = _memoryCache.Values.FirstOrDefault(e =>
+                    e.RotatedRefreshTokenHashes?.Contains(hash, StringComparer.Ordinal) == true);
+                if (reused is null) {
+                    return new RefreshRedemption(RefreshRedemptionStatus.Unknown);
+                }
+                _memoryCache.TryRemove(reused.SessionId, out _);
+                await PersistLockedAsync().ConfigureAwait(false);
+                return new RefreshRedemption(RefreshRedemptionStatus.Reused);
+            }
+
+            if (SessionValidity.IsPastMaxAge(current, now)) {
+                _memoryCache.TryRemove(current.SessionId, out _);
+                await PersistLockedAsync().ConfigureAwait(false);
+                return new RefreshRedemption(RefreshRedemptionStatus.SessionExpired);
+            }
+
+            var issued = SessionTokens.Issue(current.SessionId, now);
+            var rotated = SessionTokens.Apply(current, issued) with {
+                RotatedRefreshTokenHashes = [.. current.RotatedRefreshTokenHashes ?? [], hash]
+            };
+            _memoryCache[current.SessionId] = rotated;
+            await PersistLockedAsync().ConfigureAwait(false);
+            return new RefreshRedemption(RefreshRedemptionStatus.Rotated, issued, rotated);
+        } finally {
+            _fileLock.Release();
         }
-        var newMcpRefresh = McpTokenGenerator.GenerateMcpRefreshToken();
-        _memoryCache[mcpAccessToken] = new UserTokenEntry {
-            AccessToken = newHaloAccess,
-            RefreshToken = newHaloRefresh,
-            ExpiresAt = newExpiresAt,
-            McpRefreshToken = newMcpRefresh
-        };
-        await PersistAsync().ConfigureAwait(false);
-        return newMcpRefresh;
     }
 
-    public async Task<bool> InvalidateSessionAsync(string mcpToken) {
-        if (!_memoryCache.TryRemove(mcpToken, out _)) {
-            return false;
+    public async Task<bool> InvalidateSessionAsync(string sessionId) {
+        await _fileLock.WaitAsync().ConfigureAwait(false);
+        try {
+            if (!_memoryCache.TryRemove(sessionId, out _)) {
+                return false;
+            }
+            await PersistLockedAsync().ConfigureAwait(false);
+        } finally {
+            _fileLock.Release();
         }
-        await PersistAsync().ConfigureAwait(false);
-        _logger.LogInformation("MCP session removed | mcpToken={Hint}", SecretRedactor.Hint(mcpToken));
+        _logger.LogInformation("MCP session removed | session={Hint}", SecretRedactor.Hint(sessionId));
         return true;
     }
 
     public async Task<int> PruneExpiredAsync(CancellationToken cancellationToken = default) {
-        var removed = 0;
-        foreach (var kvp in _memoryCache.Where(x => !SessionValidity.IsUsable(x.Value)).ToArray()) {
-            if (_memoryCache.TryRemove(kvp.Key, out _)) {
-                removed++;
+        await _fileLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try {
+            var now = NowMs;
+            var removed = 0;
+            foreach (var kvp in _memoryCache.Where(x => !SessionValidity.IsUsable(x.Value, now)).ToArray()) {
+                if (_memoryCache.TryRemove(kvp.Key, out _)) {
+                    removed++;
+                }
             }
+            if (removed > 0) {
+                await PersistLockedAsync().ConfigureAwait(false);
+            }
+            return removed;
+        } finally {
+            _fileLock.Release();
         }
-        if (removed > 0) {
-            await PersistAsync().ConfigureAwait(false);
-        }
-        return removed;
     }
 
-    public Task<bool> HasValidTokensAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(_memoryCache.Values.Any(e => SessionValidity.IsUsable(e)));
+    public Task<bool> HasValidTokensAsync(CancellationToken cancellationToken = default) {
+        var now = NowMs;
+        return Task.FromResult(_memoryCache.Values.Any(e => SessionValidity.IsUsable(e, now)));
+    }
 
     public Task<int> GetSessionCountAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(_memoryCache.Count);
 
-    public Task<int> GetActiveSessionCountAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(_memoryCache.Values.Count(e => SessionValidity.IsUsable(e)));
+    public Task<int> GetActiveSessionCountAsync(CancellationToken cancellationToken = default) {
+        var now = NowMs;
+        return Task.FromResult(_memoryCache.Values.Count(e => SessionValidity.IsUsable(e, now)));
+    }
 
     public ValueTask<bool> CheckHealthAsync(CancellationToken cancellationToken = default) =>
         ValueTask.FromResult(true);
@@ -192,70 +226,80 @@ internal sealed class FileTokenStore : ITokenStore {
 
     private void OnTokenFileChanged(object sender, FileSystemEventArgs e) {
         _reloadDebounce?.Dispose();
-        _reloadDebounce = new Timer(_ => {
-            try {
-                ReloadIfChanged();
-            } catch (Exception ex) {
-                _logger.LogWarning(ex, "Token-file reload failed");
-            }
-        }, null, ReloadDebounce, Timeout.InfiniteTimeSpan);
+        _reloadDebounce = new Timer(_ => _ = ReloadIfChangedAsync(), null, ReloadDebounce, Timeout.InfiniteTimeSpan);
     }
 
-    private void ReloadIfChanged() {
-        if (!File.Exists(_tokenFilePath)) {
+    private async Task ReloadIfChangedAsync() {
+        try {
+            await _fileLock.WaitAsync().ConfigureAwait(false);
+        } catch (ObjectDisposedException) {
             return;
         }
-        string raw;
-        _fileLock.Wait();
         try {
-            raw = File.ReadAllText(_tokenFilePath);
-        } catch (IOException) {
-            _fileLock.Release();
-            return;
-        } finally {
-            if (_fileLock.CurrentCount == 0) {
-                _fileLock.Release();
+            if (!File.Exists(_tokenFilePath)) {
+                return;
             }
-        }
+            string raw;
+            try {
+                raw = await File.ReadAllTextAsync(_tokenFilePath).ConfigureAwait(false);
+            } catch (IOException) {
+                return;
+            }
 
-        if (string.Equals(raw, _lastPersistedPayload, StringComparison.Ordinal)) {
-            return;
-        }
+            if (string.Equals(raw, _lastPersistedPayload, StringComparison.Ordinal)) {
+                return;
+            }
 
-        string json;
-        try {
-            json = _protector.Unprotect(raw);
-        } catch (CryptographicException) {
-            json = raw;
-        }
+            string json;
+            try {
+                json = _protector.Unprotect(raw);
+            } catch (CryptographicException) {
+                json = raw;
+            }
 
-        ConcurrentDictionary<string, UserTokenEntry>? incoming;
-        try {
-            incoming = JsonSerializer.Deserialize<ConcurrentDictionary<string, UserTokenEntry>>(json);
-        } catch (JsonException ex) {
-            _logger.LogWarning(ex, "Token file changed but content is unparseable; ignoring");
-            return;
-        }
-        if (incoming is null) {
-            return;
-        }
+            Dictionary<string, UserTokenEntry>? incoming;
+            try {
+                incoming = JsonSerializer.Deserialize<Dictionary<string, UserTokenEntry>>(json);
+            } catch (JsonException ex) {
+                _logger.LogWarning(ex, "Token file changed but content is unparseable; ignoring");
+                return;
+            }
+            if (incoming is null) {
+                return;
+            }
 
-        var added = 0;
-        var removed = 0;
-        foreach (var kvp in incoming) {
-            _memoryCache[kvp.Key] = kvp.Value;
-            added++;
-        }
-        foreach (var key in _memoryCache.Keys.ToArray()) {
-            if (!incoming.ContainsKey(key)) {
+            var migrated = MigrateLegacyEntries(incoming);
+            foreach (var kvp in incoming) {
+                _memoryCache[kvp.Key] = kvp.Value;
+            }
+            foreach (var key in _memoryCache.Keys.Where(k => !incoming.ContainsKey(k)).ToArray()) {
                 _memoryCache.TryRemove(key, out _);
-                removed++;
             }
+            _lastPersistedPayload = raw;
+            _logger.LogInformation("Reloaded token store from disk | sessions={Total}", _memoryCache.Count);
+            if (migrated) {
+                await PersistLockedAsync().ConfigureAwait(false);
+            }
+        } catch (Exception ex) {
+            _logger.LogWarning(ex, "Token-file reload failed");
+        } finally {
+            _fileLock.Release();
         }
-        _lastPersistedPayload = raw;
-        _logger.LogInformation(
-            "Reloaded token store from disk | sessions={Total} addedOrUpdated={Added} removed={Removed}",
-            _memoryCache.Count, added, removed);
+    }
+
+    /// <summary>Re-keys entries written before tokens were hashed (keyed by the raw bearer) by session id.</summary>
+    private bool MigrateLegacyEntries(Dictionary<string, UserTokenEntry> entries) {
+        var legacy = entries.Where(kvp => kvp.Value.IsLegacy).ToArray();
+        var now = NowMs;
+        foreach (var (rawAccessToken, entry) in legacy) {
+            entries.Remove(rawAccessToken);
+            var migrated = SessionTokens.MigrateLegacy(entry, rawAccessToken, now);
+            entries[migrated.SessionId] = migrated;
+        }
+        if (legacy.Length > 0) {
+            _logger.LogInformation("Migrated {Count} legacy session(s) to hashed tokens", legacy.Length);
+        }
+        return legacy.Length > 0;
     }
 
     private void EnforceCap() {
@@ -275,6 +319,14 @@ internal sealed class FileTokenStore : ITokenStore {
     private async Task PersistAsync() {
         await _fileLock.WaitAsync().ConfigureAwait(false);
         try {
+            await PersistLockedAsync().ConfigureAwait(false);
+        } finally {
+            _fileLock.Release();
+        }
+    }
+
+    private async Task PersistLockedAsync() {
+        try {
             var json = JsonSerializer.Serialize(_memoryCache, JsonOptions);
             var protectedPayload = _protector.Protect(json);
             await File.WriteAllTextAsync(_tokenFilePath, protectedPayload).ConfigureAwait(false);
@@ -282,8 +334,6 @@ internal sealed class FileTokenStore : ITokenStore {
             UnixFilePermissions.TrySetUserReadWrite(_tokenFilePath);
         } catch (Exception ex) {
             _logger.LogError(ex, "Failed to persist token store");
-        } finally {
-            _fileLock.Release();
         }
     }
 
@@ -291,7 +341,7 @@ internal sealed class FileTokenStore : ITokenStore {
         if (!File.Exists(_tokenFilePath)) {
             return;
         }
-        var migratedFromPlaintext = false;
+        var needsPersist = false;
         _fileLock.Wait();
         try {
             var raw = File.ReadAllText(_tokenFilePath);
@@ -301,11 +351,12 @@ internal sealed class FileTokenStore : ITokenStore {
                 json = _protector.Unprotect(raw);
             } catch (CryptographicException) {
                 json = raw;
-                migratedFromPlaintext = true;
+                needsPersist = true;
                 _logger.LogWarning("Token store at {Path} is unencrypted; migrating to DataProtection encryption", _tokenFilePath);
             }
-            var tokens = JsonSerializer.Deserialize<ConcurrentDictionary<string, UserTokenEntry>>(json);
+            var tokens = JsonSerializer.Deserialize<Dictionary<string, UserTokenEntry>>(json);
             if (tokens != null) {
+                needsPersist |= MigrateLegacyEntries(tokens);
                 foreach (var kvp in tokens) {
                     _memoryCache[kvp.Key] = kvp.Value;
                 }
@@ -318,7 +369,7 @@ internal sealed class FileTokenStore : ITokenStore {
             _fileLock.Release();
         }
 
-        if (migratedFromPlaintext) {
+        if (needsPersist) {
             _ = PersistAsync();
         }
         _ = CultureInfo.InvariantCulture;

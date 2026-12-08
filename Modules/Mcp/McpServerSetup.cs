@@ -41,7 +41,8 @@ internal static class McpServerSetup {
                 };
             }
 
-            var services = context.Services ?? context.Server.Services;
+            var services = context.Services ?? context.Server.Services
+                ?? throw new InvalidOperationException("MCP tool call has no service provider.");
             var logger = services.GetRequiredService<ILogger<ToolAuditMarker>>();
             var tokenStore = services.GetRequiredService<ITokenStore>();
             var httpAccessor = services.GetService<IHttpContextAccessor>();

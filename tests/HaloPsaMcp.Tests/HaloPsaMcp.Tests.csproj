@@ -6,8 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
-    <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CA2007;CA1063;CA1816;CA1515;CA1711</NoWarn>
     <!-- No lock file here: this project's lock would record the transitive graph of the
          referenced app, so every dependency bump to HaloPsaMcp.csproj invalidates it and
          fails restore with NU1004. Dependabot only manages "/" and never regenerates it.

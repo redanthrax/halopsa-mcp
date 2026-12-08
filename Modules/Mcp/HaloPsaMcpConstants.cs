@@ -51,7 +51,7 @@ internal static class HaloPsaMcpConstants
     ];
 
     internal static readonly string[] OutcomeSummaryFields = [
-        "id", "name", "colour", "timetaken", "isdefault"
+        "id", "outcome", "buttonname", "name", "colour", "timetaken", "isdefault"
     ];
 
     internal static string GetLoginUrl(AppConfig appConfig) =>

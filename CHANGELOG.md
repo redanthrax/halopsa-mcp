@@ -4,14 +4,29 @@ All notable changes to this project are documented here. Version numbers match [
 
 ## [Unreleased]
 
+## [1.0.35] - 2026-12-08
+
 ### Changed
 - Upgraded to .NET 11 (SDK 11.0.100, `aspnet:11.0-alpine` runtime image); ASP.NET Core packages, Serilog.AspNetCore and Microsoft.OpenApi moved to their .NET 11-compatible majors
-- Docker builds use NuGet lockfile restore (`--locked-mode`) to match CI
-- Helm chart version synced with application releases
-- Trivy scan results published to GitHub Actions job summary
+- Release job runs in the protected `release` environment; workflows hardened and Trivy pinned to a patched version
+- Helm chart version and `appVersion` synced to 1.0.35
 
 ### Fixed
 - `halopsa_whoami` claims output no longer leaks a pooled `JsonDocument`
+
+### Dependencies
+- WolverineFx / WolverineFx.RuntimeCompilation 6.61.0 → 6.67.1
+- ModelContextProtocol / ModelContextProtocol.AspNetCore 2.3.1 → 2.4.1
+- StackExchange.Redis 3.4.31 → 3.5.0
+- sigstore/cosign-installer 4.1.3 → 4.1.4
+
+## [1.0.34] - 2026-11-05
+
+### Changed
+- Docker builds use NuGet lockfile restore (`--locked-mode`) to match CI
+- Trivy scan results published to GitHub Actions job summary
+
+### Fixed
 - Alpine OpenSSL CVE-2026-45447 via `apk upgrade` in runtime image
 - `/mcp` returned 500 on the default file token-store backend: the Redis connection is now registered only when `HALOPSA_TOKEN_STORE_BACKEND=redis`
 

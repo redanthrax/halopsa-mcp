@@ -43,4 +43,14 @@ public class ToolRenderingTests {
         Assert.Equal(24192, json.GetProperty("ticket_id").GetInt32());
         Assert.Equal("Ticket #24192 created successfully", json.GetProperty("message").GetString());
     }
+
+    [Fact]
+    public void Outcome_summaries_keep_the_outcome_name() {
+        var payload = JsonElement.Parse("""[{"id":87,"outcome":"Close Ticket","buttonname":"Close Ticket","colour":"","fields":[{"id":1}]}]""");
+
+        var json = JsonElement.Parse(HaloPsaMcpTools.TrimmedJson(payload, ["outcomes"], HaloPsaMcpConstants.OutcomeSummaryFields));
+
+        Assert.Equal("Close Ticket", json[0].GetProperty("outcome").GetString());
+        Assert.False(json[0].TryGetProperty("fields", out _));
+    }
 }

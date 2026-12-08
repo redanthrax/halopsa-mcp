@@ -300,4 +300,18 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         Assert.Contains("reconnect the HaloPSA connector", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         Assert.Empty(_haloRequests);
     }
+
+    [Fact]
+    public async Task Rejected_tool_input_reaches_the_client_with_the_reason() {
+        var bearer = await SignInAsync();
+
+        using var response = await CallToolAsync(bearer, "halopsa_api_call",
+            new { endpoint = "/api/Report", method = "POST", body = """[{"sql":"SELECT 1"}]""" });
+
+        var result = await ToolResultAsync(response);
+        Assert.True(result.GetProperty("isError").GetBoolean());
+        var text = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+        Assert.StartsWith("Invalid request: POST/PUT to /api/Report is not allowed", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(_haloRequests, r => r.RequestUri!.AbsolutePath.Contains("/api/Report", StringComparison.OrdinalIgnoreCase));
+    }
 }

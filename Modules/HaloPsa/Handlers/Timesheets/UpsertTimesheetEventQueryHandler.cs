@@ -16,9 +16,13 @@ public static class UpsertTimesheetEventQueryHandler {
         int? eventId = null;
         if (result.ValueKind == JsonValueKind.Array && result.GetArrayLength() > 0) {
             var first = result[0];
-            if (first.TryGetProperty("id", out var idProp)) eventId = idProp.GetInt32();
+            if (first.TryGetProperty("id", out var idProp)) {
+                eventId = idProp.GetInt32();
+            }
         } else if (result.ValueKind == JsonValueKind.Object) {
-            if (result.TryGetProperty("id", out var idProp)) eventId = idProp.GetInt32();
+            if (result.TryGetProperty("id", out var idProp)) {
+                eventId = idProp.GetInt32();
+            }
         }
         return new UpsertTimesheetEventResult(eventId);
     }

@@ -4,25 +4,29 @@ using HaloPsaMcp.Modules.Common.Models;
 namespace HaloPsaMcp.Modules.Mcp;
 
 internal static class McpSessionInstructions {
+    private static readonly System.Text.CompositeFormat HttpUnauthenticatedFormat = System.Text.CompositeFormat.Parse(HttpUnauthenticatedTemplate);
+    private static readonly System.Text.CompositeFormat DesktopUnauthenticatedFormat = System.Text.CompositeFormat.Parse(DesktopUnauthenticatedTemplate);
+    private static readonly System.Text.CompositeFormat AuthenticatedFormat = System.Text.CompositeFormat.Parse(AuthenticatedTemplate);
+
     internal static string Build(AppConfig config, ITokenStore tokenStore, McpHostMode mode) {
         var loginUrl = HaloPsaMcpConstants.GetLoginUrl(config);
         if (tokenStore.HasValidTokens()) {
             return string.Format(
                 System.Globalization.CultureInfo.InvariantCulture,
-                AuthenticatedTemplate,
+                AuthenticatedFormat,
                 config.HaloPsa.Url);
         }
 
         return mode == McpHostMode.DesktopStdio
-            ? string.Format(System.Globalization.CultureInfo.InvariantCulture, DesktopUnauthenticatedTemplate, loginUrl)
-            : string.Format(System.Globalization.CultureInfo.InvariantCulture, HttpUnauthenticatedTemplate, loginUrl);
+            ? string.Format(System.Globalization.CultureInfo.InvariantCulture, DesktopUnauthenticatedFormat, loginUrl)
+            : string.Format(System.Globalization.CultureInfo.InvariantCulture, HttpUnauthenticatedFormat, loginUrl);
     }
 
     internal static string BuildForHttpSession(HttpContext context, AppConfig config, ITokenStore tokenStore) {
         if (IsBearerSessionValid(context, tokenStore)) {
             return string.Format(
                 System.Globalization.CultureInfo.InvariantCulture,
-                AuthenticatedTemplate,
+                AuthenticatedFormat,
                 config.HaloPsa.Url);
         }
 

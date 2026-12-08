@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using HaloPsaMcp.Modules.HaloPsa.Models;
+using HaloPsaMcp.Modules.Common;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -110,7 +111,7 @@ public class HaloPsaClient {
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-        _logger?.LogDebug("HaloPSA GET {Endpoint}", endpoint);
+        _logger?.HaloPsaRequest("GET", endpoint);
 
         var sw = Stopwatch.StartNew();
         var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
@@ -131,7 +132,7 @@ public class HaloPsaClient {
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
 
-        _logger?.LogDebug("HaloPSA POST {Endpoint} | req={RequestBytes}B", endpoint, bodyBytes);
+        _logger?.HaloPsaRequestWithBody("POST", endpoint, bodyBytes);
 
         var sw = Stopwatch.StartNew();
         var response = await _httpClient.SendAsync(request).ConfigureAwait(false);
@@ -152,7 +153,7 @@ public class HaloPsaClient {
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
 
-        _logger?.LogDebug("HaloPSA PUT {Endpoint} | req={RequestBytes}B", endpoint, bodyBytes);
+        _logger?.HaloPsaRequestWithBody("PUT", endpoint, bodyBytes);
 
         var sw = Stopwatch.StartNew();
         var response = await _httpClient.SendAsync(request).ConfigureAwait(false);
@@ -170,7 +171,7 @@ public class HaloPsaClient {
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-        _logger?.LogDebug("HaloPSA DELETE {Endpoint}", endpoint);
+        _logger?.HaloPsaRequest("DELETE", endpoint);
 
         var sw = Stopwatch.StartNew();
         var response = await _httpClient.SendAsync(request).ConfigureAwait(false);
@@ -189,10 +190,8 @@ public class HaloPsaClient {
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
 
-        _logger?.LogInformation(
-            "HaloPSA SQL | req={RequestBytes}B sqlLen={SqlLen} sqlHash={SqlHash}",
-            bodyBytes, sql.Length, HaloPsaResponseSanitizer.SqlLogFingerprint(sql));
-        _logger?.LogDebug("HaloPSA SQL query | sql={Sql}", sql);
+        _logger?.HaloPsaSql(bodyBytes, sql.Length, HaloPsaResponseSanitizer.SqlLogFingerprint(sql));
+        _logger?.HaloPsaSqlText(sql);
 
         var sw = Stopwatch.StartNew();
         var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
@@ -224,9 +223,7 @@ public class HaloPsaClient {
             }
         }
 
-        _logger?.LogInformation(
-            "HaloPSA SQL result | rows={RowCount} cols={ColCount} rawBytes={RawBytes}B",
-            rows.Count, columns.Count, Encoding.UTF8.GetByteCount(rawText));
+        _logger?.HaloPsaSqlResult(rows.Count, columns.Count, Encoding.UTF8.GetByteCount(rawText));
 
         return new QueryResult {
             Rows = rows,
@@ -272,10 +269,7 @@ public class HaloPsaClient {
             throw HaloPsaResponseSanitizer.ApiException($"{method} {endpoint}", response.StatusCode);
         }
 
-        _logger?.LogInformation(
-            "HaloPSA {Method} {Endpoint} | status={StatusCode} req={RequestBytes}B res={ResponseBytes}B elapsed={ElapsedMs}ms",
-            method, endpoint, (int)response.StatusCode,
-            requestBytes, bytes.Length, sw.ElapsedMilliseconds);
+        _logger?.HaloPsaResponse(method, endpoint, (int)response.StatusCode, requestBytes, bytes.Length, sw.ElapsedMilliseconds);
 
         return bytes;
     }
@@ -294,10 +288,8 @@ public class HaloPsaClient {
             throw HaloPsaResponseSanitizer.ApiException($"{method} {endpoint}", response.StatusCode);
         }
 
-        _logger?.LogInformation(
-            "HaloPSA {Method} {Endpoint} | status={StatusCode} req={RequestBytes}B res={ResponseBytes}B elapsed={ElapsedMs}ms",
-            method, endpoint, (int)response.StatusCode,
-            requestBytes, Encoding.UTF8.GetByteCount(text), sw.ElapsedMilliseconds);
+        _logger?.HaloPsaResponse(
+            method, endpoint, (int)response.StatusCode, requestBytes, Encoding.UTF8.GetByteCount(text), sw.ElapsedMilliseconds);
 
         return text;
     }

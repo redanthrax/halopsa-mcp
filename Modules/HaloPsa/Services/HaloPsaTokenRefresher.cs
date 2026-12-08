@@ -114,7 +114,7 @@ public sealed class HaloPsaTokenRefresher {
 
     /// <summary>
     /// Refresh HaloPSA tokens for an MCP session during OAuth refresh_token grant handling.
-    /// Caller is responsible for MCP refresh-token rotation after this returns.
+    /// The caller has already rotated the MCP tokens.
     /// </summary>
     public Task<(string AccessToken, string RefreshToken, long ExpiresAt)> RefreshSessionAsync(
         UserTokenEntry session,

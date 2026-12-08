@@ -252,7 +252,8 @@ internal sealed class FileTokenStore : ITokenStore {
             try {
                 json = _protector.Unprotect(raw);
             } catch (CryptographicException) {
-                json = raw;
+                _logger.LogWarning("Token store at {Path} could not be decrypted with the current key ring; keeping the sessions in memory", _tokenFilePath);
+                return;
             }
 
             Dictionary<string, UserTokenEntry>? incoming;
@@ -348,9 +349,8 @@ internal sealed class FileTokenStore : ITokenStore {
             try {
                 json = _protector.Unprotect(raw);
             } catch (CryptographicException) {
-                json = raw;
-                needsPersist = true;
-                _logger.LogWarning("Token store at {Path} is unencrypted; migrating to DataProtection encryption", _tokenFilePath);
+                _logger.LogWarning("Token store at {Path} could not be decrypted with the current key ring; starting empty", _tokenFilePath);
+                return;
             }
             var tokens = JsonSerializer.Deserialize<Dictionary<string, UserTokenEntry>>(json);
             if (tokens != null) {

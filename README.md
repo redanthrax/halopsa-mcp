@@ -231,7 +231,7 @@ Production checklist:
 | `MCP_DCR_INITIAL_ACCESS_TOKEN_FILE` | _(unset)_ | Read DCR initial access token from mounted file |
 | `MCP_ENABLED_TOOLS` | _(all tools)_ | Comma-separated allowlist, e.g. `halopsa_query,halopsa_list_tickets,halopsa_list_agents` |
 | `MCP_METRICS_ENABLED` | `0` | Set `1` to expose gated `/metrics` (Prometheus text format) |
-| `MCP_METRICS_TOKEN` | _(unset)_ | Optional bearer token required for `/metrics` |
+| `MCP_METRICS_TOKEN` | _(unset)_ | Bearer token required for `/metrics`; without it `/metrics` isn't served |
 | `MCP_HTTP_STATELESS` | auto | `1`/`0`/`auto` — stateless Streamable HTTP (no `Mcp-Session-Id` affinity). **Auto: enabled when `HALOPSA_TOKEN_STORE_BACKEND=redis`.** Required for multi-replica + server-to-server MCP callers (Claude.ai org connector). When off, clients using the initialize handshake get a session and clients on the 2026-07-28 protocol revision or later are served statelessly on the same endpoint. |
 | `MCP_HTTP_IDLE_TIMEOUT_MINUTES` | `120` | When not stateless: idle TTL for initialize-handshake sessions before 404 |
 | `HALOPSA_DPKEY_DIR` | `./data/dp-keys` | DataProtection key ring |

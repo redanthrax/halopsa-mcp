@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using HaloPsaMcp.Modules.Authentication.Models;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
+using HaloPsaMcp.Modules.Common.Security;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using Microsoft.AspNetCore.Mvc;
 
@@ -41,7 +42,7 @@ internal static class AuthorizeEndpoint {
 
         if (!OAuthResourceValidation.IsValid(config, resource)) {
             logger.LogWarning("Authorize rejected — invalid resource | resource={Resource}",
-                resource);
+                LogValue.Clean(resource));
             return Results.BadRequest(new {
                 error = "invalid_target",
                 error_description = "Requested resource is not supported by this authorization server"

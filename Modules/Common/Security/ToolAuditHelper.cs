@@ -23,6 +23,9 @@ internal static class ToolAuditHelper {
         if (httpContext is null) {
             return "stdio";
         }
+        if (httpContext.Items[McpAuthenticationService.McpSessionIdContextKey] is string sessionId) {
+            return "session:" + SecretRedactor.Hint(sessionId);
+        }
         var auth = httpContext.Request.Headers.Authorization.ToString();
         if (auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) {
             return SecretRedactor.Hint(auth["Bearer ".Length..]);

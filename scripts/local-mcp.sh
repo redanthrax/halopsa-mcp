@@ -22,7 +22,7 @@ exec docker run -i --rm --init \
   -v halopsa-mcp-local-data:/app/data \
   -w /app/data \
   -e HALOPSA_URL -e HALOPSA_CLIENT_ID \
-  -e HALOPSA_CLIENT_SECRET="${HALOPSA_CLIENT_SECRET:-}" \
+  -e HALOPSA_CLIENT_SECRET \
   -e HTTP_PORT="$port" \
   -e AUTH_BASE_URL="http://localhost:${port}" \
   -e HALOPSA_TOKEN_STORE=/app/data/tokens.json \

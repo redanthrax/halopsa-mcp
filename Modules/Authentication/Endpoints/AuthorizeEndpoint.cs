@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using HaloPsaMcp.Modules.Authentication.Models;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
+using HaloPsaMcp.Modules.Common.Security;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using Microsoft.AspNetCore.Mvc;
 
@@ -41,7 +42,7 @@ internal static class AuthorizeEndpoint {
 
         if (!OAuthResourceValidation.IsValid(config, resource)) {
             logger.LogWarning("Authorize rejected — invalid resource | resource={Resource}",
-                resource);
+                LogValue.Clean(resource));
             return Results.BadRequest(new {
                 error = "invalid_target",
                 error_description = "Requested resource is not supported by this authorization server"
@@ -87,6 +88,16 @@ internal static class AuthorizeEndpoint {
             return Results.BadRequest(new {
                 error = "invalid_request",
                 error_description = "redirect_uri does not match a registered URI"
+            });
+        }
+
+        var allowlist = DcrRedirectUriAllowlist.Resolve();
+        if (allowlist.Enabled && !allowlist.AllowedUris.Contains(RedirectUriNormalizer.Normalize(redirect_uri))) {
+            logger.LogWarning("Authorize rejected — redirect_uri not in MCP_DCR_ALLOWED_REDIRECT_URIS | client={ClientId}",
+                SecretRedactor.Hint(client_id));
+            return Results.BadRequest(new {
+                error = "invalid_request",
+                error_description = "redirect_uri is not allowed by MCP_DCR_ALLOWED_REDIRECT_URIS policy"
             });
         }
 

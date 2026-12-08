@@ -7,6 +7,7 @@ using ModelContextProtocol.AspNetCore;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using HaloPsaMcp.Modules.Common;
+using HaloPsaMcp.Modules.HaloPsa.Services;
 
 namespace HaloPsaMcp.Modules.Mcp;
 
@@ -61,6 +62,13 @@ internal static class McpServerSetup {
                 Activity.Current?.SetTag("mcp.tool.status", status);
                 Activity.Current?.SetTag("mcp.user", user);
                 return result;
+            } catch (HaloPsaApiException ex) {
+                logger.ToolAudit(user, tool, argsHash, started, traceId, "error");
+                Activity.Current?.SetTag("mcp.tool.status", "error");
+                return new CallToolResult {
+                    IsError = true,
+                    Content = [new TextContentBlock { Text = $"HaloPSA error: {ex.Message}" }]
+                };
             } catch (Exception ex) {
                 logger.ToolAuditFailed(ex, user, tool, argsHash, started, traceId, "exception");
                 Activity.Current?.SetTag("mcp.tool.status", "exception");

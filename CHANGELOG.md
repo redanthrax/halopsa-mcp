@@ -28,6 +28,7 @@ All notable changes to this project are documented here. Version numbers match [
 - README: the Helm chart is installed from a checkout of the release tag (it isn't published to a chart repository)
 
 ### Fixed
+- HaloPSA API failures reached MCP clients only as "An error occurred invoking …". Tools now return a tool error with the operation and status code (e.g. `HaloPSA error: POST /api/Tickets failed (400).`); upstream response bodies stay out, as before
 - Flaky tests: classes that set the same environment variables (`MCP_HTTP_STATELESS`, the DCR settings) ran in parallel; all tests that change process-wide state now share one serial collection
 - Raw SQL text reached production logs: HTTP mode enables Debug for the HaloPSA namespace and the full query was logged at Debug. It's now logged at Trace; Information keeps only the length and hash
 - HTTP mode without stateless (the default for the file token backend) refused MCP clients on the 2026-07-28 protocol revision with `-32022`; it now gives initialize-handshake clients a session and serves newer clients statelessly (`HttpServerSessionMode.StatefulForInitializeClients`). `MCP_HTTP_IDLE_TIMEOUT_MINUTES` now only applies when set

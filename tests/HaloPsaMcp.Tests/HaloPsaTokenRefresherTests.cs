@@ -214,7 +214,7 @@ public class HaloPsaTokenRefresherTests {
                 new SingleHttpClientFactory(httpClient),
                 NullLogger<HaloPsaTokenRefresher>.Instance);
 
-            var ex = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            var ex = await Assert.ThrowsAsync<HaloPsaApiException>(() =>
                 refresher.EnsureFreshAsync(
                     mcpToken,
                     mcpToken,

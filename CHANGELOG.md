@@ -17,6 +17,7 @@ All notable changes to this project are documented here. Version numbers match [
 - README: the Helm chart is installed from a checkout of the release tag (it isn't published to a chart repository)
 
 ### Fixed
+- HTTP mode without stateless (the default for the file token backend) refused MCP clients on the 2026-07-28 protocol revision with `-32022`; it now gives initialize-handshake clients a session and serves newer clients statelessly (`HttpServerSessionMode.StatefulForInitializeClients`). `MCP_HTTP_IDLE_TIMEOUT_MINUTES` now only applies when set
 - `halopsa_update_ticket` with `user_id` always failed: it queried non-existent `FAULTS` columns and cast `JsonElement` values with `Convert.ToInt32`. It now reads the user's `client_id`/`site_id` from `/api/Users/{id}`
 - `halopsa_get_contract_utilisation` threw `InvalidCastException` whenever the hours query returned rows
 - CodeQL findings: request path and method are stripped of line breaks before logging (log forging); the OAuth token-exchange request/response and port-probe listeners are disposed; `Path.Combine` → `Path.Join`

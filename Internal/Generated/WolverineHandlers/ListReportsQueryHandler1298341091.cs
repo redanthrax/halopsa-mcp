@@ -11,7 +11,7 @@ namespace Internal.Generated.WolverineHandlers
 {
     // START: ListReportsQueryHandler1298341091
     [global::System.CodeDom.Compiler.GeneratedCode("JasperFx", "1.0.0")]
-    internal sealed class ListReportsQueryHandler1298341091 : Wolverine.Runtime.Handlers.MessageHandler
+    public sealed class ListReportsQueryHandler1298341091 : Wolverine.Runtime.Handlers.MessageHandler
     {
         private readonly HaloPsaMcp.Modules.Authentication.Services.ITokenStore _tokenStore;
         private readonly HaloPsaMcp.Modules.Authentication.Services.McpAuthenticationService _mcpAuthenticationService;

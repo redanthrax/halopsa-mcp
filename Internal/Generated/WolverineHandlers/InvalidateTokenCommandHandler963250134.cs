@@ -6,7 +6,7 @@ namespace Internal.Generated.WolverineHandlers
 {
     // START: InvalidateTokenCommandHandler963250134
     [global::System.CodeDom.Compiler.GeneratedCode("JasperFx", "1.0.0")]
-    internal sealed class InvalidateTokenCommandHandler963250134 : Wolverine.Runtime.Handlers.MessageHandler
+    public sealed class InvalidateTokenCommandHandler963250134 : Wolverine.Runtime.Handlers.MessageHandler
     {
         private readonly HaloPsaMcp.Modules.Authentication.Services.McpAuthenticationService _mcpAuthenticationService;
 

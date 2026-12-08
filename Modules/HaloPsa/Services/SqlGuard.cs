@@ -10,7 +10,7 @@ namespace HaloPsaMcp.Modules.HaloPsa.Services;
 /// stored-procedure execution, file/extended procs, INSERT/UPDATE/DELETE/MERGE,
 /// schema mutation, and bulk export.
 /// </summary>
-public static class SqlGuard {
+internal static class SqlGuard {
     private const int MaxLength = 8000;
 
     private static readonly Regex DangerousTokens = new(
@@ -32,7 +32,7 @@ public static class SqlGuard {
         @"^\s*(?:WITH\b|SELECT\b)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    public sealed record GuardResult(bool Ok, string? Reason);
+    internal sealed record GuardResult(bool Ok, string? Reason);
 
     public static GuardResult Inspect(string? sql) {
         if (string.IsNullOrWhiteSpace(sql)) {

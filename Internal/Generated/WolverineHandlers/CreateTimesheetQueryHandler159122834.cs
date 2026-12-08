@@ -11,7 +11,7 @@ namespace Internal.Generated.WolverineHandlers
 {
     // START: CreateTimesheetQueryHandler159122834
     [global::System.CodeDom.Compiler.GeneratedCode("JasperFx", "1.0.0")]
-    internal sealed class CreateTimesheetQueryHandler159122834 : Wolverine.Runtime.Handlers.MessageHandler
+    public sealed class CreateTimesheetQueryHandler159122834 : Wolverine.Runtime.Handlers.MessageHandler
     {
         private readonly HaloPsaMcp.Modules.Authentication.Services.ITokenStore _tokenStore;
         private readonly HaloPsaMcp.Modules.Authentication.Services.McpAuthenticationService _mcpAuthenticationService;

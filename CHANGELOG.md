@@ -13,6 +13,7 @@ All notable changes to this project are documented here. Version numbers match [
 - Types are `internal` except Wolverine's required public surface (handlers, messages, middleware and the services their signatures expose); CS1591 is off for this application. Build warnings down to ~120
 - `NoWarn` trimmed from 33 rules to the 15 that still have hits; nullable warnings (CS8602/CS8604/CS8625) are no longer suppressed. Test-only suppressions moved to the test project, which now builds with zero warnings
 - Request-path logging (`/mcp` middleware, tool and handler audit, HaloPSA client) uses source-generated `LoggerMessage` with named event IDs; message text is unchanged. The build now has zero warnings
+- MCP tools split by domain (`HaloPsaMcpTools.*.cs`) with one shared dispatch helper; mutations are named as commands (`CreateTicketCommand`, `UpdateTicketCommand`, `AddActionCommand`, `CreateTimesheetCommand`, `UpdateTimesheetCommand`, `UpsertTimesheetEventCommand`) under `Modules/HaloPsa/Commands`
 - `TreatWarningsAsErrors` is on (NuGet vulnerability warnings excepted; CI's package scan gates those)
 
 ### Documentation

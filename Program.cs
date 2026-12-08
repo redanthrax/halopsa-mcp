@@ -9,9 +9,9 @@ using HaloPsaMcp.Modules.Common.Metrics;
 using HaloPsaMcp.Modules.Common.Middleware;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.Common.Security;
-using HaloPsaMcp.Modules.HaloPsa.Middleware;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.Mcp;
+using JasperFx;
 using Serilog;
 using Serilog.Events;
 using Serilog.Formatting.Json;
@@ -100,11 +100,7 @@ if (isHttpMode) {
 
     // Wolverine handler discovery — IMessageBus routes MCP tool invocations
     // to the static Handle methods in Modules/HaloPsa/Handlers.
-    builder.Host.UseWolverine(opts => {
-        opts.Discovery.IncludeAssembly(typeof(Program).Assembly);
-        opts.Policies.AddMiddleware(typeof(ToolAuditMiddleware), chain =>
-            chain.MessageType.Namespace?.StartsWith("HaloPsaMcp.Modules.HaloPsa", StringComparison.Ordinal) == true);
-    });
+    builder.Host.UseWolverine(WolverineConfiguration.Configure);
 
     McpRuntime.HostMode = McpHostMode.Http;
 
@@ -199,11 +195,7 @@ if (isHttpMode) {
         }
     });
 
-    builder.Host.UseWolverine(opts => {
-        opts.Discovery.IncludeAssembly(typeof(Program).Assembly);
-        opts.Policies.AddMiddleware(typeof(ToolAuditMiddleware), chain =>
-            chain.MessageType.Namespace?.StartsWith("HaloPsaMcp.Modules.HaloPsa", StringComparison.Ordinal) == true);
-    });
+    builder.Host.UseWolverine(WolverineConfiguration.Configure);
 
     McpRuntime.HostMode = McpHostMode.DesktopStdio;
 
@@ -226,8 +218,15 @@ if (isHttpMode) {
     Log.Information("Sign in: {LoginUrl}", loginUrl);
     Log.Information("Status page: {BaseUrl}/", AppConfigRuntime.ResolvePublicBaseUrl(appConfig));
 
+    // Only "codegen" goes through JasperFx: its default command would write to stdout and break stdio MCP.
+    if (args is ["codegen", ..]) {
+        return await app.RunJasperFxCommands(args).ConfigureAwait(false);
+    }
+
     await app.RunAsync().ConfigureAwait(false);
 }
+
+return 0;
 
 static void MapHealthEndpoints(WebApplication app, DateTime startedAt) {
     // Liveness — process is alive. K8s restarts on failure; should only fail

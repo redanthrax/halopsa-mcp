@@ -4,6 +4,7 @@ using Xunit;
 
 namespace HaloPsaMcp.Tests;
 
+[Collection("ProcessState")]
 public class McpHttpTransportConfigurationTests : IDisposable {
     private readonly string? _priorStateless;
     private readonly string? _priorBackend;

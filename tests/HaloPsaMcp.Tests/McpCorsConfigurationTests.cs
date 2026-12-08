@@ -3,6 +3,7 @@ using Xunit;
 
 namespace HaloPsaMcp.Tests;
 
+[Collection("ProcessState")]
 public class McpCorsConfigurationTests {
     [Fact]
     public void IsOriginAllowed_accepts_default_claude_origin() {

@@ -37,17 +37,8 @@ internal sealed class InMemoryOAuthFlowStore : IOAuthFlowStore {
 
     public int CleanExpiredEntries() {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var removed = 0;
-        foreach (var kvp in _pending.Where(x => now > x.Value.Expires).ToArray()) {
-            if (_pending.TryRemove(kvp.Key, out _)) {
-                removed++;
-            }
-        }
-        foreach (var kvp in _completed.Where(x => now > x.Value.Expires).ToArray()) {
-            if (_completed.TryRemove(kvp.Key, out _)) {
-                removed++;
-            }
-        }
+        var removed = _pending.Where(x => now > x.Value.Expires).ToArray().Count(kvp => _pending.TryRemove(kvp.Key, out _))
+            + _completed.Where(x => now > x.Value.Expires).ToArray().Count(kvp => _completed.TryRemove(kvp.Key, out _));
         return removed;
     }
 

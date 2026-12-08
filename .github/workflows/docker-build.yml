@@ -31,6 +31,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Verify tag matches CHANGELOG and Helm chart
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: .github/scripts/release-version.sh check "$TAG"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -150,3 +156,34 @@ jobs:
           subject-name: index.docker.io/redanthrax/halopsa-mcp
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
+
+  github-release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub release
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create GitHub release from CHANGELOG
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          {
+            .github/scripts/release-version.sh notes "$VERSION"
+            echo
+            echo "### Image"
+            echo "\`redanthrax/halopsa-mcp:${VERSION}\` (also \`${VERSION%.*}\` and \`latest\`), signed with cosign keyless and published with build provenance and a CycloneDX SBOM."
+          } > release-notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file release-notes.md
+          else
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file release-notes.md
+          fi

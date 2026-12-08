@@ -5,6 +5,7 @@ All notable changes to this project are documented here. Version numbers match [
 ## [Unreleased]
 
 ### Changed
+- `HALOPSA_LOG_UPSTREAM_ERRORS=1` (off by default) logs a cleaned 500-character excerpt of HaloPSA 4xx response bodies to diagnose rejected requests
 - CI fails when the CHANGELOG version and the Helm chart `version`/`appVersion` disagree; the release workflow also checks the tag and creates the GitHub release from the CHANGELOG section
 - Dependabot groups related packages, covers the test project, and skips framework major versions (those move with a deliberate .NET upgrade)
 - CodeQL code scanning (C# and GitHub Actions, `security-and-quality` queries) on PRs, master and weekly
@@ -30,7 +31,8 @@ All notable changes to this project are documented here. Version numbers match [
 ### Fixed
 - HaloPSA API failures reached MCP clients only as "An error occurred invoking …". Tools now return a tool error with the operation and status code (e.g. `HaloPSA error: POST /api/Tickets failed (400).`); upstream response bodies stay out, as before
 - Flaky tests: classes that set the same environment variables (`MCP_HTTP_STATELESS`, the DCR settings) ran in parallel; all tests that change process-wide state now share one serial collection
-- Raw SQL text reached production logs: HTTP mode enables Debug for the HaloPSA namespace and the full query was logged at Debug. It's now logged at Trace; Information keeps only the length and hash
+- Raw SQL is logged at Trace instead of Debug, so HTTP mode (Debug for the HaloPSA namespace) records only the length and hash
+- `HaloPsaClient` never received a logger, so none of its request, response, failure or SQL-fingerprint logging ran; it now logs through `ILoggerFactory`
 - HTTP mode without stateless (the default for the file token backend) refused MCP clients on the 2026-07-28 protocol revision with `-32022`; it now gives initialize-handshake clients a session and serves newer clients statelessly (`HttpServerSessionMode.StatefulForInitializeClients`). `MCP_HTTP_IDLE_TIMEOUT_MINUTES` now only applies when set
 - `halopsa_update_ticket` with `user_id` always failed: it queried non-existent `FAULTS` columns and cast `JsonElement` values with `Convert.ToInt32`. It now reads the user's `client_id`/`site_id` from `/api/Users/{id}`
 - `halopsa_get_contract_utilisation` threw `InvalidCastException` whenever the hours query returned rows

@@ -233,21 +233,21 @@ Production checklist:
 | `MCP_METRICS_ENABLED` | `0` | Set `1` to expose gated `/metrics` (Prometheus text format) |
 | `MCP_METRICS_TOKEN` | _(unset)_ | Optional bearer token required for `/metrics` |
 | `MCP_HTTP_STATELESS` | auto | `1`/`0`/`auto` — stateless Streamable HTTP (no `Mcp-Session-Id` affinity). **Auto: enabled when `HALOPSA_TOKEN_STORE_BACKEND=redis`.** Required for multi-replica + server-to-server MCP callers (Claude.ai org connector). When off, clients using the initialize handshake get a session and clients on the 2026-07-28 protocol revision or later are served statelessly on the same endpoint. |
-| `MCP_HTTP_IDLE_TIMEOUT_MINUTES` | `120` | Stateful mode only: idle session TTL before 404 |
+| `MCP_HTTP_IDLE_TIMEOUT_MINUTES` | `120` | When not stateless: idle TTL for initialize-handshake sessions before 404 |
 | `HALOPSA_DPKEY_DIR` | `./data/dp-keys` | DataProtection key ring |
 | `HTTP_PORT` | `3000` | Listener port |
-| `AUTH_BASE_URL` | `http://localhost:3000` | External base URL — used in OAuth callbacks and `WWW-Authenticate` |
-| `HALOPSA_PUBLIC_URL` | `${AUTH_BASE_URL}` | Public base URL for login links (defaults to `AUTH_BASE_URL`) |
-| `HALOPSA_REDIRECT_URI` | `${AUTH_BASE_URL}/callback` | Override only if callback path differs |
+| `AUTH_BASE_URL` | `http://localhost:3000` | External base URL — used in OAuth callbacks and `WWW-Authenticate`. The HaloPSA redirect URI is always `${AUTH_BASE_URL}/callback`. |
+| `HALOPSA_PUBLIC_URL` | `${AUTH_BASE_URL}` | Public base URL for login links (defaults to `AUTH_BASE_URL`). `PUBLIC_BASE_URL` is accepted as an alias. |
 | `MCP_DCR_INITIAL_ACCESS_TOKEN` | _(unset)_ | Optional. When set, gates `/register` (DCR) unless `MCP_ALLOW_OPEN_DCR=1`. Advertised in authorization-server metadata. |
 | `MCP_ALLOW_OPEN_DCR` | _(unset)_ | `1` = allow unauthenticated DCR (required for Claude.ai org connectors). Rate-limited. |
 | `MCP_DCR_ALLOWED_REDIRECT_URIS` | _(unset)_ | Optional comma-separated DCR redirect URI allowlist. When set, every `/register` redirect_uri must match this list after normalization. |
 | `MCP_CORS_ALLOWED_ORIGINS` | `https://claude.ai` | Comma-separated browser origins allowed for MCP/OAuth CORS (required for Claude.ai connectors). |
 | `HTTP_BIND_ALL` | _(unset)_ | `1` = bind stdio OAuth to all interfaces (default: localhost only) |
+| `HALOPSA_AUTO_OPEN_LOGIN` | `1` | Desktop stdio: open the login page in a browser when not signed in. `0` disables. |
 | `TRUSTED_PROXY_CIDRS` | RFC1918 private | Comma-separated CIDRs for `X-Forwarded-*`; `none` disables |
 | `MCP_READY_VERBOSE` | `0` | `1` exposes detailed `/ready` JSON for trusted scrapers |
-| `LOG_FORMAT` | `json` | `text` for human-readable console |
-| `HALOPSA_SCHEMA_PATH` | `./schema` | Override schema catalog dir |
+| `LOG_FORMAT` | `text` (`json` in the Docker image) | `json` for structured logs, `text` for human-readable console |
+| `HALOPSA_SCHEMA_PATH` | `schema/catalog.json` beside the binary | Path to the schema catalog file |
 
 ## Modes
 
@@ -274,7 +274,7 @@ Production checklist:
 ## Limitations
 
 - **File backend is best-effort multi-replica.** Default `HALOPSA_TOKEN_STORE_BACKEND=file` uses a local encrypted JSON file + RWO PVC with FileSystemWatcher reload. OAuth flow state and DCR registrations follow the same pattern. For `replicaCount > 1`, set `halopsa.tokenStore.backend=redis` and provide `HALOPSA_REDIS_CONNECTION` (or `HALOPSA_REDIS_CONNECTION_FILE`) so sessions, OAuth state, and DCR are atomically shared.
-- **MCP Streamable HTTP sessions are process-local in the SDK** unless you enable stateless mode. With `replicaCount > 1`, set `MCP_HTTP_STATELESS=1` (auto when `backend=redis`) so each `POST /mcp` is handled independently — this matches how Claude.ai's connector backend calls tools without cookie affinity. For stateful mode (`MCP_HTTP_STATELESS=0`), use nginx `upstream-hash-by: $http_mcp_session_id` or scale to one replica.
+- **MCP sessions for initialize-handshake clients are process-local in the SDK** unless you enable stateless mode. Clients on the 2026-07-28 protocol revision or later are always served statelessly. With `replicaCount > 1`, set `MCP_HTTP_STATELESS=1` (auto when `backend=redis`) so each `POST /mcp` is handled independently — this matches how Claude.ai's connector backend calls tools without cookie affinity. Otherwise, route by `Mcp-Session-Id` (nginx `upstream-hash-by: $http_mcp_session_id`) or scale to one replica.
 - **DataProtection keys on PVC.** Surviving cluster rebuilds requires backing up the PVC or wrapping with Azure Key Vault.
 - **Single HaloPSA tenant per deployment.**
 
@@ -324,6 +324,8 @@ cosign verify redanthrax/halopsa-mcp:<version> --certificate-identity-regexp='.*
 | `halopsa_whoami` | Decode the access token and return granted scopes plus identity claims (`agent_id`, `role`, `client_id`, etc). Useful right after login. |
 | `halopsa_capabilities` | Probe HaloPSA endpoints to discover which permissions/scopes the active token actually has. Returns an allow/deny map per capability. |
 | `halopsa_list_contracts` | List `/api/ClientContract` records (budget/usage hours). Filter by `clientId` or `search`. Use when the reporting DB is unavailable. |
+| `halopsa_get_contract_utilisation` | Agreement hours charged per client and contract for a UTC date range (default: current month), with entitlement and overage. Optional `clientId`, `limit`. |
+| `halopsa_get_login_url` | Return this server instance's login URL (it differs between local, staging and production). |
 
 ### Tickets
 
@@ -401,8 +403,10 @@ The MCP server ships with an offline dump of the HaloPSA reporting database sche
 | `halopsa_db_tables` | List tables (filterable by `domain` and substring `search`) with row counts, primary keys, and FK targets. |
 | `halopsa_db_columns` | Full column + FK detail for one table. Pass `columnSearch` to narrow on wide tables (FAULTS has 625 cols). |
 | `halopsa_db_search` | Find tables/columns whose name contains a term. Use when you don't know which table holds a concept. |
+| `halopsa_db_reference` | Return the reference guide (`schema/reference.md`): key entities, common joins, per-domain notes. Call before complex joins. |
+| `halopsa_db_erd` | Return the Mermaid ERD for one domain (`schema/erd/<domain>.md`). |
 
-The schema folder is auto-copied next to the binary at build/publish. Override the path with `HALOPSA_SCHEMA_PATH` if you keep it elsewhere.
+The schema folder is auto-copied next to the binary at build/publish. Point `HALOPSA_SCHEMA_PATH` at a `catalog.json` file if you keep it elsewhere.
 
 ### Escape Hatch
 

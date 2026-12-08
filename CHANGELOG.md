@@ -5,11 +5,13 @@ All notable changes to this project are documented here. Version numbers match [
 ## [Unreleased]
 
 ### Changed
+- Upgraded to .NET 11 (SDK 11.0.100, `aspnet:11.0-alpine` runtime image); ASP.NET Core packages, Serilog.AspNetCore and Microsoft.OpenApi moved to their .NET 11-compatible majors
 - Docker builds use NuGet lockfile restore (`--locked-mode`) to match CI
 - Helm chart version synced with application releases
 - Trivy scan results published to GitHub Actions job summary
 
 ### Fixed
+- `halopsa_whoami` claims output no longer leaks a pooled `JsonDocument`
 - Alpine OpenSSL CVE-2026-45447 via `apk upgrade` in runtime image
 - `/mcp` returned 500 on the default file token-store backend: the Redis connection is now registered only when `HALOPSA_TOKEN_STORE_BACKEND=redis`
 

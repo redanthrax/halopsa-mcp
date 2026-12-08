@@ -1,7 +1,7 @@
 # Build stage
 # Pin the SDK image so dotnet publish resolves reliably in CI. global.json requests
-# 10.0.301 with rollForward=latestFeature, which this tag satisfies.
-FROM mcr.microsoft.com/dotnet/sdk:10.0.403 AS builder
+# 11.0.100 with rollForward=latestFeature, which this tag satisfies.
+FROM mcr.microsoft.com/dotnet/sdk:11.0.100 AS builder
 
 WORKDIR /app
 
@@ -18,8 +18,8 @@ COPY . ./
 RUN dotnet publish -c Release -o /app/publish --no-restore
 
 # Runtime stage — alpine cuts ~100 MB vs the default debian image.
-# For .NET 10 Alpine, MCR publishes the rolling major.minor tag.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine
+# For .NET 11 Alpine, MCR publishes the rolling major.minor tag.
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine
 
 # Apply Alpine security updates (base image may lag behind apk index).
 RUN apk upgrade --no-cache

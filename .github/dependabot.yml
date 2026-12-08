@@ -5,15 +5,45 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
+    groups:
+      wolverine:
+        patterns: ["WolverineFx*"]
+      mcp-sdk:
+        patterns: ["ModelContextProtocol*"]
+      serilog:
+        patterns: ["Serilog*"]
+      aspnetcore:
+        patterns: ["Microsoft.AspNetCore.*", "Microsoft.OpenApi"]
     ignore:
       # Pinned to 3.x by Microsoft.AspNetCore.OpenApi's [3.11.0, 4.0.0) constraint.
       - dependency-name: "Microsoft.OpenApi"
         update-types: ["version-update:semver-major"]
+      # Framework-aligned majors move together in a deliberate .NET upgrade, not one by one.
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Serilog.AspNetCore"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: nuget
+    directory: "/tests/HaloPsaMcp.Tests"
+    schedule:
+      interval: weekly
+    groups:
+      test:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
   - package-ecosystem: docker
     directory: "/"
     schedule:
       interval: weekly
+    ignore:
+      # Framework-aligned majors move together in a deliberate .NET upgrade, not one by one.
+      - dependency-name: "dotnet/sdk"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "dotnet/aspnet"
+        update-types: ["version-update:semver-major"]

@@ -84,6 +84,11 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         if (path == "/api/Status") {
             return Json("""[{"id":1,"name":"New"}]""");
         }
+        if (path == "/api/Tickets" && request.Method == HttpMethod.Post) {
+            return new HttpResponseMessage(HttpStatusCode.BadRequest) {
+                Content = new StringContent("secret upstream detail", Encoding.UTF8, "text/plain")
+            };
+        }
         return new HttpResponseMessage(HttpStatusCode.NotFound);
     }
 
@@ -132,7 +137,7 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
             ["redirect_uri"] = RedirectUri
         }));
 
-    private async Task<HttpResponseMessage> CallToolAsync(string? bearer, string tool) {
+    private async Task<HttpResponseMessage> CallToolAsync(string? bearer, string tool, object? arguments = null) {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") {
             Content = new StringContent(JsonSerializer.Serialize(new {
                 jsonrpc = "2.0",
@@ -140,7 +145,7 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
                 method = "tools/call",
                 @params = new Dictionary<string, object> {
                     ["name"] = tool,
-                    ["arguments"] = new { },
+                    ["arguments"] = arguments ?? new { },
                     ["_meta"] = new Dictionary<string, object> {
                         ["io.modelcontextprotocol/protocolVersion"] = "2026-07-28",
                         ["io.modelcontextprotocol/clientCapabilities"] = new { },
@@ -160,11 +165,22 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         return await _client.SendAsync(request);
     }
 
-    private static async Task<string> ToolTextAsync(HttpResponseMessage response) {
+    private static async Task<JsonElement> ToolResultAsync(HttpResponseMessage response) {
         var body = await response.Content.ReadAsStringAsync();
         var data = body.Split('\n').Select(l => l.Trim())
             .LastOrDefault(l => l.StartsWith("data:", StringComparison.Ordinal))?["data:".Length..] ?? body;
-        return JsonElement.Parse(data).GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!;
+        return JsonElement.Parse(data).GetProperty("result");
+    }
+
+    private static async Task<string> ToolTextAsync(HttpResponseMessage response) =>
+        (await ToolResultAsync(response)).GetProperty("content")[0].GetProperty("text").GetString()!;
+
+    private async Task<string> SignInAsync() {
+        var clientId = await RegisterClientAsync();
+        var (verifier, challenge) = Pkce();
+        var code = await AuthorizeAndCallbackAsync(clientId, challenge);
+        using var tokenResponse = await ExchangeCodeAsync(clientId, code, verifier);
+        return (await tokenResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("access_token").GetString()!;
     }
 
     [Fact]
@@ -238,5 +254,18 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
             $"&code_challenge={Pkce().Challenge}&code_challenge_method=S256");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task HaloPsa_failures_reach_the_client_as_a_tool_error_without_the_upstream_body() {
+        var bearer = await SignInAsync();
+
+        using var response = await CallToolAsync(bearer, "halopsa_create_ticket", new { summary = "x" });
+
+        var result = await ToolResultAsync(response);
+        Assert.True(result.GetProperty("isError").GetBoolean());
+        var text = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+        Assert.Equal("HaloPSA error: POST /api/Tickets failed (400).", text);
+        Assert.DoesNotContain("secret upstream detail", text, StringComparison.Ordinal);
     }
 }

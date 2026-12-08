@@ -33,7 +33,7 @@ public class UpdateTicketQueryHandlerTests {
             fixture.ContextAccessor);
 
         Assert.Equal(["GET /api/Users/5", "POST /api/Tickets"], paths);
-        var ticket = JsonDocument.Parse(handler.LastRequestBody!).RootElement[0];
+        var ticket = JsonElement.Parse(handler.LastRequestBody!)[0];
         Assert.Equal(12, ticket.GetProperty("client_id").GetInt32());
         Assert.Equal(34, ticket.GetProperty("site_id").GetInt32());
         Assert.Equal(5, ticket.GetProperty("user_id").GetInt32());
@@ -51,7 +51,7 @@ public class UpdateTicketQueryHandlerTests {
             fixture.Factory,
             fixture.ContextAccessor);
 
-        var ticket = JsonDocument.Parse(handler.LastRequestBody!).RootElement[0];
+        var ticket = JsonElement.Parse(handler.LastRequestBody!)[0];
         Assert.Equal(7, ticket.GetProperty("client_id").GetInt32());
         Assert.Equal(8, ticket.GetProperty("site_id").GetInt32());
     }

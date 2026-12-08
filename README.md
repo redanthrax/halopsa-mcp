@@ -139,7 +139,7 @@ docker run -d \
 
 > Pin to a specific semver tag from [GitHub Releases](https://github.com/redanthrax/halopsa-mcp/releases) or use `image.digest` in Kubernetes.
 
-If you expose this to the public internet, front it with a TLS-terminating reverse proxy (Caddy, Traefik, nginx). For Claude.ai org connectors, leave `MCP_DCR_INITIAL_ACCESS_TOKEN` unset (or set `MCP_ALLOW_OPEN_DCR=1`) and configure `MCP_CORS_ALLOWED_ORIGINS` — see `helm/halopsa-mcp/values-claude-connector.example.yaml`.
+If you expose this to the public internet, front it with a TLS-terminating reverse proxy (Caddy, Traefik, nginx). For Claude.ai org connectors, leave `MCP_DCR_INITIAL_ACCESS_TOKEN` unset (or set `MCP_ALLOW_OPEN_DCR=1`), set `MCP_DCR_ALLOWED_REDIRECT_URIS` to the Claude callbacks, and configure `MCP_CORS_ALLOWED_ORIGINS` — see `helm/halopsa-mcp/values-claude-connector.example.yaml`.
 
 ## 3. AKS / Kubernetes (Helm)
 
@@ -240,7 +240,8 @@ Production checklist:
 | `HALOPSA_PUBLIC_URL` | `${AUTH_BASE_URL}` | Public base URL for login links (defaults to `AUTH_BASE_URL`). `PUBLIC_BASE_URL` is accepted as an alias. |
 | `MCP_DCR_INITIAL_ACCESS_TOKEN` | _(unset)_ | Optional. When set, gates `/register` (DCR) unless `MCP_ALLOW_OPEN_DCR=1`. Advertised in authorization-server metadata. |
 | `MCP_ALLOW_OPEN_DCR` | _(unset)_ | `1` = allow unauthenticated DCR (required for Claude.ai org connectors). Rate-limited. |
-| `MCP_DCR_ALLOWED_REDIRECT_URIS` | _(unset)_ | Optional comma-separated DCR redirect URI allowlist. When set, every `/register` redirect_uri must match this list after normalization. |
+| `MCP_DCR_ALLOWED_REDIRECT_URIS` | _(unset)_ | Comma-separated redirect URI allowlist, enforced at `/register` and `/authorize` after normalization. `--http` refuses to start with open DCR unless this is set. |
+| `MCP_DCR_ALLOW_ANY_REDIRECT` | _(unset)_ | `1` = allow open DCR with no allowlist. Local testing only. |
 | `MCP_CORS_ALLOWED_ORIGINS` | `https://claude.ai` | Comma-separated browser origins allowed for MCP/OAuth CORS (required for Claude.ai connectors). |
 | `HTTP_BIND_ALL` | _(unset)_ | `1` = bind stdio OAuth to all interfaces (default: localhost only) |
 | `HALOPSA_AUTO_OPEN_LOGIN` | `1` | Desktop stdio: open the login page in a browser when not signed in. `0` disables. |
@@ -285,7 +286,7 @@ This server is designed for **operator-controlled deployments** where the organi
 
 **Trust assumptions**
 
-- **OAuth user consent is the primary gate.** Any MCP client that completes Dynamic Client Registration and drives a user through HaloPSA login receives a session scoped to that user's HaloPSA permissions. DCR is rate-limited; optionally gate it with `MCP_DCR_INITIAL_ACCESS_TOKEN` for private deployments.
+- **OAuth user consent is the primary gate.** Any MCP client that completes Dynamic Client Registration and drives a user through HaloPSA login receives a session scoped to that user's HaloPSA permissions. DCR is rate-limited and must be gated with `MCP_DCR_INITIAL_ACCESS_TOKEN` or restricted with `MCP_DCR_ALLOWED_REDIRECT_URIS`, or `--http` won't start.
 - **The MCP server inherits HaloPSA authorization.** Tools call HaloPSA as the authenticated user. Provision a dedicated low-privilege OAuth application for shared-team or org-wide connectors rather than reusing a super-admin app.
 - **SqlGuard enforces read-only SQL by design.** `halopsa_query` accepts only `SELECT` / `WITH … SELECT` against the reporting database — no DDL, DML, comments, or multi-statement batches. Other tools use typed REST endpoints; restrict surface area with `MCP_ENABLED_TOOLS`.
 - **Secrets should use `*_FILE` mounts in production.** Prefer `HALOPSA_REDIS_CONNECTION_FILE` and `MCP_DCR_INITIAL_ACCESS_TOKEN_FILE` over plain env vars so values never appear in `/proc/<pid>/environ` or `kubectl describe`.

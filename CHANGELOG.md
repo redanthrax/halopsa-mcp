@@ -5,6 +5,7 @@ All notable changes to this project are documented here. Version numbers match [
 ## [Unreleased]
 
 ### Changed
+- `scripts/local-mcp.sh` runs the working tree as a local stdio MCP server in Docker for testing against a real tenant (see CONTRIBUTING)
 - `HALOPSA_LOG_UPSTREAM_ERRORS=1` (off by default) logs a cleaned 500-character excerpt of HaloPSA 4xx response bodies to diagnose rejected requests
 - CI fails when the CHANGELOG version and the Helm chart `version`/`appVersion` disagree; the release workflow also checks the tag and creates the GitHub release from the CHANGELOG section
 - Dependabot groups related packages, covers the test project, and skips framework major versions (those move with a deliberate .NET upgrade)

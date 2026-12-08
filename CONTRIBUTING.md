@@ -33,6 +33,20 @@ HTTP mode (production-like):
 dotnet run -- --http
 ```
 
+### Testing changes against a real HaloPSA tenant
+
+`scripts/local-mcp.sh` builds the working tree in Docker (no local .NET SDK needed) and runs it as a stdio MCP server, with the OAuth listener on `127.0.0.1:${HTTP_PORT:-3000}` and tokens in the `halopsa-mcp-local-data` volume.
+
+1. Put `HALOPSA_URL`, `HALOPSA_CLIENT_ID` and, if 3000 is taken, `HTTP_PORT` in `.env`. The HaloPSA API application must list `http://localhost:<port>/callback` as a login redirect URL.
+2. Register it with your MCP client. For Claude Code, a project `.mcp.json` (gitignored):
+   ```json
+   { "mcpServers": { "halopsa-local": { "type": "stdio", "command": "scripts/local-mcp.sh" } } }
+   ```
+3. Connect, call `halopsa_setup` and open the `login_url` it returns. The session survives restarts.
+4. After a code change, reconnect the server: it rebuilds first. A cold rebuild can outlast the client's startup timeout (`MCP_TIMEOUT` in Claude Code), so build once with `docker build -t halopsa-mcp:local-dev .` before reconnecting.
+
+Set `HALOPSA_LOG_UPSTREAM_ERRORS=1` in `.env` to see HaloPSA's reason for rejected requests in the server's stderr log.
+
 ## Project layout
 
 | Path | Purpose |

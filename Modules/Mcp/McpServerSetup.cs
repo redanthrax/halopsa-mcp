@@ -69,6 +69,13 @@ internal static class McpServerSetup {
                     IsError = true,
                     Content = [new TextContentBlock { Text = $"HaloPSA error: {ex.Message}" }]
                 };
+            } catch (ToolInputException ex) {
+                logger.ToolAudit(user, tool, argsHash, started, traceId, "rejected");
+                Activity.Current?.SetTag("mcp.tool.status", "rejected");
+                return new CallToolResult {
+                    IsError = true,
+                    Content = [new TextContentBlock { Text = $"Invalid request: {ex.Message}" }]
+                };
             } catch (Exception ex) {
                 logger.ToolAuditFailed(ex, user, tool, argsHash, started, traceId, "exception");
                 Activity.Current?.SetTag("mcp.tool.status", "exception");

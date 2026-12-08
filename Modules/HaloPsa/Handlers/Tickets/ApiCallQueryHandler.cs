@@ -12,7 +12,7 @@ public static class ApiCallQueryHandler
         IHttpContextAccessor contextAccessor,
         CancellationToken cancellationToken)
     {
-        ApiEndpointGuard.Validate(query.Endpoint, query.Method);
+        ApiEndpointGuard.Validate(query.Endpoint, query.Method, query.Body);
 
         var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
         object? bodyObj = null;

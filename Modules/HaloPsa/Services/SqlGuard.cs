@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Microsoft.SqlServer.TransactSql.ScriptDom;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -51,6 +52,37 @@ internal static class SqlGuard {
         if (bad.Success) {
             return new(false, $"SQL contains disallowed token '{bad.Value.Trim()}'. Only read-only SELECT queries are permitted.");
         }
-        return new(true, null);
+        return InspectParsed(sql);
+    }
+
+    // T-SQL needs no ';' between statements ("SELECT 1 WAITFOR DELAY ..."), so the text checks above can't see a second statement.
+    private static GuardResult InspectParsed(string sql) {
+        var parser = new TSql170Parser(initialQuotedIdentifiers: true);
+        using var reader = new StringReader(sql);
+        var fragment = parser.Parse(reader, out var errors);
+        if (errors.Count > 0) {
+            return new(false, $"SQL could not be parsed (line {errors[0].Line}, column {errors[0].Column}): {errors[0].Message}");
+        }
+        if (fragment is not TSqlScript { Batches: [{ Statements: [SelectStatement] }] }) {
+            return new(false, "Only single SELECT (or WITH … SELECT) statements are allowed.");
+        }
+        var visitor = new SideEffectVisitor();
+        fragment.Accept(visitor);
+        return visitor.Reason is { } reason ? new(false, reason) : new(true, null);
+    }
+
+    private sealed class SideEffectVisitor : TSqlFragmentVisitor {
+        internal string? Reason { get; private set; }
+
+        public override void Visit(SelectStatement node) {
+            if (node.Into is not null) {
+                Reason ??= "SELECT … INTO is not allowed. Only read-only SELECT queries are permitted.";
+            }
+        }
+
+        public override void Visit(OpenRowsetTableReference node) => Reason ??= "OPENROWSET is not allowed.";
+        public override void Visit(BulkOpenRowset node) => Reason ??= "OPENROWSET(BULK …) is not allowed.";
+        public override void Visit(OpenQueryTableReference node) => Reason ??= "OPENQUERY is not allowed.";
+        public override void Visit(AdHocTableReference node) => Reason ??= "OPENDATASOURCE is not allowed.";
     }
 }

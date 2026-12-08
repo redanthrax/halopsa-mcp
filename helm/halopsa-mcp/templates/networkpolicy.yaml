@@ -19,7 +19,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: ingress-nginx
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressNamespace }}
       ports:
         - protocol: TCP
           port: {{ .Values.ports.http }}
@@ -51,12 +51,22 @@ spec:
       ports:
         - protocol: TCP
           port: 443
-    # Azure IMDS / workload identity
+    {{- if eq .Values.halopsa.tokenStore.backend "redis" }}
+    # Redis token store
+    - ports:
+        - protocol: TCP
+          port: 6379
+        - protocol: TCP
+          port: 6380
+    {{- end }}
+    {{- if .Values.networkPolicy.allowImds }}
+    # Azure IMDS
     - to:
         - ipBlock:
             cidr: 169.254.169.254/32
       ports:
         - protocol: TCP
           port: 80
+    {{- end }}
     {{- end }}
 {{- end }}

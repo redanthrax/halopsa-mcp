@@ -34,6 +34,7 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         Directory.CreateDirectory(_tempDir);
         SetEnv("MCP_ALLOW_OPEN_DCR", "1");
         SetEnv("MCP_DCR_INITIAL_ACCESS_TOKEN", null);
+        SetEnv("MCP_DCR_ALLOWED_REDIRECT_URIS", RedirectUri);
         SetEnv("MCP_HTTP_STATELESS", null);
         SetEnv("HALOPSA_TOKEN_STORE_BACKEND", null);
         SetEnv("HALOPSA_DPKEY_DIR", Path.Combine(_tempDir, "dp-keys"));
@@ -208,6 +209,19 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
     }
 
     [Fact]
+    public async Task Authorize_rejects_a_client_registered_before_its_redirect_left_the_allowlist() {
+        var clientId = await RegisterClientAsync();
+        Environment.SetEnvironmentVariable("MCP_DCR_ALLOWED_REDIRECT_URIS", "https://claude.ai/api/mcp/auth_callback");
+
+        using var authorize = await _client.GetAsync(
+            $"/authorize?client_id={clientId}&redirect_uri={Uri.EscapeDataString(RedirectUri)}" +
+            $"&code_challenge={Pkce().Challenge}&code_challenge_method=S256&state=s");
+
+        Assert.Equal(HttpStatusCode.BadRequest, authorize.StatusCode);
+        Assert.Contains("MCP_DCR_ALLOWED_REDIRECT_URIS", await authorize.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Discovery_advertises_the_authorization_server() {
         var metadata = await _client.GetFromJsonAsync<JsonElement>("/.well-known/oauth-authorization-server");
 
@@ -346,5 +360,37 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         await AssertInvalidGrantAsync(response);
         using var again = await RefreshAsync(refreshToken);
         await AssertInvalidGrantAsync(again);
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/success")]
+    public async Task Desktop_pages_are_not_served_in_http_mode(string path) {
+        using var response = await _client.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_in_http_mode_says_to_reconnect_and_starts_no_flow() {
+        using var response = await _client.GetAsync("/login");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("reconnect the HaloPSA connector", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Empty(_haloRequests);
+    }
+
+    [Fact]
+    public async Task Rejected_tool_input_reaches_the_client_with_the_reason() {
+        var bearer = await SignInAsync();
+
+        using var response = await CallToolAsync(bearer, "halopsa_api_call",
+            new { endpoint = "/api/Report", method = "POST", body = """[{"sql":"SELECT 1"}]""" });
+
+        var result = await ToolResultAsync(response);
+        Assert.True(result.GetProperty("isError").GetBoolean());
+        var text = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+        Assert.StartsWith("Invalid request: POST/PUT to /api/Report is not allowed", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(_haloRequests, r => r.RequestUri!.AbsolutePath.Contains("/api/Report", StringComparison.OrdinalIgnoreCase));
     }
 }

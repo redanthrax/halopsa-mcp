@@ -5,37 +5,42 @@ namespace HaloPsaMcp.Tests;
 
 [Collection("ProcessState")]
 public class HttpStartupGuardsTests {
-    [Fact]
-    public void EnsureHttpModeSecurity_passes_without_iat_or_open_dcr_flag() {
-        Environment.SetEnvironmentVariable("MCP_DCR_INITIAL_ACCESS_TOKEN", null);
-        Environment.SetEnvironmentVariable("MCP_ALLOW_OPEN_DCR", null);
-        try {
-            HttpStartupGuards.EnsureHttpModeSecurity();
-        } finally {
-            Environment.SetEnvironmentVariable("MCP_DCR_INITIAL_ACCESS_TOKEN", null);
-            Environment.SetEnvironmentVariable("MCP_ALLOW_OPEN_DCR", null);
-        }
+    private static readonly string[] Vars = [
+        "MCP_DCR_INITIAL_ACCESS_TOKEN", "MCP_ALLOW_OPEN_DCR", "MCP_DCR_ALLOWED_REDIRECT_URIS", "MCP_DCR_ALLOW_ANY_REDIRECT"
+    ];
+
+    [Theory]
+    [InlineData(null, null, null, null)]
+    [InlineData(null, "1", null, null)]
+    [InlineData("secret", "1", null, null)]
+    [InlineData(null, "1", "not a uri", null)]
+    public void Refuses_open_registration_without_an_allowlist(string? iat, string? open, string? allowlist, string? allowAny) {
+        WithEnv(iat, open, allowlist, allowAny, () => {
+            var ex = Assert.Throws<InvalidOperationException>(HttpStartupGuards.EnsureHttpModeSecurity);
+            Assert.Contains("MCP_DCR_ALLOWED_REDIRECT_URIS", ex.Message, StringComparison.Ordinal);
+        });
     }
 
-    [Fact]
-    public void EnsureHttpModeSecurity_allows_open_dcr_when_explicitly_enabled() {
-        Environment.SetEnvironmentVariable("MCP_DCR_INITIAL_ACCESS_TOKEN", null);
-        Environment.SetEnvironmentVariable("MCP_ALLOW_OPEN_DCR", "1");
-        try {
-            HttpStartupGuards.EnsureHttpModeSecurity();
-        } finally {
-            Environment.SetEnvironmentVariable("MCP_ALLOW_OPEN_DCR", null);
-        }
+    [Theory]
+    [InlineData("secret", null, null, null)]
+    [InlineData(null, "1", "https://claude.ai/api/mcp/auth_callback", null)]
+    [InlineData(null, null, "https://claude.ai/api/mcp/auth_callback", null)]
+    [InlineData(null, "1", null, "1")]
+    public void Starts_when_registration_is_gated_or_restricted(string? iat, string? open, string? allowlist, string? allowAny) {
+        WithEnv(iat, open, allowlist, allowAny, HttpStartupGuards.EnsureHttpModeSecurity);
     }
 
-    [Fact]
-    public void EnsureHttpModeSecurity_passes_when_iat_set() {
-        Environment.SetEnvironmentVariable("MCP_DCR_INITIAL_ACCESS_TOKEN", "secret");
-        Environment.SetEnvironmentVariable("MCP_ALLOW_OPEN_DCR", null);
+    private static void WithEnv(string? iat, string? open, string? allowlist, string? allowAny, Action body) {
+        string?[] values = [iat, open, allowlist, allowAny];
+        for (var i = 0; i < Vars.Length; i++) {
+            Environment.SetEnvironmentVariable(Vars[i], values[i]);
+        }
         try {
-            HttpStartupGuards.EnsureHttpModeSecurity();
+            body();
         } finally {
-            Environment.SetEnvironmentVariable("MCP_DCR_INITIAL_ACCESS_TOKEN", null);
+            foreach (var name in Vars) {
+                Environment.SetEnvironmentVariable(name, null);
+            }
         }
     }
 }

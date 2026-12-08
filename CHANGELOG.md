@@ -30,6 +30,9 @@ All notable changes to this project are documented here. Version numbers match [
 - README: the Helm chart is installed from a checkout of the release tag (it isn't published to a chart repository)
 
 ### Fixed
+- **Security:** `halopsa_api_call` refused nothing on `/api/Report`, so a POST there ran any SQL without the `halopsa_query` guard. POST/PUT to `/api/Report*` is now refused, and any `sql` value in a body must pass the guard
+- **Security:** the SQL guard missed a second statement without `;` (T-SQL runs `SELECT 1 WAITFOR DELAY …` or `SELECT 1 DISABLE TRIGGER …` as two statements) and `SELECT … INTO` after a parenthesis. It now also parses the query with Microsoft's T-SQL parser and requires exactly one SELECT with no INTO, OPENROWSET, OPENQUERY or OPENDATASOURCE
+- Input the server refuses (such as a guarded `halopsa_api_call`) now comes back as a tool error with the reason, instead of a generic "An error occurred"
 - `halopsa_query` reported "0 rows" for every result: HaloPSA returns the rows under `report.rows`, and only a top-level `rows` was read. Both shapes are read now, which also fixes `halopsa_get_contract_utilisation`'s hours
 - `halopsa_get_outcomes` returned only IDs and colours: the field list didn't include HaloPSA's `outcome` name field
 - `halopsa_create_ticket` never worked: it sent a single JSON object, but HaloPSA's `POST /api/Tickets` requires an array. It also gains optional `category` and `impact`, which tenants can make mandatory, and reports the new ticket's ID when HaloPSA returns an array

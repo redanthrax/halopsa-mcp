@@ -11,7 +11,7 @@ public static class ListTimesheetEventsQueryHandler {
         HaloPsaClientFactory factory,
         IHttpContextAccessor contextAccessor,
         CancellationToken cancellationToken) {
-        var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
+        var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
 
         var queryParams = new Dictionary<string, string>();
         if (!string.IsNullOrEmpty(query.StartDate)) {

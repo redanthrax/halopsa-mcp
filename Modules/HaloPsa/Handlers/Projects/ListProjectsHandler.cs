@@ -19,7 +19,7 @@ public static class ListProjectsHandler {
         HaloPsaClientFactory factory,
         IHttpContextAccessor contextAccessor,
         CancellationToken cancellationToken) {
-        var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
+        var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
 
         var sql = BuildSql(query);
         var guard = SqlGuard.Inspect(sql);

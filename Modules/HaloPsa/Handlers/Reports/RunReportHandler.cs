@@ -10,7 +10,7 @@ public static class RunReportHandler {
         HaloPsaClientFactory factory,
         IHttpContextAccessor contextAccessor,
         CancellationToken cancellationToken) {
-        var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
+        var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
         var bodyObj = new Dictionary<string, object> { ["id"] = query.Id };
 
         if (!string.IsNullOrEmpty(query.Parameters)) {

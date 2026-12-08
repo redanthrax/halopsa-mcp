@@ -265,8 +265,8 @@ static void MapHealthEndpoints(WebApplication app, DateTime startedAt) {
                 token_storage = new {
                     healthy = tokenStoreHealthy,
                     backend = tokens.Backend,
-                    session_count = tokens.SessionCount,
-                    active_sessions = tokens.ActiveSessionCount
+                    session_count = await tokens.GetSessionCountAsync().ConfigureAwait(false),
+                    active_sessions = await tokens.GetActiveSessionCountAsync().ConfigureAwait(false)
                 }
             }
         }, statusCode: ready ? 200 : 503);

@@ -1,4 +1,3 @@
-using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
 
 namespace HaloPsaMcp.Modules.Mcp;
@@ -15,9 +14,8 @@ internal static class DesktopSetupEvaluator {
         IReadOnlyList<SetupCheck> Checks,
         string DesktopSetupHint);
 
-    internal static SetupStatus Evaluate(AppConfig config, ITokenStore? tokenStore) {
+    internal static SetupStatus Evaluate(AppConfig config, bool authenticated) {
         var loginUrl = HaloPsaMcpConstants.GetLoginUrl(config);
-        var authenticated = tokenStore?.HasValidTokens() ?? false;
         var checks = new List<SetupCheck> {
             new("halopsa_url", !string.IsNullOrWhiteSpace(config.HaloPsa.Url),
                 string.IsNullOrWhiteSpace(config.HaloPsa.Url) ? "HALOPSA_URL is not set" : config.HaloPsa.Url),

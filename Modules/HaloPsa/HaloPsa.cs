@@ -21,7 +21,10 @@ internal class HaloPsaModuleRegistrar : IModuleRegistrar {
             };
         });
 
-        services.AddHttpClient("halopsa", c => c.Timeout = TimeSpan.FromSeconds(60));
+        services.AddHttpClient("halopsa", c => {
+            c.Timeout = TimeSpan.FromSeconds(60);
+            c.MaxResponseContentBufferSize = 32 * 1024 * 1024;
+        });
         services.AddSingleton<HaloPsaTokenRefresher>(sp => new HaloPsaTokenRefresher(
             sp.GetRequiredService<HaloPsaConfig>(),
             sp.GetRequiredService<ITokenStore>(),

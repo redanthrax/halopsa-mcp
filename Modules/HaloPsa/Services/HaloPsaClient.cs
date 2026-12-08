@@ -5,6 +5,8 @@ using System.Text.Json;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.Common;
 
+using HaloPsaMcp.Modules.Common.Security;
+
 namespace HaloPsaMcp.Modules.HaloPsa.Services;
 
 public class HaloPsaClient {
@@ -12,7 +14,7 @@ public class HaloPsaClient {
     private readonly HttpClient _httpClient;
     private readonly HaloPsaTokenRefresher _tokenRefresher;
     private readonly string? _sessionLockKey;
-    private readonly string? _mcpSessionToken;
+    private readonly string? _sessionId;
     private readonly ILogger<HaloPsaClient>? _logger;
 
     public HaloPsaClient(
@@ -20,13 +22,13 @@ public class HaloPsaClient {
         HttpClient httpClient,
         HaloPsaTokenRefresher tokenRefresher,
         string? sessionLockKey = null,
-        string? mcpSessionToken = null,
+        string? sessionId = null,
         ILogger<HaloPsaClient>? logger = null) {
         _config = config;
         _httpClient = httpClient;
         _tokenRefresher = tokenRefresher;
         _sessionLockKey = sessionLockKey;
-        _mcpSessionToken = mcpSessionToken;
+        _sessionId = sessionId;
         _logger = logger;
     }
 
@@ -38,10 +40,10 @@ public class HaloPsaClient {
         if (!string.IsNullOrEmpty(_config.DirectRefreshToken) &&
             _config.DirectTokenExpiresAt.HasValue &&
             HaloPsaTokenRefresher.NeedsRefresh(_config.DirectTokenExpiresAt.Value)) {
-            var lockKey = _sessionLockKey ?? _mcpSessionToken ?? _config.DirectRefreshToken!;
+            var lockKey = _sessionLockKey ?? _sessionId ?? _config.DirectRefreshToken!;
             var refreshed = await _tokenRefresher.EnsureFreshAsync(
                 lockKey,
-                _mcpSessionToken,
+                _sessionId,
                 _config.DirectToken,
                 _config.DirectRefreshToken,
                 _config.DirectTokenExpiresAt.Value,
@@ -112,7 +114,7 @@ public class HaloPsaClient {
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-        _logger?.HaloPsaRequest("GET", endpoint);
+        _logger?.HaloPsaRequest("GET", LogValue.Path(endpoint));
 
         var sw = Stopwatch.StartNew();
         var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
@@ -134,7 +136,7 @@ public class HaloPsaClient {
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
 
-        _logger?.HaloPsaRequestWithBody("POST", endpoint, bodyBytes);
+        _logger?.HaloPsaRequestWithBody("POST", LogValue.Path(endpoint), bodyBytes);
 
         var sw = Stopwatch.StartNew();
         var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
@@ -156,7 +158,7 @@ public class HaloPsaClient {
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
 
-        _logger?.HaloPsaRequestWithBody("PUT", endpoint, bodyBytes);
+        _logger?.HaloPsaRequestWithBody("PUT", LogValue.Path(endpoint), bodyBytes);
 
         var sw = Stopwatch.StartNew();
         var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
@@ -175,7 +177,7 @@ public class HaloPsaClient {
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-        _logger?.HaloPsaRequest("DELETE", endpoint);
+        _logger?.HaloPsaRequest("DELETE", LogValue.Path(endpoint));
 
         var sw = Stopwatch.StartNew();
         var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
@@ -217,7 +219,9 @@ public class HaloPsaClient {
 
         if (elements.Count > 0) {
             var first = elements[0];
-            if (first.TryGetProperty("rows", out var rowsElement)) {
+            if (first.TryGetProperty("rows", out var rowsElement) ||
+                (first.TryGetProperty("report", out var report) && report.ValueKind == JsonValueKind.Object &&
+                 report.TryGetProperty("rows", out rowsElement))) {
                 rows = JsonSerializer.Deserialize<List<Dictionary<string, object>>>(rowsElement.GetRawText())
                     ?? new List<Dictionary<string, object>>();
             }
@@ -265,6 +269,7 @@ public class HaloPsaClient {
     private async Task<byte[]> LogAndReadResponseAsync(
         string method, string endpoint, HttpResponseMessage response,
         Stopwatch sw, int requestBytes = 0, CancellationToken cancellationToken = default) {
+        endpoint = LogValue.Path(endpoint);
 
         var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
         sw.Stop();
@@ -284,6 +289,7 @@ public class HaloPsaClient {
     private async Task<string> LogAndReadResponseTextAsync(
         string method, string endpoint, HttpResponseMessage response,
         Stopwatch sw, int requestBytes = 0, CancellationToken cancellationToken = default) {
+        endpoint = LogValue.Path(endpoint);
 
         var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         sw.Stop();

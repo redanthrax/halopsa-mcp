@@ -52,6 +52,8 @@ internal sealed class ClientRegistrationStore : IDisposable {
         return true;
     }
 
+    public bool Contains(string clientId) => _cache.ContainsKey(clientId);
+
     public RegisteredClient? Get(string clientId) {
         if (_cache.TryGetValue(clientId, out var c)) {
             Touch(clientId);

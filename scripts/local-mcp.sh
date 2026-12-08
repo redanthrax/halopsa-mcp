@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Runs the working tree as a stdio MCP server in Docker, for an MCP client such as Claude Code (see CONTRIBUTING).
+# stdout carries MCP JSON-RPC only: everything else goes to stderr.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+if [[ -f "$root/.env" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "$root/.env"
+  set +a
+fi
+: "${HALOPSA_URL:?set HALOPSA_URL in .env}"
+: "${HALOPSA_CLIENT_ID:?set HALOPSA_CLIENT_ID in .env}"
+port="${HTTP_PORT:-3000}"
+
+docker build -q -t halopsa-mcp:local-dev "$root" >&2
+
+exec docker run -i --rm --init \
+  --name halopsa-mcp-local \
+  -p "127.0.0.1:${port}:${port}" \
+  -v halopsa-mcp-local-data:/app/data \
+  -w /app/data \
+  -e HALOPSA_URL -e HALOPSA_CLIENT_ID \
+  -e HALOPSA_CLIENT_SECRET \
+  -e HTTP_PORT="$port" \
+  -e AUTH_BASE_URL="http://localhost:${port}" \
+  -e HALOPSA_TOKEN_STORE=/app/data/tokens.json \
+  -e HALOPSA_DPKEY_DIR=/app/data/dp-keys \
+  -e HTTP_BIND_ALL=1 \
+  -e HALOPSA_AUTO_OPEN_LOGIN=0 \
+  -e HALOPSA_LOG_UPSTREAM_ERRORS="${HALOPSA_LOG_UPSTREAM_ERRORS:-0}" \
+  -e LOG_FORMAT="${LOG_FORMAT:-text}" \
+  --entrypoint dotnet \
+  halopsa-mcp:local-dev /app/HaloPsaMcp.dll

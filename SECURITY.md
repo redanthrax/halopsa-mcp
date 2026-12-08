@@ -48,6 +48,8 @@ When reviewing or reporting issues, pay particular attention to:
 - Rotate DataProtection keys and token stores according to your org policy
 - HaloPSA upstream error bodies and full SQL are **not** written to Information-level logs or returned to clients
 - Redis session payloads are **encrypted with DataProtection** before write (same key ring as file backend)
+- Redis keys and values hold only **SHA-256 hashes** of MCP bearer and refresh tokens, never the tokens; OAuth flow entries in Redis are encrypted too
+- MCP bearer tokens **expire** after `MCP_ACCESS_TOKEN_TTL_SECONDS` (default 1 hour) and sessions after `MCP_SESSION_MAX_AGE_DAYS` (default 30); refresh rotates both tokens, and replaying a rotated refresh token revokes the session
 - `halopsa_api_call` is restricted to relative `/api/` paths (GET/POST/PUT only)
 - NuGet dependencies are **lockfile-pinned** (`packages.lock.json`); CI restores with `--locked-mode`
 - PR CI runs **Trivy** on a built Docker image; releases no longer publish a `latest` tag

@@ -1,5 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 
+[assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.Authentication.Models.IssuedTokens", Justification = "Exposed by public Wolverine handler signatures.")]
+[assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.Authentication.Models.RefreshRedemption", Justification = "Exposed by public Wolverine handler signatures.")]
+[assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.Authentication.Models.RefreshRedemptionStatus", Justification = "Exposed by public Wolverine handler signatures.")]
 [assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.Authentication.Models.UserTokenEntry", Justification = "Exposed by public Wolverine handler signatures.")]
 [assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.Authentication.Services.ITokenStore", Justification = "Exposed by public Wolverine handler signatures.")]
 [assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.Authentication.Services.McpAuthenticationService", Justification = "Exposed by public Wolverine handler signatures.")]

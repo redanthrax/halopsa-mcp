@@ -23,6 +23,7 @@ internal static class OAuthFlowStoreRegistration {
                 ?? ConnectionMultiplexer.Connect(appConfig.HaloPsa.RedisConnection);
             return new RedisOAuthFlowStore(
                 redis,
+                sp.GetRequiredService<IDataProtectionProvider>(),
                 sp.GetRequiredService<ILogger<RedisOAuthFlowStore>>());
         }
 

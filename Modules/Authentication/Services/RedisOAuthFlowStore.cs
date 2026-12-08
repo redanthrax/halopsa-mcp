@@ -7,7 +7,7 @@ namespace HaloPsaMcp.Modules.Authentication.Services;
 /// <summary>
 /// Redis-backed OAuth flow store for multi-replica HTTP deployments.
 /// </summary>
-public sealed class RedisOAuthFlowStore : IOAuthFlowStore {
+internal sealed class RedisOAuthFlowStore : IOAuthFlowStore {
     private const string PendingPrefix = "halopsa:oauth:pending:";
     private const string CompletedPrefix = "halopsa:oauth:completed:";
     private static readonly JsonSerializerOptions JsonOptions = new();

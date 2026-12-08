@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Security;
 using Wolverine;
@@ -8,6 +9,7 @@ namespace HaloPsaMcp.Modules.HaloPsa.Middleware;
 /// <summary>
 /// Wolverine middleware that supplements MCP-level tool_audit with handler-level records.
 /// </summary>
+[SuppressMessage("Performance", "CA1515", Justification = "Wolverine rejects non-public middleware types.")]
 public static class ToolAuditMiddleware {
     public static async Task BeforeAsync(
         Envelope envelope,

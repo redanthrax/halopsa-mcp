@@ -7,7 +7,7 @@ namespace HaloPsaMcp.Modules.Authentication.Services;
 /// short-lived authorization codes). Must be shared across replicas when
 /// running more than one pod.
 /// </summary>
-public interface IOAuthFlowStore {
+internal interface IOAuthFlowStore {
     void AddPending(string key, PendingAuth value);
     bool TryRemovePending(string key, out PendingAuth? value);
     void AddCompleted(string key, CompletedAuth value);

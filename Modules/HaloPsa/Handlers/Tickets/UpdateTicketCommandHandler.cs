@@ -1,12 +1,12 @@
 using System.Text.Json;
-using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
+using HaloPsaMcp.Modules.HaloPsa.Commands.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Handlers.Tickets;
 
-public static class UpdateTicketQueryHandler {
+public static class UpdateTicketCommandHandler {
     public static async Task<UpdateTicketResult> Handle(
-        UpdateTicketQuery query,
+        UpdateTicketCommand query,
         HaloPsaClientFactory factory,
         IHttpContextAccessor contextAccessor) {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);

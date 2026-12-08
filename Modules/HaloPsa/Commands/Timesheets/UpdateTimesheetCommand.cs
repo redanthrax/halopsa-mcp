@@ -1,6 +1,6 @@
-namespace HaloPsaMcp.Modules.HaloPsa.Queries.Timesheets;
+namespace HaloPsaMcp.Modules.HaloPsa.Commands.Timesheets;
 
-public record UpdateTimesheetQuery(
+public record UpdateTimesheetCommand(
     int Id,
     int UtcOffset,
     string? StartTime,

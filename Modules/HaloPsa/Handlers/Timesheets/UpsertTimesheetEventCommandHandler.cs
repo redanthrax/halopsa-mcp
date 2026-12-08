@@ -1,12 +1,12 @@
 using System.Text.Json;
-using HaloPsaMcp.Modules.HaloPsa.Queries.Timesheets;
+using HaloPsaMcp.Modules.HaloPsa.Commands.Timesheets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Handlers.Timesheets;
 
-public static class UpsertTimesheetEventQueryHandler {
+public static class UpsertTimesheetEventCommandHandler {
     public static async Task<UpsertTimesheetEventResult> Handle(
-        UpsertTimesheetEventQuery query,
+        UpsertTimesheetEventCommand query,
         HaloPsaClientFactory factory,
         IHttpContextAccessor contextAccessor) {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);

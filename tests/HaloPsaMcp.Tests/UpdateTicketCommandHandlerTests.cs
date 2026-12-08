@@ -1,16 +1,16 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using HaloPsaMcp.Modules.HaloPsa.Commands.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Handlers.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Models;
-using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
 using HaloPsaMcp.Tests.TestDoubles;
 using Xunit;
 
 namespace HaloPsaMcp.Tests;
 
 [Collection("TokenStoreRuntime")]
-public class UpdateTicketQueryHandlerTests {
+public class UpdateTicketCommandHandlerTests {
     private static HttpResponseMessage Json(string body) =>
         new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
@@ -27,8 +27,8 @@ public class UpdateTicketQueryHandlerTests {
         };
         await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
 
-        await UpdateTicketQueryHandler.Handle(
-            new UpdateTicketQuery(new UpdateTicketRequest(Id: 99, Summary: "s", UserId: 5)),
+        await UpdateTicketCommandHandler.Handle(
+            new UpdateTicketCommand(new UpdateTicketRequest(Id: 99, Summary: "s", UserId: 5)),
             fixture.Factory,
             fixture.ContextAccessor);
 
@@ -46,8 +46,8 @@ public class UpdateTicketQueryHandlerTests {
         };
         await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
 
-        await UpdateTicketQueryHandler.Handle(
-            new UpdateTicketQuery(new UpdateTicketRequest(Id: 99, Summary: "s", ClientId: 7, SiteId: 8, UserId: 5)),
+        await UpdateTicketCommandHandler.Handle(
+            new UpdateTicketCommand(new UpdateTicketRequest(Id: 99, Summary: "s", ClientId: 7, SiteId: 8, UserId: 5)),
             fixture.Factory,
             fixture.ContextAccessor);
 
@@ -67,8 +67,8 @@ public class UpdateTicketQueryHandlerTests {
         };
         await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
 
-        await UpdateTicketQueryHandler.Handle(
-            new UpdateTicketQuery(new UpdateTicketRequest(Id: 99, Summary: "s")),
+        await UpdateTicketCommandHandler.Handle(
+            new UpdateTicketCommand(new UpdateTicketRequest(Id: 99, Summary: "s")),
             fixture.Factory,
             fixture.ContextAccessor);
 

@@ -1,6 +1,6 @@
-namespace HaloPsaMcp.Modules.HaloPsa.Queries.Timesheets;
+namespace HaloPsaMcp.Modules.HaloPsa.Commands.Timesheets;
 
-public record CreateTimesheetQuery(
+public record CreateTimesheetCommand(
     int AgentId,
     string Date,
     string? StartTime,

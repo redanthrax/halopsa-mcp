@@ -1,5 +1,5 @@
 using System.Text.Json;
 
-namespace HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
+namespace HaloPsaMcp.Modules.HaloPsa.Commands.Tickets;
 
 public record CreateTicketResult(JsonElement Data);

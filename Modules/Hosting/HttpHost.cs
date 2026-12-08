@@ -11,6 +11,20 @@ namespace HaloPsaMcp.Modules.Hosting;
 /// <summary>Streamable HTTP host for multi-user deployments (Docker, Kubernetes).</summary>
 internal static class HttpHost {
     public static async Task<int> RunAsync(string[] args, AppConfig appConfig, DateTime startedAt, string logFormat) {
+        var app = Build(args, appConfig, startedAt, logFormat);
+
+        Log.Information("HaloPSA MCP server running on http://localhost:{Port}", appConfig.HttpPort);
+        Log.Information("MCP HTTP transport | sessionMode={SessionMode}", McpHttpTransportConfiguration.ResolveSessionMode());
+        Log.Information("OAuth login: http://localhost:{Port}/login", appConfig.HttpPort);
+        Log.Information("MCP endpoint: http://localhost:{Port}/mcp", appConfig.HttpPort);
+
+        await app.RunAsync().ConfigureAwait(false);
+        return 0;
+    }
+
+    internal static WebApplication Build(
+        string[] args, AppConfig appConfig, DateTime startedAt, string logFormat,
+        Action<WebApplicationBuilder>? configure = null) {
         HttpStartupGuards.EnsureHttpModeSecurity();
 
         var builder = WebApplication.CreateBuilder(args);
@@ -34,6 +48,7 @@ internal static class HttpHost {
         builder.WebHost.ConfigureKestrel(options => {
             options.ListenAnyIP(appConfig.HttpPort);
         });
+        configure?.Invoke(builder);
 
         var app = builder.Build();
 
@@ -50,13 +65,6 @@ internal static class HttpHost {
             });
 
         app.MapMcp("/mcp").DisableAntiforgery();
-
-        Log.Information("HaloPSA MCP server running on http://localhost:{Port}", appConfig.HttpPort);
-        Log.Information("MCP HTTP transport | sessionMode={SessionMode}", McpHttpTransportConfiguration.ResolveSessionMode());
-        Log.Information("OAuth login: http://localhost:{Port}/login", appConfig.HttpPort);
-        Log.Information("MCP endpoint: http://localhost:{Port}/mcp", appConfig.HttpPort);
-
-        await app.RunAsync().ConfigureAwait(false);
-        return 0;
+        return app;
     }
 }

@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
-using Microsoft.Extensions.Hosting;
 
 namespace HaloPsaMcp.Modules.Authentication.Services;
 
@@ -32,7 +31,7 @@ internal sealed class DataProtectionKeyLogger : IHostedService {
             active.KeyId,
             active.CreationDate.UtcDateTime.ToString("O"),
             active.ExpirationDate.UtcDateTime.ToString("O"),
-            _keyManager.GetAllKeys().Count());
+            _keyManager.GetAllKeys().Count);
         return Task.CompletedTask;
     }
 

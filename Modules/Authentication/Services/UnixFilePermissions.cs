@@ -1,10 +1,10 @@
 namespace HaloPsaMcp.Modules.Authentication.Services;
 
 internal static class UnixFilePermissions {
-    private static readonly UnixFileMode UserReadWrite =
+    private const UnixFileMode UserReadWrite =
         UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
-    private static readonly UnixFileMode UserReadWriteExecute =
+    private const UnixFileMode UserReadWriteExecute =
         UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
     internal static void TrySetUserReadWrite(string path) {

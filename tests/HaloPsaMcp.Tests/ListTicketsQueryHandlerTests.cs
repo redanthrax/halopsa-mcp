@@ -1,10 +1,9 @@
 using System.Net;
 using System.Text;
-using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.HaloPsa.Handlers.Tickets;
-using Microsoft.AspNetCore.WebUtilities;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
 using HaloPsaMcp.Tests.TestDoubles;
+using Microsoft.AspNetCore.WebUtilities;
 using Xunit;
 
 namespace HaloPsaMcp.Tests;

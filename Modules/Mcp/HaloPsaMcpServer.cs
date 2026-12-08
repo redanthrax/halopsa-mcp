@@ -109,9 +109,17 @@ internal partial class HaloPsaMcpTools {
 
         var first = FirstObject(result);
         if (first.HasValue) {
-            if (first.Value.TryGetProperty("id", out var id)) actionId = id.GetInt32();
-            if (first.Value.TryGetProperty("outcome", out var o)) outcome = o.GetString();
-            if (first.Value.TryGetProperty("timetaken", out var t)) timeTaken = t.GetDouble();
+            if (first.Value.TryGetProperty("id", out var id)) {
+                actionId = id.GetInt32();
+            }
+
+            if (first.Value.TryGetProperty("outcome", out var o)) {
+                outcome = o.GetString();
+            }
+
+            if (first.Value.TryGetProperty("timetaken", out var t)) {
+                timeTaken = t.GetDouble();
+            }
         }
 
         return JsonSerializer.Serialize(new {
@@ -130,9 +138,17 @@ internal partial class HaloPsaMcpTools {
         int? statusId = null;
 
         if (result.ValueKind == JsonValueKind.Object) {
-            if (result.TryGetProperty("id", out var id)) ticketId = id.GetInt32();
-            if (result.TryGetProperty("summary", out var s)) summary = s.GetString();
-            if (result.TryGetProperty("status_id", out var st)) statusId = st.GetInt32();
+            if (result.TryGetProperty("id", out var id)) {
+                ticketId = id.GetInt32();
+            }
+
+            if (result.TryGetProperty("summary", out var s)) {
+                summary = s.GetString();
+            }
+
+            if (result.TryGetProperty("status_id", out var st)) {
+                statusId = st.GetInt32();
+            }
         }
 
         return JsonSerializer.Serialize(new {
@@ -146,7 +162,10 @@ internal partial class HaloPsaMcpTools {
 
     private static (string? Summary, int? StatusId) ExtractTicketHeader(JsonElement result) {
         var first = FirstObject(result);
-        if (!first.HasValue) return (null, null);
+        if (!first.HasValue) {
+            return (null, null);
+        }
+
         var s = first.Value.TryGetProperty("summary", out var sv) ? sv.GetString() : null;
         var st = first.Value.TryGetProperty("status_id", out var stv) ? stv.GetInt32() : (int?)null;
         return (s, st);

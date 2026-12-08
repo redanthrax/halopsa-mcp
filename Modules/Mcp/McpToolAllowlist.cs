@@ -1,5 +1,4 @@
 using System.Text;
-using HaloPsaMcp.Modules.Common.Models;
 using ModelContextProtocol.Server;
 
 namespace HaloPsaMcp.Modules.Mcp;

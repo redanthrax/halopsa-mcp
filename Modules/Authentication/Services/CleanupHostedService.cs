@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Hosting;
-
 namespace HaloPsaMcp.Modules.Authentication.Services;
 
 /// <summary>

@@ -108,11 +108,26 @@ internal static class McpSchemaEndpoint {
     }
 
     private static string MapJsonType(Type type) {
-        if (type == typeof(string)) return "string";
-        if (type == typeof(bool)) return "boolean";
-        if (type == typeof(int) || type == typeof(long) || type == typeof(short) || type == typeof(byte)) return "integer";
-        if (type == typeof(float) || type == typeof(double) || type == typeof(decimal)) return "number";
-        if (type.IsArray || typeof(System.Collections.IEnumerable).IsAssignableFrom(type) && type != typeof(string)) return "array";
+        if (type == typeof(string)) {
+            return "string";
+        }
+
+        if (type == typeof(bool)) {
+            return "boolean";
+        }
+
+        if (type == typeof(int) || type == typeof(long) || type == typeof(short) || type == typeof(byte)) {
+            return "integer";
+        }
+
+        if (type == typeof(float) || type == typeof(double) || type == typeof(decimal)) {
+            return "number";
+        }
+
+        if (type.IsArray || typeof(System.Collections.IEnumerable).IsAssignableFrom(type) && type != typeof(string)) {
+            return "array";
+        }
+
         return "object";
     }
 

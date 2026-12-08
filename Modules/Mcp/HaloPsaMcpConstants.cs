@@ -1,6 +1,5 @@
-using System.Text.Json;
-
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Services;
@@ -78,7 +77,9 @@ internal static class HaloPsaMcpConstants
     /// </summary>
     internal static string BuildColumnHint(string errorMessage, string sql, SchemaCatalogService catalog)
     {
-        if (string.IsNullOrEmpty(errorMessage) || !catalog.IsLoaded) return string.Empty;
+        if (string.IsNullOrEmpty(errorMessage) || !catalog.IsLoaded) {
+            return string.Empty;
+        }
 
         var objMatch = InvalidObjectRegex.Match(errorMessage);
         if (objMatch.Success) {
@@ -92,7 +93,9 @@ internal static class HaloPsaMcpConstants
         }
 
         var colMatch = InvalidColumnRegex.Match(errorMessage);
-        if (!colMatch.Success) return string.Empty;
+        if (!colMatch.Success) {
+            return string.Empty;
+        }
 
         var badCol = colMatch.Groups[1].Value;
         var tablesInQuery = FromTableRegex.Matches(sql)
@@ -104,7 +107,10 @@ internal static class HaloPsaMcpConstants
         var tablesChecked = new List<string>();
         foreach (var tableName in tablesInQuery) {
             var table = catalog.GetTable(tableName);
-            if (table == null) continue;
+            if (table == null) {
+                continue;
+            }
+
             tablesChecked.Add(table.Name);
             foreach (var col in table.Columns) {
                 if (FuzzyMatch(col.Name, badCol)) {
@@ -136,13 +142,27 @@ internal static class HaloPsaMcpConstants
     /// </summary>
     private static bool FuzzyMatch(string actual, string guess)
     {
-        if (string.Equals(actual, guess, StringComparison.OrdinalIgnoreCase)) return true;
-        if (actual.Contains(guess, StringComparison.OrdinalIgnoreCase)) return true;
-        if (guess.Contains(actual, StringComparison.OrdinalIgnoreCase)) return true;
+        if (string.Equals(actual, guess, StringComparison.OrdinalIgnoreCase)) {
+            return true;
+        }
+
+        if (actual.Contains(guess, StringComparison.OrdinalIgnoreCase)) {
+            return true;
+        }
+
+        if (guess.Contains(actual, StringComparison.OrdinalIgnoreCase)) {
+            return true;
+        }
         // Strip a single leading char (commonly the F/U/A prefix the agent guessed)
         // and re-check against the actual column name, so 'fstatus' matches 'Status'.
-        if (guess.Length > 2 && actual.Equals(guess[1..], StringComparison.OrdinalIgnoreCase)) return true;
-        if (actual.Length > 2 && guess.Equals(actual[1..], StringComparison.OrdinalIgnoreCase)) return true;
+        if (guess.Length > 2 && actual.Equals(guess[1..], StringComparison.OrdinalIgnoreCase)) {
+            return true;
+        }
+
+        if (actual.Length > 2 && guess.Equals(actual[1..], StringComparison.OrdinalIgnoreCase)) {
+            return true;
+        }
+
         return false;
     }
 

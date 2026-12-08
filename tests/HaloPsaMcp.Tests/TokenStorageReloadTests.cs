@@ -34,7 +34,7 @@ public class TokenStorageReloadTests
         {
             // Process A: empty store at startup.
             using var a = new FileTokenStore(MakeConfig(path), dp, NullLogger<FileTokenStore>.Instance);
-            Assert.Null(a.GetDefaultToken());
+            Assert.Null(await a.GetDefaultTokenAsync());
 
             // Process B: writes a session and persists to disk.
             using (var b = new FileTokenStore(MakeConfig(path), dp, NullLogger<FileTokenStore>.Instance))
@@ -48,7 +48,7 @@ public class TokenStorageReloadTests
             for (var i = 0; i < 50; i++)
             {
                 await Task.Delay(100);
-                observed = a.GetDefaultToken();
+                observed = await a.GetDefaultTokenAsync();
                 if (observed is not null) {
                     break;
                 }

@@ -154,7 +154,7 @@ internal static class TokenExchangeEndpoint {
             });
         }
 
-        var found = tokenStorage.FindByRefreshToken(refresh_token);
+        var found = await tokenStorage.FindByRefreshTokenAsync(refresh_token).ConfigureAwait(false);
         if (found is null) {
             logger.LogWarning("Refresh rejected — unknown refresh token | mcr={Hint}",
                 SecretRedactor.Hint(refresh_token));

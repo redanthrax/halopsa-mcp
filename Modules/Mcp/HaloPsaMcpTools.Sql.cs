@@ -65,7 +65,7 @@ internal partial class HaloPsaMcpTools {
         IHttpContextAccessor? httpContextAccessor,
         AppConfig appConfig,
         CancellationToken cancellationToken = default) {
-        var client = clientFactory.CreateClient(GetContext(httpContextAccessor));
+        var client = await clientFactory.CreateClientAsync(GetContext(httpContextAccessor), cancellationToken).ConfigureAwait(false);
         if (client == null) {
             return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
         }

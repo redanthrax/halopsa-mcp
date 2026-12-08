@@ -32,11 +32,11 @@ public class SessionRevocationTests {
 
             var expiry = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds();
             var (mcpToken, _) = await store.CreateSessionAsync("access", "refresh", expiry);
-            Assert.True(store.IsValidSession(mcpToken));
+            Assert.True(await store.IsValidSessionAsync(mcpToken));
 
             var removed = await store.InvalidateSessionAsync(mcpToken);
             Assert.True(removed);
-            Assert.False(store.IsValidSession(mcpToken));
+            Assert.False(await store.IsValidSessionAsync(mcpToken));
 
             var missing = await store.InvalidateSessionAsync(mcpToken);
             Assert.False(missing);
@@ -69,18 +69,18 @@ public class SessionRevocationTests {
 
             var expiry = DateTimeOffset.UtcNow.AddHours(-2).ToUnixTimeMilliseconds();
             var (oldToken, _) = await store.CreateSessionAsync("old_access", "old_refresh", expiry);
-            Assert.True(store.IsValidSession(oldToken));
+            Assert.True(await store.IsValidSessionAsync(oldToken));
 
-            var prior = store.GetDefaultSession();
+            var prior = await store.GetDefaultSessionAsync();
             Assert.NotNull(prior);
             await store.InvalidateSessionAsync(prior.Value.Key);
 
             var newExpiry = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds();
             var (newToken, _) = await store.CreateSessionAsync("new_access", "new_refresh", newExpiry);
 
-            Assert.False(store.IsValidSession(oldToken));
-            Assert.True(store.IsValidSession(newToken));
-            Assert.Equal(newToken, store.GetDefaultSession()?.Key);
+            Assert.False(await store.IsValidSessionAsync(oldToken));
+            Assert.True(await store.IsValidSessionAsync(newToken));
+            Assert.Equal(newToken, (await store.GetDefaultSessionAsync())?.Key);
         } finally {
             try { Directory.Delete(dir, recursive: true); } catch { }
         }

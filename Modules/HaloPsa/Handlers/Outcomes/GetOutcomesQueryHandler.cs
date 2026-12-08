@@ -11,7 +11,7 @@ public static class GetOutcomesQueryHandler {
         IHttpContextAccessor contextAccessor,
         CancellationToken cancellationToken) {
         _ = query;
-        var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
+        var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
         var result = await client.GetAsync<JsonElement>("/api/Outcome", null, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new GetOutcomesResult(result);
     }

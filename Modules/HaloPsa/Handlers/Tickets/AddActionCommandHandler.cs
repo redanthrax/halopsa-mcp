@@ -12,7 +12,7 @@ public static class AddActionCommandHandler
         IHttpContextAccessor contextAccessor,
         CancellationToken cancellationToken)
     {
-        var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
+        var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
         var payload = new[] { query.Request };
         var result = await client.PostAsync<JsonElement>("/api/Actions", payload, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new AddActionResult(Data: result);

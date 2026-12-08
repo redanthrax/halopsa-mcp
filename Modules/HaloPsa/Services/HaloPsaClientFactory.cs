@@ -40,7 +40,7 @@ public class HaloPsaClientFactory {
     /// falls back to the stdio default session in ITokenStore.
     /// Returns null when no authenticated session is available.
     /// </summary>
-    public HaloPsaClient? CreateClient(HttpContext? context) {
+    public async Task<HaloPsaClient?> CreateClientAsync(HttpContext? context, CancellationToken cancellationToken = default) {
         string? userToken = null;
         string? refreshToken = null;
         long? expiresAt = null;
@@ -56,7 +56,7 @@ public class HaloPsaClientFactory {
                 var authHeader = context.Request.Headers.Authorization.ToString();
                 if (authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) {
                     mcpSessionToken = authHeader.Substring(7);
-                    var entry = _tokenStorage.GetToken(mcpSessionToken);
+                    var entry = await _tokenStorage.GetTokenAsync(mcpSessionToken, cancellationToken).ConfigureAwait(false);
                     if (entry != null) {
                         userToken = entry.AccessToken;
                         refreshToken = entry.RefreshToken;
@@ -65,7 +65,7 @@ public class HaloPsaClientFactory {
                 }
             }
         } else {
-            var defaultSession = _tokenStorage.GetDefaultSession();
+            var defaultSession = await _tokenStorage.GetDefaultSessionAsync(cancellationToken).ConfigureAwait(false);
             if (defaultSession is not null) {
                 mcpSessionToken = defaultSession.Value.Key;
                 userToken = defaultSession.Value.Value.AccessToken;
@@ -103,10 +103,11 @@ public class HaloPsaClientFactory {
     }
 
     /// <summary>
-    /// Like <see cref="CreateClient"/> but throws <see cref="UnauthorizedAccessException"/>
+    /// Like <see cref="CreateClientAsync"/> but throws <see cref="UnauthorizedAccessException"/>
     /// when no authenticated session is available. Used by Wolverine handlers, where
     /// the exception propagates back to the MCP tool as a "not authenticated" response.
     /// </summary>
-    public HaloPsaClient CreateClientOrThrow(HttpContext? context) =>
-        CreateClient(context) ?? throw new UnauthorizedAccessException("No authenticated HaloPSA session");
+    public async Task<HaloPsaClient> CreateClientOrThrowAsync(HttpContext? context, CancellationToken cancellationToken = default) =>
+        await CreateClientAsync(context, cancellationToken).ConfigureAwait(false)
+        ?? throw new UnauthorizedAccessException("No authenticated HaloPSA session");
 }

@@ -19,6 +19,7 @@ All notable changes to this project are documented here. Version numbers match [
 - `Program.cs` reduced to mode selection; HTTP and stdio hosts share one registration path (`Modules/Hosting`)
 - CI smoke-tests the built image in HTTP mode (`/health`, `/ready`, OAuth metadata, 401 on `/mcp`) and stdio mode (`tools/list`, stdout carries only JSON-RPC)
 - CI collects line coverage (coverlet; generated code excluded) and posts a per-area table to the job summary
+- End-to-end OAuth tests through the real HTTP host: discovery, client registration, authorize, HaloPSA callback, PKCE code exchange, authenticated `/mcp` tool call reaching HaloPSA with the session's token, refresh-token rotation and replay rejection
 - `TreatWarningsAsErrors` is on (NuGet vulnerability warnings excepted; CI's package scan gates those)
 
 ### Documentation

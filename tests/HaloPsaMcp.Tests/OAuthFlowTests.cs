@@ -393,4 +393,38 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         Assert.StartsWith("Invalid request: POST/PUT to /api/Report is not allowed", text, StringComparison.Ordinal);
         Assert.DoesNotContain(_haloRequests, r => r.RequestUri!.AbsolutePath.Contains("/api/Report", StringComparison.OrdinalIgnoreCase));
     }
+
+    [Fact]
+    public async Task A_stateful_mcp_session_rejects_requests_from_another_user() {
+        var owner = await SignInAsync();
+        var other = await SignInAsync();
+
+        using var init = await StatefulMcpAsync(owner, null, new {
+            jsonrpc = "2.0", id = 1, method = "initialize",
+            @params = new { protocolVersion = "2025-06-18", capabilities = new { }, clientInfo = new { name = "t", version = "0" } }
+        });
+        Assert.Equal(HttpStatusCode.OK, init.StatusCode);
+        var sessionId = init.Headers.GetValues("Mcp-Session-Id").Single();
+
+        var list = new { jsonrpc = "2.0", id = 2, method = "tools/list" };
+        using var hijack = await StatefulMcpAsync(other, sessionId, list);
+        using var mine = await StatefulMcpAsync(owner, sessionId, list);
+
+        Assert.Equal(HttpStatusCode.Forbidden, hijack.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, mine.StatusCode);
+    }
+
+    private async Task<HttpResponseMessage> StatefulMcpAsync(string bearer, string? sessionId, object message) {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") {
+            Content = new StringContent(JsonSerializer.Serialize(message), Encoding.UTF8, "application/json")
+        };
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        if (sessionId is not null) {
+            request.Headers.Add("Mcp-Session-Id", sessionId);
+            request.Headers.Add("MCP-Protocol-Version", "2025-06-18");
+        }
+        return await _client.SendAsync(request);
+    }
 }

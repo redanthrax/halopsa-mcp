@@ -139,7 +139,8 @@ internal sealed class FileOAuthFlowStore : IOAuthFlowStore, IDisposable {
         try {
             json = _protector.Unprotect(raw);
         } catch (CryptographicException) {
-            json = raw;
+            _logger.LogWarning("OAuth flow store at {Path} could not be decrypted with the current key ring; ignoring it", _filePath);
+            return;
         }
 
         OAuthFlowSnapshot? snapshot;
@@ -182,7 +183,8 @@ internal sealed class FileOAuthFlowStore : IOAuthFlowStore, IDisposable {
             try {
                 json = _protector.Unprotect(raw);
             } catch (CryptographicException) {
-                json = raw;
+                _logger.LogWarning("OAuth flow store at {Path} could not be decrypted with the current key ring; ignoring it", _filePath);
+                return;
             }
             var snapshot = JsonSerializer.Deserialize<OAuthFlowSnapshot>(json, JsonOptions);
             if (snapshot?.Pending != null) {

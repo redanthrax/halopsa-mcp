@@ -1,0 +1,62 @@
+using HaloPsaMcp.Modules.Authentication.Middleware;
+using HaloPsaMcp.Modules.Authentication.Services;
+using HaloPsaMcp.Modules.Common.Middleware;
+using HaloPsaMcp.Modules.Common.Models;
+using HaloPsaMcp.Modules.Common.Security;
+using HaloPsaMcp.Modules.Mcp;
+using Serilog;
+
+namespace HaloPsaMcp.Modules.Hosting;
+
+/// <summary>Streamable HTTP host for multi-user deployments (Docker, Kubernetes).</summary>
+internal static class HttpHost {
+    public static async Task<int> RunAsync(string[] args, AppConfig appConfig, DateTime startedAt, string logFormat) {
+        HttpStartupGuards.EnsureHttpModeSecurity();
+
+        var builder = WebApplication.CreateBuilder(args);
+
+        // HTTP/AKS mode: never silently fall back to "default" session for handlers
+        // that lack an HttpContext. Each request must carry its own bearer.
+        TokenStoreRuntime.DisableDefaultFallback = true;
+
+        builder.UseHaloPsaMcpSerilog(logFormat, McpHostMode.Http);
+        builder.AddHaloPsaMcpCore(appConfig, McpHostMode.Http)
+            .WithHttpTransport(McpHttpTransportConfiguration.Configure);
+
+        // Trust X-Forwarded-* only from TRUSTED_PROXY_CIDRS (private ranges by default).
+        TrustedProxyConfiguration.Configure(builder.Services);
+        builder.Services.AddHsts(o => {
+            o.Preload = true;
+            o.IncludeSubDomains = true;
+            o.MaxAge = TimeSpan.FromDays(180);
+        });
+        builder.Services.AddMcpCors();
+        builder.WebHost.ConfigureKestrel(options => {
+            options.ListenAnyIP(appConfig.HttpPort);
+        });
+
+        var app = builder.Build();
+
+        app.UseForwardedHeaders();
+        app.UseHsts();
+        app.UseCors(McpCorsConfiguration.PolicyName);
+        app.MapHaloPsaMcpCommon(startedAt);
+
+        app.UseWhen(
+            ctx => ctx.Request.Path.StartsWithSegments("/mcp"),
+            branch => {
+                branch.UseMiddleware<RequestLoggingMiddleware>();
+                branch.UseMiddleware<McpAuthenticationMiddleware>();
+            });
+
+        app.MapMcp("/mcp").DisableAntiforgery();
+
+        Log.Information("HaloPSA MCP server running on http://localhost:{Port}", appConfig.HttpPort);
+        Log.Information("MCP HTTP transport | sessionMode={SessionMode}", McpHttpTransportConfiguration.ResolveSessionMode());
+        Log.Information("OAuth login: http://localhost:{Port}/login", appConfig.HttpPort);
+        Log.Information("MCP endpoint: http://localhost:{Port}/mcp", appConfig.HttpPort);
+
+        await app.RunAsync().ConfigureAwait(false);
+        return 0;
+    }
+}

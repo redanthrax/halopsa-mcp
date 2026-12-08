@@ -33,4 +33,14 @@ public class ToolRenderingTests {
 
         Assert.Equal(json + "\n\nbig (2.0KB)", result);
     }
+
+    [Theory]
+    [InlineData("""[{"id":24192,"summary":"Printer down","status_id":1}]""")]
+    [InlineData("""{"id":24192,"summary":"Printer down","status_id":1}""")]
+    public void Create_ticket_response_reports_the_new_ticket_id(string haloResponse) {
+        var json = JsonElement.Parse(HaloPsaMcpTools.FormatCreateTicketResponse(JsonElement.Parse(haloResponse)));
+
+        Assert.Equal(24192, json.GetProperty("ticket_id").GetInt32());
+        Assert.Equal("Ticket #24192 created successfully", json.GetProperty("message").GetString());
+    }
 }

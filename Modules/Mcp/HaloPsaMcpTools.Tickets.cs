@@ -56,6 +56,8 @@ internal partial class HaloPsaMcpTools {
         [Description("Priority ID (0 = default priority)")] int priorityId = 0,
         [Description("Ticket type ID (0 = default type)")] int ticketTypeId = 0,
         [Description("Site ID (0 = no site)")] int siteId = 0,
+        [Description("First-level category name, e.g. as shown on existing tickets (empty = none). Some tenants require it.")] string? category = null,
+        [Description("Impact (0 = none; HaloPSA defaults: 1 = whole company, 2 = multiple users, 3 = single user). Some tenants require it.")] int impact = 0,
         CancellationToken cancellationToken = default) =>
         Invoke<CreateTicketResult>(bus, appConfig,
             new CreateTicketCommand(new CreateTicketRequest {
@@ -66,7 +68,9 @@ internal partial class HaloPsaMcpTools {
                 StatusId = statusId != 0 ? statusId : null,
                 PriorityId = priorityId != 0 ? priorityId : null,
                 TicketTypeId = ticketTypeId != 0 ? ticketTypeId : null,
-                SiteId = siteId != 0 ? siteId : null
+                SiteId = siteId != 0 ? siteId : null,
+                Category = string.IsNullOrWhiteSpace(category) ? null : category,
+                Impact = impact != 0 ? impact : null
             }),
             r => FormatCreateTicketResponse(r.Data), cancellationToken);
 
@@ -144,21 +148,21 @@ internal partial class HaloPsaMcpTools {
                 TrimmedJson(r.Data, ["actions", "items", "results", "data", "value"], HaloPsaMcpConstants.ActionSummaryFields),
                 HaloPsaMcpConstants.ActionsLargeResponseWarningFormat), cancellationToken);
 
-    private static string FormatCreateTicketResponse(JsonElement result) {
+    internal static string FormatCreateTicketResponse(JsonElement result) {
         int? ticketId = null;
         string? summary = null;
         int? statusId = null;
 
-        if (result.ValueKind == JsonValueKind.Object) {
-            if (result.TryGetProperty("id", out var id)) {
+        if (FirstObject(result) is { } ticket) {
+            if (ticket.TryGetProperty("id", out var id)) {
                 ticketId = id.GetInt32();
             }
 
-            if (result.TryGetProperty("summary", out var s)) {
+            if (ticket.TryGetProperty("summary", out var s)) {
                 summary = s.GetString();
             }
 
-            if (result.TryGetProperty("status_id", out var st)) {
+            if (ticket.TryGetProperty("status_id", out var st)) {
                 statusId = st.GetInt32();
             }
         }

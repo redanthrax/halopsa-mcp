@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Version numbers match [
 
 ## [Unreleased]
 
+## [1.0.36] - 2026-12-08
+
 ### Changed
 - `HALOPSA_LOG_UPSTREAM_ERRORS=1` (off by default) logs a cleaned 500-character excerpt of HaloPSA 4xx response bodies to diagnose rejected requests
 - CI fails when the CHANGELOG version and the Helm chart `version`/`appVersion` disagree; the release workflow also checks the tag and creates the GitHub release from the CHANGELOG section

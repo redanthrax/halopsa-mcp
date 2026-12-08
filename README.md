@@ -232,7 +232,7 @@ Production checklist:
 | `MCP_ENABLED_TOOLS` | _(all tools)_ | Comma-separated allowlist, e.g. `halopsa_query,halopsa_list_tickets,halopsa_list_agents` |
 | `MCP_METRICS_ENABLED` | `0` | Set `1` to expose gated `/metrics` (Prometheus text format) |
 | `MCP_METRICS_TOKEN` | _(unset)_ | Optional bearer token required for `/metrics` |
-| `MCP_HTTP_STATELESS` | auto | `1`/`0`/`auto` — stateless Streamable HTTP (no `Mcp-Session-Id` affinity). **Auto: enabled when `HALOPSA_TOKEN_STORE_BACKEND=redis`.** Required for multi-replica + server-to-server MCP callers (Claude.ai org connector). |
+| `MCP_HTTP_STATELESS` | auto | `1`/`0`/`auto` — stateless Streamable HTTP (no `Mcp-Session-Id` affinity). **Auto: enabled when `HALOPSA_TOKEN_STORE_BACKEND=redis`.** Required for multi-replica + server-to-server MCP callers (Claude.ai org connector). When off, clients using the initialize handshake get a session and clients on the 2026-07-28 protocol revision or later are served statelessly on the same endpoint. |
 | `MCP_HTTP_IDLE_TIMEOUT_MINUTES` | `120` | Stateful mode only: idle session TTL before 404 |
 | `HALOPSA_DPKEY_DIR` | `./data/dp-keys` | DataProtection key ring |
 | `HTTP_PORT` | `3000` | Listener port |

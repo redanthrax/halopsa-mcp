@@ -5,7 +5,7 @@ namespace HaloPsaMcp.Modules.Common.Models;
 /// Source of truth: schema/reference.md and schema/catalog.json. Keep in sync.
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1515:Consider making public types internal", Justification = "Types need to be public for MCP framework discovery")]
-public static class HaloPsaSchema
+internal static class HaloPsaSchema
 {
     /// <summary>
     /// Critical query notes. Read these before writing SQL.

@@ -6,7 +6,7 @@ namespace HaloPsaMcp.Modules.Authentication.Services;
 /// <summary>
 /// Process-local OAuth flow store for single-replica / stdio deployments.
 /// </summary>
-public sealed class InMemoryOAuthFlowStore : IOAuthFlowStore {
+internal sealed class InMemoryOAuthFlowStore : IOAuthFlowStore {
     private const int MaxPending = 10_000;
     private const int MaxCompleted = 10_000;
 

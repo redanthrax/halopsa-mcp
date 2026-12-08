@@ -34,20 +34,20 @@
       },
       "ModelContextProtocol": {
         "type": "Direct",
-        "requested": "[2.3.1, )",
-        "resolved": "2.3.1",
-        "contentHash": "r93TE8VAvPIJrvoMPpWhKWcMLvKIPB72JozRye3hHeY7gCsMXYo/3fLVnzNEnjBcXmV8+EXcNMYzC/+0wRkidA==",
+        "requested": "[2.4.1, )",
+        "resolved": "2.4.1",
+        "contentHash": "12asNu6jYqePI7hYq6JaH4NkUhaX4PCYRPEzCTI7wb70NR85wTSlsVqyJVZ1meXgRyrliricRro9p4+QN9srMQ==",
         "dependencies": {
-          "ModelContextProtocol.Core": "[2.3.1]"
+          "ModelContextProtocol.Core": "[2.4.1]"
         }
       },
       "ModelContextProtocol.AspNetCore": {
         "type": "Direct",
-        "requested": "[2.3.1, )",
-        "resolved": "2.3.1",
-        "contentHash": "qlX2AkOg9QJ8iap9NXyOfkNW7abMrf6HU3o7kImIgsNjkPpZQd6ewGxkwRuI5GQNXdONCaROfKMlhPVcYoWQfw==",
+        "requested": "[2.4.1, )",
+        "resolved": "2.4.1",
+        "contentHash": "SS20clzKgS4bmKQi7J7dsYdZiVRjTSDafTR1Y8Fdlg4AQjcr5chCC6fNNMVsk/hdvoBsgTfZTvepMB1MjrydTA==",
         "dependencies": {
-          "ModelContextProtocol": "[2.3.1]"
+          "ModelContextProtocol": "[2.4.1]"
         }
       },
       "Serilog.AspNetCore": {
@@ -86,25 +86,25 @@
       },
       "WolverineFx": {
         "type": "Direct",
-        "requested": "[6.61.0, )",
-        "resolved": "6.61.0",
-        "contentHash": "CToGgaShDvB77YKPsZ4xQ4pJoMJHU1edJQdtb0rNP5B4ufR1C8csSEOXuajg2cnpEIz16vW+N7n98wfwKy/VDw==",
+        "requested": "[6.67.1, )",
+        "resolved": "6.67.1",
+        "contentHash": "/aKlt17ygM2Awb2ZA/mv054q0AkpKEXfb7Hp4LwZRD06W7G6myljLXwghyDPAxFYC58OyfPQMG/Mi3WmzfO8vA==",
         "dependencies": {
           "Cronos": "0.11.0",
-          "JasperFx": "2.99.0",
-          "JasperFx.Events": "2.99.0",
-          "JasperFx.SourceGenerator": "2.99.0",
+          "JasperFx": "2.102.0",
+          "JasperFx.Events": "2.102.0",
+          "JasperFx.SourceGenerator": "2.102.0",
           "NewId": "4.0.1"
         }
       },
       "WolverineFx.RuntimeCompilation": {
         "type": "Direct",
-        "requested": "[6.61.0, )",
-        "resolved": "6.61.0",
-        "contentHash": "nQlCyhfurXMqYtPLyxcDSuIiCfGlGj1rBvthC15/s+m0U8BdhCYYDtfGUutSltWiY0H5OSppYPWX/Q64Uh1VUA==",
+        "requested": "[6.67.1, )",
+        "resolved": "6.67.1",
+        "contentHash": "h/Xqkey7BfF9PuPO+PX+QkCiIr33E9rBLJMLO7OJvPxKBiMzWn6Q/tqq2LbsB+5zPkXr4N0p8I/AZVxxgbypJw==",
         "dependencies": {
-          "JasperFx.RuntimeCompiler": "5.0.1",
-          "WolverineFx": "6.61.0"
+          "JasperFx.RuntimeCompiler": "5.1.0",
+          "WolverineFx": "6.67.1"
         }
       },
       "Cronos": {
@@ -129,8 +129,8 @@
       },
       "JasperFx": {
         "type": "Transitive",
-        "resolved": "2.99.0",
-        "contentHash": "srYuwWBhZtPFTbyeLGHcQY7EaYre0JjoYKcUV5AzJ7UBmBIm5HTr1Oh349xXSaFNqvq4GNFI8iUlUwQi9E6Whg==",
+        "resolved": "2.102.0",
+        "contentHash": "C0d8tXlR1avOvaBpYWri0VzJtpgfmVkK8opXAu2A7fVxsxPVof1xIQj+s0qAOSN8uav7E18iMA6Xhfamh267jg==",
         "dependencies": {
           "FastExpressionCompiler": "5.4.1",
           "ImTools": "4.0.0",
@@ -142,18 +142,18 @@
       },
       "JasperFx.Events": {
         "type": "Transitive",
-        "resolved": "2.99.0",
-        "contentHash": "Xpsu+MgcCJANFfncuARLSGGx5/PtCkCDtEoC4ZZCSnTsmfFJ9qjIHtgS7j5BuuFYNfJKnu13mGqf3qKrIICxBA==",
+        "resolved": "2.102.0",
+        "contentHash": "xDAgHYqNwiX4+S6gnevMNhLjI03NRUb2gGqIpAHTd0CXcprcqGb4nivvExHgPoAEh5H0HFNJvn6fVjNGrhhSZg==",
         "dependencies": {
-          "JasperFx": "2.99.0"
+          "JasperFx": "2.102.0"
         }
       },
       "JasperFx.RuntimeCompiler": {
         "type": "Transitive",
-        "resolved": "5.0.1",
-        "contentHash": "OLx2Q/H4Xuu/ASF3lYcT8OZ8sA1nl4au8jNPszEwfkLf/GZw3jfO+pNXni+ym0f0MOO+2+sHXhvb9YbKakK+Qg==",
+        "resolved": "5.1.0",
+        "contentHash": "L1pDbSJIEeATXeRYXJ9zULKRMFo7s+zGMgrNb8Gax6X2IyeQjOa6aQbDOzPobkbAGYTwyWDfqEjwjlWU6/e2Mw==",
         "dependencies": {
-          "JasperFx": "2.96.1",
+          "JasperFx": "2.100.0",
           "Microsoft.CodeAnalysis": "5.0.0",
           "Microsoft.CodeAnalysis.CSharp": "5.0.0",
           "Microsoft.CodeAnalysis.Scripting": "5.0.0"
@@ -161,8 +161,8 @@
       },
       "JasperFx.SourceGenerator": {
         "type": "Transitive",
-        "resolved": "2.99.0",
-        "contentHash": "3awwUYykJl7BqlV88EShokDU3gDZlQ7KVmAoiokdaa/eVGeTQ2/69w8RxP9qqGdzxu2jwzGKgTpny05+n0Padg=="
+        "resolved": "2.102.0",
+        "contentHash": "gvaAyjd2cDZDfSMtEHwZhGQnhJeoQsVNLTP6NkB5tJ/zcB70jOzKFtC0OJI4pgK7W38vdHQuoCJQl1+nCPgghA=="
       },
       "Microsoft.Bcl.AsyncInterfaces": {
         "type": "Transitive",
@@ -296,8 +296,8 @@
       },
       "ModelContextProtocol.Core": {
         "type": "Transitive",
-        "resolved": "2.3.1",
-        "contentHash": "cuYIbAWWhVSY0PRaz0LiDoxxnpLdps1tKXjo2LN91CObgWBFcKg3Ebz4kF95O++2Do7GXI2Tl5KQOYM8UoAyZA==",
+        "resolved": "2.4.1",
+        "contentHash": "wo7SzY5Ro6+YEPFpONnODZVz5rQQ/mKw0NziJr0iM6fvMpmbUAvlVBdK8DlXDeQS93YS3EmYCt4UueCxPSYzBg==",
         "dependencies": {
           "Microsoft.Extensions.AI.Abstractions": "10.11.0"
         }

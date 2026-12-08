@@ -90,6 +90,16 @@ internal static class AuthorizeEndpoint {
             });
         }
 
+        var allowlist = DcrRedirectUriAllowlist.Resolve();
+        if (allowlist.Enabled && !allowlist.AllowedUris.Contains(RedirectUriNormalizer.Normalize(redirect_uri))) {
+            logger.LogWarning("Authorize rejected — redirect_uri not in MCP_DCR_ALLOWED_REDIRECT_URIS | client={ClientId}",
+                SecretRedactor.Hint(client_id));
+            return Results.BadRequest(new {
+                error = "invalid_request",
+                error_description = "redirect_uri is not allowed by MCP_DCR_ALLOWED_REDIRECT_URIS policy"
+            });
+        }
+
         flowStore.CleanExpiredEntries();
 
         var clientCode = Convert.ToHexString(RandomNumberGenerator.GetBytes(16))

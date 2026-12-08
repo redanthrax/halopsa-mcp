@@ -184,10 +184,12 @@ cors:
 # dcrAllowOpen is true (required for Claude.ai org connectors and other MCP clients
 # that perform unauthenticated DCR).
 dcrInitialAccessToken: ""
-# Optional redirect URI allowlist for /register (DCR), comma-separated absolute URIs.
-# When set, every redirect_uri in registration must match one listed URI after
-# normalization (lowercase host, default port stripped, trailing slash removed).
-dcrAllowedRedirectUris: ""
+# Redirect URI allowlist for /register and /authorize, comma-separated absolute URIs,
+# matched after normalization (lowercase host, default port stripped, trailing slash removed).
+# The server refuses to start with open DCR and no allowlist.
+dcrAllowedRedirectUris: "https://claude.ai/api/mcp/auth_callback,https://www.claude.ai/api/mcp/auth_callback"
+# Sets MCP_DCR_ALLOW_ANY_REDIRECT=1: open DCR with no allowlist. Local testing only.
+dcrAllowAnyRedirect: false
 # When true, sets MCP_ALLOW_OPEN_DCR=1 so /register accepts unauthenticated DCR
 # even if dcrInitialAccessToken is set.
 dcrAllowOpen: false

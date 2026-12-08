@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Version numbers match [
 
 ## [Unreleased]
 
+## [1.0.37] - 2026-12-08
+
 ### Changed
 - `HALOPSA_DPKEY_CERT_FILE` (PFX, password in `HALOPSA_DPKEY_CERT_PASSWORD`) encrypts the DataProtection key ring at rest; without it the server logs that the keys are unprotected
 - Tool descriptions no longer tell every user's model that the user is in Pacific Time, and timesheet `utcOffset` no longer defaults to 480 (PST, which is also wrong during daylight time). Set `HALOPSA_TIMEZONE` (IANA id) to name the organisation's time zone in the session instructions and to compute an omitted `utcOffset` for the timesheet's date; unset means UTC. The image now includes `tzdata`

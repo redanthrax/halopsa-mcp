@@ -9,7 +9,8 @@ public static class ListOpportunitiesHandler {
     public static async Task<ListOpportunitiesResult> Handle(
         ListOpportunitiesQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor) {
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken) {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
         var queryParams = new Dictionary<string, string> {
             ["count"] = Math.Min(query.Count, 100).ToString(CultureInfo.InvariantCulture)
@@ -23,7 +24,7 @@ public static class ListOpportunitiesHandler {
             queryParams["search"] = query.Search;
         }
 
-        var result = await client.GetAsync<JsonElement>("/api/Opportunities", queryParams).ConfigureAwait(false);
+        var result = await client.GetAsync<JsonElement>("/api/Opportunities", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new ListOpportunitiesResult(result);
     }
 }

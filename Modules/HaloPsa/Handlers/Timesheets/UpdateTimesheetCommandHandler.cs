@@ -9,10 +9,11 @@ public static class UpdateTimesheetCommandHandler {
     public static async Task<UpdateTimesheetResult> Handle(
         UpdateTimesheetCommand query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor) {
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken) {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
 
-        var current = await client.GetAsync<JsonElement>($"/api/Timesheet/{query.Id}", null).ConfigureAwait(false);
+        var current = await client.GetAsync<JsonElement>($"/api/Timesheet/{query.Id}", null, cancellationToken: cancellationToken).ConfigureAwait(false);
         if (current.TryGetProperty("id", out var idProp) && idProp.GetInt32() == 0) {
             return new UpdateTimesheetResult(Exists: false);
         }
@@ -47,7 +48,7 @@ public static class UpdateTimesheetCommandHandler {
         var queryParams = new Dictionary<string, string> {
             ["utcoffset"] = query.UtcOffset.ToString(CultureInfo.InvariantCulture)
         };
-        await client.PostAsync<JsonElement>("/api/Timesheet", payload, queryParams).ConfigureAwait(false);
+        await client.PostAsync<JsonElement>("/api/Timesheet", payload, queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         return new UpdateTimesheetResult(Exists: true);
     }

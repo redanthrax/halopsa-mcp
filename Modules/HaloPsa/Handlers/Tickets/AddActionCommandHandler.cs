@@ -9,11 +9,12 @@ public static class AddActionCommandHandler
     public static async Task<AddActionResult> Handle(
         AddActionCommand query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor)
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken)
     {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
         var payload = new[] { query.Request };
-        var result = await client.PostAsync<JsonElement>("/api/Actions", payload).ConfigureAwait(false);
+        var result = await client.PostAsync<JsonElement>("/api/Actions", payload, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new AddActionResult(Data: result);
     }
 }

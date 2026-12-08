@@ -8,7 +8,8 @@ public static class RunReportHandler {
     public static async Task<RunReportResult> Handle(
         RunReportQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor) {
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken) {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
         var bodyObj = new Dictionary<string, object> { ["id"] = query.Id };
 
@@ -19,7 +20,7 @@ public static class RunReportHandler {
             }
         }
 
-        var result = await client.PostAsync<JsonElement>("/api/Report/run", bodyObj).ConfigureAwait(false);
+        var result = await client.PostAsync<JsonElement>("/api/Report/run", bodyObj, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new RunReportResult(result);
     }
 }

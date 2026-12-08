@@ -9,7 +9,8 @@ public static class ListSurveysHandler {
     public static async Task<ListSurveysResult> Handle(
         ListSurveysQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor) {
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken) {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
         var queryParams = new Dictionary<string, string> {
             ["count"] = Math.Min(query.Count, 100).ToString(CultureInfo.InvariantCulture)
@@ -19,7 +20,7 @@ public static class ListSurveysHandler {
             queryParams["ticket_id"] = query.TicketId.Value.ToString(CultureInfo.InvariantCulture);
         }
 
-        var result = await client.GetAsync<JsonElement>("/api/CustomerSatisfaction", queryParams).ConfigureAwait(false);
+        var result = await client.GetAsync<JsonElement>("/api/CustomerSatisfaction", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new ListSurveysResult(result);
     }
 }

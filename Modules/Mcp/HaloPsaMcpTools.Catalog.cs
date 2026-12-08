@@ -24,13 +24,14 @@ internal partial class HaloPsaMcpTools {
         IMessageBus bus,
         [Description("Max contracts to return (default 25, max 100)")] int count = 25,
         [Description("Optional client_id filter")] int clientId = 0,
-        [Description("Optional search string")] string? search = null) =>
+        [Description("Optional search string")] string? search = null,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<ListContractsQuery, ListContractsResult>(
             bus, appConfig,
             new ListContractsQuery(Math.Min(Math.Max(count, 1), 100),
                 clientId > 0 ? clientId : null,
                 string.IsNullOrEmpty(search) ? null : search),
-            r => r.Data);
+            r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("List HaloPSA clients (companies/organizations). Filter with `search`. Use halopsa_query for counts or aggregation.")]
@@ -38,19 +39,21 @@ internal partial class HaloPsaMcpTools {
         AppConfig appConfig,
         IMessageBus bus,
         [Description("Max clients to return (1-100)")] int count = 25,
-        [Description("Optional search string")] string? search = null) =>
+        [Description("Optional search string")] string? search = null,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<ListClientsQuery, ListClientsResult>(
             bus, appConfig,
             new ListClientsQuery(Math.Min(Math.Max(count, 1), 100), string.IsNullOrEmpty(search) ? null : search),
-            r => r.Data);
+            r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("Get a single HaloPSA client by ID.")]
     public static Task<string> HalopsaGetClient(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("Client ID")] int id) =>
-        InvokeJson<GetClientQuery, GetClientResult>(bus, appConfig, new GetClientQuery(id), r => r.Data);
+        [Description("Client ID")] int id,
+        CancellationToken cancellationToken = default) =>
+        InvokeJson<GetClientQuery, GetClientResult>(bus, appConfig, new GetClientQuery(id), r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("List sites for a HaloPSA client. `clientId` is required.")]
@@ -58,11 +61,12 @@ internal partial class HaloPsaMcpTools {
         AppConfig appConfig,
         IMessageBus bus,
         [Description("Client ID (required)")] int clientId,
-        [Description("Max sites to return (1-100)")] int count = 25) =>
+        [Description("Max sites to return (1-100)")] int count = 25,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<ListSitesQuery, ListSitesResult>(
             bus, appConfig,
             new ListSitesQuery(clientId, Math.Min(Math.Max(count, 1), 100)),
-            r => r.Data);
+            r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("List HaloPSA agents (internal users). Filter with `search`.")]
@@ -70,11 +74,12 @@ internal partial class HaloPsaMcpTools {
         AppConfig appConfig,
         IMessageBus bus,
         [Description("Max agents to return (1-100)")] int count = 25,
-        [Description("Optional search string")] string? search = null) =>
+        [Description("Optional search string")] string? search = null,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<ListAgentsQuery, ListAgentsResult>(
             bus, appConfig,
             new ListAgentsQuery(Math.Min(Math.Max(count, 1), 100), string.IsNullOrEmpty(search) ? null : search),
-            r => r.Data);
+            r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("List HaloPSA end users (customer contacts). Filter by `clientId` or `search`.")]
@@ -83,13 +88,14 @@ internal partial class HaloPsaMcpTools {
         IMessageBus bus,
         [Description("Max users to return (1-100)")] int count = 25,
         [Description("Optional client_id filter (0 = no filter)")] int clientId = 0,
-        [Description("Optional search string")] string? search = null) =>
+        [Description("Optional search string")] string? search = null,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<ListUsersQuery, ListUsersResult>(
             bus, appConfig,
             new ListUsersQuery(Math.Min(Math.Max(count, 1), 100),
                 clientId > 0 ? clientId : null,
                 string.IsNullOrEmpty(search) ? null : search),
-            r => r.Data);
+            r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("List HaloPSA assets (managed devices/systems). Filter by `clientId` or `search`.")]
@@ -98,21 +104,23 @@ internal partial class HaloPsaMcpTools {
         IMessageBus bus,
         [Description("Max assets to return (1-100)")] int count = 25,
         [Description("Optional client_id filter (0 = no filter)")] int clientId = 0,
-        [Description("Optional search string")] string? search = null) =>
+        [Description("Optional search string")] string? search = null,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<ListAssetsQuery, ListAssetsResult>(
             bus, appConfig,
             new ListAssetsQuery(Math.Min(Math.Max(count, 1), 100),
                 clientId > 0 ? clientId : null,
                 string.IsNullOrEmpty(search) ? null : search),
-            r => r.Data);
+            r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("Get a single HaloPSA asset by ID.")]
     public static Task<string> HalopsaGetAsset(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("Asset ID")] int id) =>
-        InvokeJson<GetAssetQuery, GetAssetResult>(bus, appConfig, new GetAssetQuery(id), r => r.Data);
+        [Description("Asset ID")] int id,
+        CancellationToken cancellationToken = default) =>
+        InvokeJson<GetAssetQuery, GetAssetResult>(bus, appConfig, new GetAssetQuery(id), r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("List HaloPSA knowledge base articles. Filter with `search`.")]
@@ -120,39 +128,43 @@ internal partial class HaloPsaMcpTools {
         AppConfig appConfig,
         IMessageBus bus,
         [Description("Max articles to return (1-100)")] int count = 25,
-        [Description("Optional search string")] string? search = null) =>
+        [Description("Optional search string")] string? search = null,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<ListKbArticlesQuery, ListKbArticlesResult>(
             bus, appConfig,
             new ListKbArticlesQuery(Math.Min(Math.Max(count, 1), 100), string.IsNullOrEmpty(search) ? null : search),
-            r => r.Data);
+            r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("Get a single HaloPSA knowledge base article by ID.")]
     public static Task<string> HalopsaGetKbArticle(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("Article ID")] int id) =>
-        InvokeJson<GetKbArticleQuery, GetKbArticleResult>(bus, appConfig, new GetKbArticleQuery(id), r => r.Data);
+        [Description("Article ID")] int id,
+        CancellationToken cancellationToken = default) =>
+        InvokeJson<GetKbArticleQuery, GetKbArticleResult>(bus, appConfig, new GetKbArticleQuery(id), r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("List HaloPSA report definitions registered in the tenant.")]
     public static Task<string> HalopsaListReports(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("Max reports to return (1-100)")] int count = 25) =>
+        [Description("Max reports to return (1-100)")] int count = 25,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<ListReportsQuery, ListReportsResult>(
             bus, appConfig,
             new ListReportsQuery(Math.Min(Math.Max(count, 1), 100)),
-            r => r.Data);
+            r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("Get a HaloPSA report definition (parameters, SQL, layout) by ID.")]
     public static Task<string> HalopsaGetReportDefinition(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("Report ID")] int id) =>
+        [Description("Report ID")] int id,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<GetReportDefinitionQuery, GetReportDefinitionResult>(
-            bus, appConfig, new GetReportDefinitionQuery(id), r => r.Data);
+            bus, appConfig, new GetReportDefinitionQuery(id), r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("Run a saved HaloPSA report by ID. `parameters` is an optional JSON object passed to the report.")]
@@ -160,11 +172,12 @@ internal partial class HaloPsaMcpTools {
         AppConfig appConfig,
         IMessageBus bus,
         [Description("Report ID")] int id,
-        [Description("Optional JSON object of report parameters, e.g. {\"start\":\"2026-01-01\"}")] string? parameters = null) =>
+        [Description("Optional JSON object of report parameters, e.g. {\"start\":\"2026-01-01\"}")] string? parameters = null,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<RunReportQuery, RunReportResult>(
             bus, appConfig,
             new RunReportQuery(id, string.IsNullOrEmpty(parameters) ? null : parameters),
-            r => r.Data);
+            r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("List satisfaction survey responses. Filter by `ticketId` to scope to a single ticket.")]
@@ -172,31 +185,34 @@ internal partial class HaloPsaMcpTools {
         AppConfig appConfig,
         IMessageBus bus,
         [Description("Max survey responses to return (1-100)")] int count = 25,
-        [Description("Optional ticket_id filter (0 = no filter)")] int ticketId = 0) =>
+        [Description("Optional ticket_id filter (0 = no filter)")] int ticketId = 0,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<ListSurveysQuery, ListSurveysResult>(
             bus, appConfig,
             new ListSurveysQuery(Math.Min(Math.Max(count, 1), 100), ticketId > 0 ? ticketId : null),
-            r => r.Data);
+            r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("List HaloPSA ticket statuses. `type=0` returns ticket statuses; omit for all types.")]
     public static Task<string> HalopsaListStatuses(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("Status type filter (-1 = no filter, 0 = ticket statuses, etc)")] int type = -1) =>
+        [Description("Status type filter (-1 = no filter, 0 = ticket statuses, etc)")] int type = -1,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<ListStatusesQuery, ListStatusesResult>(
             bus, appConfig,
             new ListStatusesQuery(type >= 0 ? type : null),
-            r => r.Data);
+            r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("List HaloPSA request types (ticket categories). `visibleOnly=true` excludes hidden types.")]
     public static Task<string> HalopsaListRequestTypes(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("Return only visible request types")] bool visibleOnly = false) =>
+        [Description("Return only visible request types")] bool visibleOnly = false,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<ListRequestTypesQuery, ListRequestTypesResult>(
-            bus, appConfig, new ListRequestTypesQuery(visibleOnly), r => r.Data);
+            bus, appConfig, new ListRequestTypesQuery(visibleOnly), r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("List HaloPSA appointments. Filter by `agentId` and a UTC ISO 8601 date range.")]
@@ -206,7 +222,8 @@ internal partial class HaloPsaMcpTools {
         [Description("Max appointments to return (1-100)")] int count = 25,
         [Description("Optional agent_id filter (0 = no filter)")] int agentId = 0,
         [Description("Start datetime in UTC ISO 8601 (optional)")] string? startDate = null,
-        [Description("End datetime in UTC ISO 8601 (optional)")] string? endDate = null) =>
+        [Description("End datetime in UTC ISO 8601 (optional)")] string? endDate = null,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<ListAppointmentsQuery, ListAppointmentsResult>(
             bus, appConfig,
             new ListAppointmentsQuery(
@@ -214,7 +231,7 @@ internal partial class HaloPsaMcpTools {
                 agentId > 0 ? agentId : null,
                 string.IsNullOrEmpty(startDate) ? null : startDate,
                 string.IsNullOrEmpty(endDate) ? null : endDate),
-            r => r.Data);
+            r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("List HaloPSA projects (request types where RTIsProject = 1). Filters: clientId, search, openOnly. Backed by the reporting DB — accurate count vs. /api/Projects which mixes project tasks with parents.")]
@@ -224,14 +241,15 @@ internal partial class HaloPsaMcpTools {
         [Description("Max projects to return (1-100)")] int count = 25,
         [Description("Optional client_id filter (0 = no filter)")] int clientId = 0,
         [Description("Optional case-insensitive substring match on project summary")] string? search = null,
-        [Description("If true (default), excludes Status 8 (cancelled) and 9 (closed)")] bool openOnly = true) =>
+        [Description("If true (default), excludes Status 8 (cancelled) and 9 (closed)")] bool openOnly = true,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<ListProjectsQuery, ListProjectsResult>(
             bus, appConfig,
             new ListProjectsQuery(Math.Min(Math.Max(count, 1), 100),
                 clientId > 0 ? clientId : null,
                 string.IsNullOrEmpty(search) ? null : search,
                 openOnly),
-            r => r.Data);
+            r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("List HaloPSA sales opportunities. Filter by `clientId` or `search`.")]
@@ -240,13 +258,14 @@ internal partial class HaloPsaMcpTools {
         IMessageBus bus,
         [Description("Max opportunities to return (1-100)")] int count = 25,
         [Description("Optional client_id filter (0 = no filter)")] int clientId = 0,
-        [Description("Optional search string")] string? search = null) =>
+        [Description("Optional search string")] string? search = null,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<ListOpportunitiesQuery, ListOpportunitiesResult>(
             bus, appConfig,
             new ListOpportunitiesQuery(Math.Min(Math.Max(count, 1), 100),
                 clientId > 0 ? clientId : null,
                 string.IsNullOrEmpty(search) ? null : search),
-            r => r.Data);
+            r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description("Make a direct HaloPSA REST API call. ESCAPE HATCH for endpoints not exposed by the typed tools. " +
@@ -257,9 +276,10 @@ internal partial class HaloPsaMcpTools {
         IMessageBus bus,
         [Description("HaloPSA endpoint path (e.g. /api/Invoice)")] string endpoint,
         [Description("HTTP method (GET, POST, PUT)")] string method = "GET",
-        [Description("Optional JSON body for POST/PUT")] string? body = null) =>
+        [Description("Optional JSON body for POST/PUT")] string? body = null,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<ApiCallQuery, ApiCallResult>(
             bus, appConfig,
             new ApiCallQuery(endpoint, method, string.IsNullOrEmpty(body) ? null : body),
-            r => r.Data);
+            r => r.Data, cancellationToken);
 }

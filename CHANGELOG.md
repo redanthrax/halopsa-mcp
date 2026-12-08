@@ -35,6 +35,11 @@ All notable changes to this project are documented here. Version numbers match [
 - README: the Helm chart is installed from a checkout of the release tag (it isn't published to a chart repository)
 
 ### Fixed
+- **Security:** the OAuth rate limiter gave every caller-chosen `client_id` or `Bearer` value its own bucket, so one client could bypass it by varying them. It now always keys on the client IP, split further only by a registered `client_id`
+- **Security:** HTTP mode no longer serves the desktop status page `/`, which scanned every session on each anonymous request and revealed whether anyone was signed in. `/login` returns a static "reconnect your connector" page instead of starting a login whose session no client could use
+- **Security:** `/metrics` is no longer served without `MCP_METRICS_TOKEN`, and the token check is constant-time
+- **Security:** HaloPSA endpoints are logged without query strings or line breaks, so search terms in `halopsa_api_call` paths don't reach logs and can't forge log lines; the `resource` parameter logged by `/authorize` is cleaned the same way
+- HaloPSA responses larger than 32 MB are refused instead of being buffered whole
 - **Security:** `halopsa_api_call` refused nothing on `/api/Report`, so a POST there ran any SQL without the `halopsa_query` guard. POST/PUT to `/api/Report*` is now refused, and any `sql` value in a body must pass the guard
 - **Security:** the SQL guard missed a second statement without `;` (T-SQL runs `SELECT 1 WAITFOR DELAY …` or `SELECT 1 DISABLE TRIGGER …` as two statements) and `SELECT … INTO` after a parenthesis. It now also parses the query with Microsoft's T-SQL parser and requires exactly one SELECT with no INTO, OPENROWSET, OPENQUERY or OPENDATASOURCE
 - Input the server refuses (such as a guarded `halopsa_api_call`) now comes back as a tool error with the reason, instead of a generic "An error occurred"

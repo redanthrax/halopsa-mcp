@@ -10,6 +10,9 @@ All notable changes to this project are documented here. Version numbers match [
 - CodeQL code scanning (C# and GitHub Actions, `security-and-quality` queries) on PRs, master and weekly
 - `dotnet format` cleanup (unused usings, braces) and small analyzer fixes; build warnings down from ~1,550 to ~1,420
 
+### Documentation
+- README: the Helm chart is installed from a checkout of the release tag (it isn't published to a chart repository)
+
 ### Fixed
 - `halopsa_update_ticket` with `user_id` always failed: it queried non-existent `FAULTS` columns and cast `JsonElement` values with `Convert.ToInt32`. It now reads the user's `client_id`/`site_id` from `/api/Users/{id}`
 - `halopsa_get_contract_utilisation` threw `InvalidCastException` whenever the hours query returned rows

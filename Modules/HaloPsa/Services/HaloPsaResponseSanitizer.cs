@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using HaloPsaMcp.Modules.Common;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -25,9 +26,7 @@ internal static class HaloPsaResponseSanitizer {
         HttpStatusCode status,
         int bodyBytes,
         long elapsedMs) {
-        logger?.LogError(
-            "HaloPSA {Operation} failed | status={StatusCode} bodyBytes={BodyBytes} elapsed={ElapsedMs}ms",
-            operation, (int)status, bodyBytes, elapsedMs);
+        logger?.HaloPsaFailure(operation, (int)status, bodyBytes, elapsedMs);
     }
 
     internal static string SqlLogFingerprint(string sql) {

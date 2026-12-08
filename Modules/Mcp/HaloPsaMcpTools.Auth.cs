@@ -22,8 +22,10 @@ internal partial class HaloPsaMcpTools {
 
     [McpServerTool]
     [Description("Desktop stdio setup helper. Returns whether .env and OAuth are configured, if a HaloPSA session exists, the login URL, and next steps for the user. Call this when the user is installing or troubleshooting local MCP setup.")]
-    public static string HalopsaSetup(AppConfig appConfig, ITokenStore tokenStore) {
-        var status = DesktopSetupEvaluator.Evaluate(appConfig, tokenStore);
+    public static async Task<string> HalopsaSetup(
+        AppConfig appConfig, ITokenStore tokenStore, CancellationToken cancellationToken = default) {
+        var authenticated = await tokenStore.HasValidTokensAsync(cancellationToken).ConfigureAwait(false);
+        var status = DesktopSetupEvaluator.Evaluate(appConfig, authenticated);
         return JsonSerializer.Serialize(new {
             mode = status.Mode,
             ready_for_tools = status.ReadyForTools,
@@ -51,7 +53,7 @@ internal partial class HaloPsaMcpTools {
         IHttpContextAccessor? httpContextAccessor,
         AppConfig appConfig,
         CancellationToken cancellationToken = default) {
-        var client = clientFactory.CreateClient(GetContext(httpContextAccessor));
+        var client = await clientFactory.CreateClientAsync(GetContext(httpContextAccessor), cancellationToken).ConfigureAwait(false);
         if (client == null) {
             return HaloPsaMcpConstants.AuthErrorMessage(appConfig);
         }
@@ -93,10 +95,11 @@ internal partial class HaloPsaMcpTools {
 
     [McpServerTool]
     [Description("Decode the current HaloPSA access token and return granted scopes/permissions and identity claims (agent_id, role, etc). Use this right after authenticating to verify what the MCP server is allowed to do on your behalf.")]
-    public static string HalopsaWhoami(
+    public static async Task<string> HalopsaWhoami(
         AppConfig appConfig,
         IHttpContextAccessor? httpContextAccessor,
-        ITokenStore? tokenStorage) {
+        ITokenStore? tokenStorage,
+        CancellationToken cancellationToken = default) {
         string? haloAccess = null;
         long? expiresAt = null;
 
@@ -106,7 +109,8 @@ internal partial class HaloPsaMcpTools {
             if (!string.IsNullOrEmpty(authHeader) &&
                 authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) {
                 var mcpToken = authHeader.Substring(7);
-                var entry = tokenStorage?.GetToken(mcpToken);
+                var entry = tokenStorage is null ? null
+                    : await tokenStorage.GetTokenAsync(mcpToken, cancellationToken).ConfigureAwait(false);
                 if (entry != null) {
                     haloAccess = entry.AccessToken;
                     expiresAt = entry.ExpiresAt;
@@ -114,7 +118,8 @@ internal partial class HaloPsaMcpTools {
             }
         }
         if (haloAccess == null) {
-            var entry = tokenStorage?.GetDefaultToken();
+            var entry = tokenStorage is null ? null
+                : await tokenStorage.GetDefaultTokenAsync(cancellationToken).ConfigureAwait(false);
             if (entry != null) {
                 haloAccess = entry.AccessToken;
                 expiresAt = entry.ExpiresAt;
@@ -165,7 +170,7 @@ internal partial class HaloPsaMcpTools {
         IHttpContextAccessor? httpContextAccessor,
         AppConfig appConfig,
         CancellationToken cancellationToken = default) {
-        var client = clientFactory.CreateClient(GetContext(httpContextAccessor));
+        var client = await clientFactory.CreateClientAsync(GetContext(httpContextAccessor), cancellationToken).ConfigureAwait(false);
         if (client == null) {
             return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
         }

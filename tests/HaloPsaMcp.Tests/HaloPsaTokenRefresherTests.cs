@@ -83,7 +83,7 @@ public class HaloPsaTokenRefresherTests {
             Assert.All(results, r => Assert.Equal("new_access", r.AccessToken));
             Assert.All(results, r => Assert.Equal("new_refresh", r.RefreshToken));
 
-            var stored = store.GetToken(mcpToken);
+            var stored = await store.GetTokenAsync(mcpToken);
             Assert.NotNull(stored);
             Assert.Equal("new_access", stored.AccessToken);
             Assert.Equal("new_refresh", stored.RefreshToken);
@@ -224,8 +224,8 @@ public class HaloPsaTokenRefresherTests {
                     onRefreshed: null));
 
             Assert.Contains("Token refresh failed (400)", ex.Message, StringComparison.Ordinal);
-            Assert.False(store.IsValidSession(mcpToken));
-            Assert.Null(store.GetToken(mcpToken));
+            Assert.False(await store.IsValidSessionAsync(mcpToken));
+            Assert.Null(await store.GetTokenAsync(mcpToken));
         } finally {
             try { Directory.Delete(tempDir, recursive: true); } catch { }
         }

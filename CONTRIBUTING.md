@@ -69,6 +69,13 @@ The app fails at startup with `MissingPreBuiltTypesException` if a handler has n
    dotnet test tests/HaloPsaMcp.Tests/HaloPsaMcp.Tests.csproj --configuration Release
    ```
 
+   The Redis token-store tests skip unless `HALOPSA_TEST_REDIS` points at a Redis they may flush (database 15). CI runs them against a Redis service container:
+
+   ```bash
+   docker run -d --rm -p 6379:6379 redis:7-alpine
+   HALOPSA_TEST_REDIS=localhost:6379,allowAdmin=true,defaultDatabase=15 dotnet test tests/HaloPsaMcp.Tests/HaloPsaMcp.Tests.csproj
+   ```
+
 ## Pull requests
 
 - Describe the problem and your approach.

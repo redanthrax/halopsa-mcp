@@ -12,7 +12,7 @@ public static class CreateTicketCommandHandler
         IHttpContextAccessor contextAccessor,
         CancellationToken cancellationToken)
     {
-        var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
+        var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
         var result = await client.PostAsync<JsonElement>("/api/Tickets", query.Request, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new CreateTicketResult(Data: result);
     }

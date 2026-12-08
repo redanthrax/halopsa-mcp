@@ -9,7 +9,7 @@ namespace HaloPsaMcp.Tests;
 
 public class DesktopSetupEvaluatorTests {
     [Fact]
-    public void Evaluate_reports_unauthenticated_without_session() {
+    public async Task Evaluate_reports_unauthenticated_without_session() {
         var dir = Path.Combine(Path.GetTempPath(), "halopsa-setup-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var config = new AppConfig {
@@ -28,7 +28,7 @@ public class DesktopSetupEvaluatorTests {
             DataProtectionProvider.Create("HaloPsaMcp.Tests"),
             NullLogger<FileTokenStore>.Instance);
 
-        var status = DesktopSetupEvaluator.Evaluate(config, store);
+        var status = DesktopSetupEvaluator.Evaluate(config, await store.HasValidTokensAsync());
 
         Assert.False(status.Authenticated);
         Assert.Equal("http://localhost:3000/login", status.LoginUrl);

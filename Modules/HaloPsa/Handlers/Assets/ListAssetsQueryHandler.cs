@@ -13,7 +13,7 @@ public static class ListAssetsQueryHandler
         IHttpContextAccessor contextAccessor,
         CancellationToken cancellationToken)
     {
-        var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
+        var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
         var queryParams = new Dictionary<string, string>
         {
             ["count"] = Math.Min(query.Count, 100).ToString(CultureInfo.InvariantCulture)

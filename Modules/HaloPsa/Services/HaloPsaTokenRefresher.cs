@@ -65,7 +65,7 @@ public sealed class HaloPsaTokenRefresher {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try {
             if (!string.IsNullOrEmpty(mcpSessionToken)) {
-                var stored = _tokenStore.GetToken(mcpSessionToken);
+                var stored = await _tokenStore.GetTokenAsync(mcpSessionToken, cancellationToken).ConfigureAwait(false);
                 if (stored is not null) {
                     accessToken = stored.AccessToken;
                     refreshToken = stored.RefreshToken;

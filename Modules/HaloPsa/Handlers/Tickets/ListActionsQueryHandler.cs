@@ -13,7 +13,7 @@ public static class ListActionsQueryHandler
         IHttpContextAccessor contextAccessor,
         CancellationToken cancellationToken)
     {
-        var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
+        var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
         var queryParams = new Dictionary<string, string>
         {
             ["ticket_id"] = query.TicketId.ToString(CultureInfo.InvariantCulture),

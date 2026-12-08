@@ -11,7 +11,7 @@ public static class UpdateTimesheetCommandHandler {
         HaloPsaClientFactory factory,
         IHttpContextAccessor contextAccessor,
         CancellationToken cancellationToken) {
-        var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
+        var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
 
         var current = await client.GetAsync<JsonElement>($"/api/Timesheet/{query.Id}", null, cancellationToken: cancellationToken).ConfigureAwait(false);
         if (current.TryGetProperty("id", out var idProp) && idProp.GetInt32() == 0) {

@@ -3,6 +3,7 @@ using Xunit;
 
 namespace HaloPsaMcp.Tests;
 
+[Collection("ProcessState")]
 public class SecretEnvTests : IDisposable {
     private readonly string? _priorEnv;
     private readonly string? _priorFile;

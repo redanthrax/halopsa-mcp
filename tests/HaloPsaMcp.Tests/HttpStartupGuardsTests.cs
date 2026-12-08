@@ -3,6 +3,7 @@ using Xunit;
 
 namespace HaloPsaMcp.Tests;
 
+[Collection("ProcessState")]
 public class HttpStartupGuardsTests {
     [Fact]
     public void EnsureHttpModeSecurity_passes_without_iat_or_open_dcr_flag() {

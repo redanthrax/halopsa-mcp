@@ -53,7 +53,14 @@ jobs:
       - name: Test
         env:
           HALOPSA_TEST_REDIS: localhost:6379,allowAdmin=true,defaultDatabase=15
-        run: dotnet test tests/HaloPsaMcp.Tests/HaloPsaMcp.Tests.csproj --configuration Release --no-build --verbosity normal
+        run: >-
+          dotnet test tests/HaloPsaMcp.Tests/HaloPsaMcp.Tests.csproj --configuration Release --no-build --verbosity normal
+          --settings tests/HaloPsaMcp.Tests/coverage.runsettings --collect "XPlat Code Coverage"
+          --results-directory "$RUNNER_TEMP/coverage"
+
+      - name: Coverage summary
+        if: always()
+        run: python3 .github/scripts/coverage-summary.py "$RUNNER_TEMP/coverage/**/coverage.cobertura.xml" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Wolverine generated code is current
         run: |

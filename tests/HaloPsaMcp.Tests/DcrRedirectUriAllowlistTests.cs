@@ -3,6 +3,7 @@ using Xunit;
 
 namespace HaloPsaMcp.Tests;
 
+[Collection("ProcessState")]
 public class DcrRedirectUriAllowlistTests {
     [Fact]
     public void Resolve_is_disabled_when_env_is_unset() {

@@ -13,8 +13,8 @@ internal static class HaloPsaResponseSanitizer {
     internal static string SafeFailureMessage(string operation, HttpStatusCode status) =>
         $"{operation} failed ({(int)status}).";
 
-    internal static HttpRequestException ApiException(string operation, HttpStatusCode status) =>
-        new(SafeFailureMessage(operation, status));
+    internal static HaloPsaApiException ApiException(string operation, HttpStatusCode status) =>
+        new(SafeFailureMessage(operation, status), status);
 
     internal static bool IsTokenRefreshFailure(Exception ex) =>
         ex is HttpRequestException { Message: var message } &&

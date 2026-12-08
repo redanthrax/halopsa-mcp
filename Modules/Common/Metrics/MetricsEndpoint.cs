@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using HaloPsaMcp.Modules.Authentication.Services;
 
@@ -6,11 +7,15 @@ namespace HaloPsaMcp.Modules.Common.Metrics;
 
 /// <summary>
 /// Gated Prometheus-style metrics endpoint. Enable with MCP_METRICS_ENABLED=1.
-/// Optional bearer gate via MCP_METRICS_TOKEN.
+/// Requires a bearer matching MCP_METRICS_TOKEN.
 /// </summary>
 internal static class MetricsEndpoint {
     public static void MapMetrics(this WebApplication app, DateTime startedAt) {
         if (!string.Equals(Environment.GetEnvironmentVariable("MCP_METRICS_ENABLED"), "1", StringComparison.Ordinal)) {
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MCP_METRICS_TOKEN"))) {
+            app.Logger.LogWarning("MCP_METRICS_ENABLED=1 without MCP_METRICS_TOKEN: /metrics is not mapped");
             return;
         }
 
@@ -35,14 +40,16 @@ internal static class MetricsEndpoint {
         });
     }
 
-    private static bool IsAuthorized(HttpContext http) {
+    internal static bool IsAuthorized(HttpContext http) {
         var required = Environment.GetEnvironmentVariable("MCP_METRICS_TOKEN");
         if (string.IsNullOrWhiteSpace(required)) {
-            return true;
+            return false;
         }
         var auth = http.Request.Headers.Authorization.ToString();
         return auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(auth["Bearer ".Length..], required, StringComparison.Ordinal);
+            && CryptographicOperations.FixedTimeEquals(
+                SHA256.HashData(Encoding.UTF8.GetBytes(auth["Bearer ".Length..])),
+                SHA256.HashData(Encoding.UTF8.GetBytes(required)));
     }
 
     private static void AppendGauge(StringBuilder sb, string name, long value) {

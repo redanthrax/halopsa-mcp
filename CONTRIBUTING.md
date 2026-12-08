@@ -38,9 +38,11 @@ dotnet run -- --http
 | Path | Purpose |
 | ---- | ------- |
 | `Modules/Authentication/` | OAuth 2.1, PKCE, DCR, encrypted token storage |
-| `Modules/HaloPsa/` | API client, CQRS handlers, SQL guard |
-| `Modules/Mcp/` | MCP tool definitions (`[McpServerTool]`) |
-| `Modules/Common/` | Shared config, middleware |
+| `Modules/HaloPsa/` | API client, handlers, queries (`Queries/`) and commands (`Commands/`), SQL guard |
+| `Modules/Mcp/` | MCP tools (`HaloPsaMcpTools.*.cs`, one file per area) |
+| `Modules/Common/` | Shared config, middleware, request-path logging (`HotPathLog`) |
+| `Modules/Hosting/` | HTTP and stdio host setup |
+| `Internal/Generated/` | Pre-generated Wolverine handler code (regenerate with `scripts/wolverine-codegen.sh`) |
 | `tests/HaloPsaMcp.Tests/` | Unit tests (xUnit) |
 | `schema/` | Offline reporting DB catalog for schema discovery tools |
 | `helm/halopsa-mcp/` | Kubernetes deployment chart |
@@ -63,6 +65,7 @@ The app fails at startup with `MissingPreBuiltTypesException` if a handler has n
    Warnings fail the build. Fix them rather than suppressing; if a rule truly doesn't fit, scope the suppression as narrowly as possible and give the reason.
 4. **Add tests** for security-sensitive or non-trivial logic (`SqlGuard`, auth, SQL builders, handlers).
 5. **Update README.md** when adding tools, env vars, or deployment changes.
+   Add a line under `## [Unreleased]` in `CHANGELOG.md` for anything a user or operator would notice.
 6. **Run the test suite** before opening a PR:
 
    ```bash

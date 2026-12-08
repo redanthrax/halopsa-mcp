@@ -158,6 +158,11 @@ affinity: {}
 # Override .ingress / .egress to fully customise.
 networkPolicy:
   enabled: true
+  # Namespace of the ingress controller allowed to reach the pod (default rules only).
+  # The AKS application routing add-on uses app-routing-system.
+  ingressNamespace: ingress-nginx
+  # Egress to the cloud metadata endpoint (169.254.169.254). Workload identity doesn't need it.
+  allowImds: false
   ingress: []
   egress: []
 

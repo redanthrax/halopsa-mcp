@@ -5,6 +5,7 @@ All notable changes to this project are documented here. Version numbers match [
 ## [Unreleased]
 
 ### Changed
+- Tool audit logs identify the user by an MCP session hint instead of the bearer, which now changes on every refresh
 - **Security:** the release workflow scans the arm64 image too (only amd64 was scanned, though both were pushed), and installs and runs the CycloneDX tool before logging in to Docker Hub rather than after
 - **Security:** both Dockerfile base images are pinned by digest as well as tag (Dependabot keeps them current)
 - **Security:** the Helm NetworkPolicy no longer allows egress to the cloud metadata endpoint by default (`networkPolicy.allowImds`); it allows Redis egress when `halopsa.tokenStore.backend=redis`, and the ingress controller namespace is configurable (`networkPolicy.ingressNamespace`)
@@ -35,6 +36,12 @@ All notable changes to this project are documented here. Version numbers match [
 - README: the Helm chart is installed from a checkout of the release tag (it isn't published to a chart repository)
 
 ### Fixed
+- **Security:** MCP access tokens now expire. Each one lasts `MCP_ACCESS_TOKEN_TTL_SECONDS` (default 3600, 300–86400); an expired bearer gets `401 invalid_token` and is never refreshed upstream, and `expires_in` from `/token` reports this lifetime instead of HaloPSA's. Upstream HaloPSA refresh behind a valid bearer is unchanged
+- **Security:** the refresh grant rotates both tokens: it returns a new `mcp_` access token with the new `mcr_` refresh token, and the old pair stops working at once. Previously the bearer never changed, so a leaked one worked indefinitely
+- **Security:** sessions have an absolute lifetime of `MCP_SESSION_MAX_AGE_DAYS` (default 30, 1–365) from sign-in. Older sessions are removed and refresh returns `invalid_grant`; Redis TTLs no longer slide past it. Desktop stdio sessions also end at this age and need a new sign-in
+- **Security:** presenting a refresh token that was already rotated revokes the whole session (with a warning in the log), and rotation is atomic: of two concurrent refreshes with one token only one succeeds (file store under its lock, Redis in a conditional transaction)
+- **Security:** the Redis store no longer uses bearer or refresh tokens as key names, set members or values. Sessions are keyed by an internal session id and tokens appear only as SHA-256 hashes; the HaloPSA refresh lock key no longer contains the bearer. Existing sessions in both stores move to the new layout on first use without a new sign-in, and their current refresh token works once
+- **Security:** Redis OAuth flow entries (HaloPSA tokens behind an authorization code, the PKCE verifier) are encrypted with DataProtection like the other stores. Sign-ins in progress during the upgrade must be restarted
 - **Security:** the OAuth rate limiter gave every caller-chosen `client_id` or `Bearer` value its own bucket, so one client could bypass it by varying them. It now always keys on the client IP, split further only by a registered `client_id`
 - **Security:** HTTP mode no longer serves the desktop status page `/`, which scanned every session on each anonymous request and revealed whether anyone was signed in. `/login` returns a static "reconnect your connector" page instead of starting a login whose session no client could use
 - **Security:** `/metrics` is no longer served without `MCP_METRICS_TOKEN`, and the token check is constant-time

@@ -24,6 +24,7 @@ All notable changes to this project are documented here. Version numbers match [
 - `TreatWarningsAsErrors` is on (NuGet vulnerability warnings excepted; CI's package scan gates those)
 
 ### Documentation
+- README: the configuration table matches the code (removed `HALOPSA_REDIRECT_URI`, which nothing reads; added `HALOPSA_AUTO_OPEN_LOGIN` and the `PUBLIC_BASE_URL` alias; corrected `LOG_FORMAT` and `HALOPSA_SCHEMA_PATH`), the tools list covers all 47 tools, and the session notes reflect 2026-07-28 clients. The Helm chart no longer sets the unused `HALOPSA_REDIRECT_URI`
 - README: the Helm chart is installed from a checkout of the release tag (it isn't published to a chart repository)
 
 ### Fixed

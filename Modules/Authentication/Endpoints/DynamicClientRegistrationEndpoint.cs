@@ -145,7 +145,10 @@ internal static class DynamicClientRegistrationEndpoint {
     private static bool FixedTimeEquals(string a, string b) {
         var ab = System.Text.Encoding.UTF8.GetBytes(a);
         var bb = System.Text.Encoding.UTF8.GetBytes(b);
-        if (ab.Length != bb.Length) return false;
+        if (ab.Length != bb.Length) {
+            return false;
+        }
+
         return CryptographicOperations.FixedTimeEquals(ab, bb);
     }
 }

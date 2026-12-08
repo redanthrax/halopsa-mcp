@@ -32,7 +32,10 @@ internal partial class HaloPsaMcpTools {
     [Description("List the 15 HaloPSA database domains and their table counts. " +
                  "Use this FIRST when planning a SQL query — pick a domain, then call halopsa_db_tables to drill in.")]
     public static string HalopsaDbDomains(SchemaCatalogService catalog) {
-        if (!catalog.IsLoaded) return SchemaUnavailable();
+        if (!catalog.IsLoaded) {
+            return SchemaUnavailable();
+        }
+
         return JsonSerializer.Serialize(new {
             source = catalog.Source,
             dumped_at = catalog.DumpedAt,
@@ -51,7 +54,9 @@ internal partial class HaloPsaMcpTools {
         [Description("Optional domain filter (tickets, crm, billing, contracts, kb, projects, comms, email, auth, workflow, audit, integrations, system, assets, other)")] string? domain = null,
         [Description("Optional substring match on table name")] string? search = null,
         [Description("Max tables to return (default 25, max 200)")] int limit = DefaultTableLimit) {
-        if (!catalog.IsLoaded) return SchemaUnavailable();
+        if (!catalog.IsLoaded) {
+            return SchemaUnavailable();
+        }
 
         var tables = catalog.TablesIn(
             string.IsNullOrEmpty(domain) ? null : domain,
@@ -80,7 +85,9 @@ internal partial class HaloPsaMcpTools {
         [Description("Table name (case-insensitive, e.g. FAULTS)")] string table,
         [Description("Optional substring match on column name")] string? columnSearch = null,
         [Description("Max columns to return (default 80, max 1000)")] int limit = DefaultColumnLimit) {
-        if (!catalog.IsLoaded) return SchemaUnavailable();
+        if (!catalog.IsLoaded) {
+            return SchemaUnavailable();
+        }
 
         var t = catalog.GetTable(table);
         if (t == null) {
@@ -130,7 +137,9 @@ internal partial class HaloPsaMcpTools {
         SchemaCatalogService catalog,
         [Description("Substring to search for in table and column names (case-insensitive)")] string term,
         [Description("Max hits to return (default 30, max 200)")] int limit = DefaultSearchLimit) {
-        if (!catalog.IsLoaded) return SchemaUnavailable();
+        if (!catalog.IsLoaded) {
+            return SchemaUnavailable();
+        }
 
         var hits = catalog.Search(term, Math.Clamp(limit, 1, 200));
         return JsonSerializer.Serialize(new {
@@ -302,8 +311,11 @@ ORDER BY charge_hours DESC";
                         ? Convert.ToInt32(aVal, CultureInfo.InvariantCulture) : 0;
 
                     double? entitled = null;
-                    if (entitlementByContract.TryGetValue(contractId, out var ec)) entitled = ec;
-                    else if (entitlementByClient.TryGetValue(cid, out var eb)) entitled = eb;
+                    if (entitlementByContract.TryGetValue(contractId, out var ec)) {
+                        entitled = ec;
+                    } else if (entitlementByClient.TryGetValue(cid, out var eb)) {
+                        entitled = eb;
+                    }
 
                     var overage = entitled.HasValue ? Math.Max(0, charged - entitled.Value) : (double?)null;
                     rows.Add(new {

@@ -16,8 +16,13 @@ public static class CreateTimesheetQueryHandler {
             ["date"] = query.Date,
             ["agent_id"] = query.AgentId
         };
-        if (query.StartTime != null) entry["start_time"] = query.StartTime;
-        if (query.EndTime != null) entry["end_time"] = query.EndTime;
+        if (query.StartTime != null) {
+            entry["start_time"] = query.StartTime;
+        }
+
+        if (query.EndTime != null) {
+            entry["end_time"] = query.EndTime;
+        }
 
         var payload = new[] { entry };
         var queryParams = new Dictionary<string, string> {

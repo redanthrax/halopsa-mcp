@@ -158,7 +158,9 @@ public sealed class SchemaCatalogService {
                     hits.Add(new SearchHit(table.Name, table.Domain, table.RowCount, "column", col.Name));
                 }
             }
-            if (hits.Count >= limit * 4) break;
+            if (hits.Count >= limit * 4) {
+                break;
+            }
         }
 
         return hits

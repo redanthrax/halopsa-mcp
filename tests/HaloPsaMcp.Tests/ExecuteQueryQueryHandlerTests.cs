@@ -2,7 +2,6 @@ using System.Net;
 using System.Text;
 using HaloPsaMcp.Modules.HaloPsa.Handlers.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
-using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Tests.TestDoubles;
 using Xunit;
 

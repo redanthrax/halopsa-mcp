@@ -11,7 +11,7 @@ public static class ListSitesHandler {
         HaloPsaClientFactory factory,
         IHttpContextAccessor contextAccessor,
         CancellationToken cancellationToken) {
-        var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
+        var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
         var queryParams = new Dictionary<string, string> {
             ["client_id"] = query.ClientId.ToString(CultureInfo.InvariantCulture),
             ["count"] = Math.Min(query.Count, 100).ToString(CultureInfo.InvariantCulture)

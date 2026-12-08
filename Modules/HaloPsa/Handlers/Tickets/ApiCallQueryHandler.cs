@@ -14,7 +14,7 @@ public static class ApiCallQueryHandler
     {
         ApiEndpointGuard.Validate(query.Endpoint, query.Method);
 
-        var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
+        var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
         object? bodyObj = null;
         if (!string.IsNullOrEmpty(query.Body))
         {

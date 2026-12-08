@@ -15,7 +15,7 @@ public static class ExecuteQueryQueryHandler
         if (!guard.Ok) {
             throw new InvalidOperationException($"SQL rejected by guard: {guard.Reason}");
         }
-        var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
+        var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
         var result = await client.ExecuteQueryAsync(query.Sql, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new ExecuteQueryResult(result.Count, result.Rows, result.RawResponse);
     }

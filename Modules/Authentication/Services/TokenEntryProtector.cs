@@ -25,8 +25,7 @@ internal sealed class TokenEntryProtector {
         try {
             json = _protector.Unprotect(raw);
         } catch (CryptographicException) {
-            // Migrate legacy plaintext Redis payloads written before encryption.
-            json = raw;
+            return null;
         }
 
         try {

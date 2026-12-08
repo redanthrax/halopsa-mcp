@@ -5,8 +5,13 @@ All notable changes to this project are documented here. Version numbers match [
 ## [Unreleased]
 
 ### Changed
+- `HALOPSA_DPKEY_CERT_FILE` (PFX, password in `HALOPSA_DPKEY_CERT_PASSWORD`) encrypts the DataProtection key ring at rest; without it the server logs that the keys are unprotected
 - Tool descriptions no longer tell every user's model that the user is in Pacific Time, and timesheet `utcOffset` no longer defaults to 480 (PST, which is also wrong during daylight time). Set `HALOPSA_TIMEZONE` (IANA id) to name the organisation's time zone in the session instructions and to compute an omitted `utcOffset` for the timesheet's date; unset means UTC. The image now includes `tzdata`
 - The bundled HaloPSA schema catalog and ERDs no longer include one tenant's custom fields and custom tables
+
+### Fixed
+- **Security:** stateful MCP sessions weren't bound to the user who opened them, so another signed-in user who learned a session id could send requests on it. The authenticated MCP session is now the request's user, and the SDK rejects anyone else with 403
+- **Security:** token, OAuth-flow and client-registration stores accepted plaintext JSON when decryption failed, so anyone who could write the volume or Redis could plant sessions. Undecryptable payloads are now ignored
 
 ## [1.0.36] - 2026-12-08
 

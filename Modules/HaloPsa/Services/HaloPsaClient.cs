@@ -5,6 +5,8 @@ using System.Text.Json;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.Common;
 
+using HaloPsaMcp.Modules.Common.Security;
+
 namespace HaloPsaMcp.Modules.HaloPsa.Services;
 
 public class HaloPsaClient {
@@ -112,7 +114,7 @@ public class HaloPsaClient {
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-        _logger?.HaloPsaRequest("GET", endpoint);
+        _logger?.HaloPsaRequest("GET", LogValue.Path(endpoint));
 
         var sw = Stopwatch.StartNew();
         var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
@@ -134,7 +136,7 @@ public class HaloPsaClient {
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
 
-        _logger?.HaloPsaRequestWithBody("POST", endpoint, bodyBytes);
+        _logger?.HaloPsaRequestWithBody("POST", LogValue.Path(endpoint), bodyBytes);
 
         var sw = Stopwatch.StartNew();
         var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
@@ -156,7 +158,7 @@ public class HaloPsaClient {
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
 
-        _logger?.HaloPsaRequestWithBody("PUT", endpoint, bodyBytes);
+        _logger?.HaloPsaRequestWithBody("PUT", LogValue.Path(endpoint), bodyBytes);
 
         var sw = Stopwatch.StartNew();
         var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
@@ -175,7 +177,7 @@ public class HaloPsaClient {
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-        _logger?.HaloPsaRequest("DELETE", endpoint);
+        _logger?.HaloPsaRequest("DELETE", LogValue.Path(endpoint));
 
         var sw = Stopwatch.StartNew();
         var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
@@ -267,6 +269,7 @@ public class HaloPsaClient {
     private async Task<byte[]> LogAndReadResponseAsync(
         string method, string endpoint, HttpResponseMessage response,
         Stopwatch sw, int requestBytes = 0, CancellationToken cancellationToken = default) {
+        endpoint = LogValue.Path(endpoint);
 
         var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
         sw.Stop();
@@ -286,6 +289,7 @@ public class HaloPsaClient {
     private async Task<string> LogAndReadResponseTextAsync(
         string method, string endpoint, HttpResponseMessage response,
         Stopwatch sw, int requestBytes = 0, CancellationToken cancellationToken = default) {
+        endpoint = LogValue.Path(endpoint);
 
         var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         sw.Stop();

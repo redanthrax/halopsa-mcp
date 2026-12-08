@@ -15,7 +15,7 @@ using Xunit;
 
 namespace HaloPsaMcp.Tests;
 
-[Collection("TokenStoreRuntime")]
+[Collection("ProcessState")]
 public sealed class McpHttpSessionModeTests : IAsyncLifetime {
     private readonly string? _priorStateless = Environment.GetEnvironmentVariable("MCP_HTTP_STATELESS");
     private readonly string? _priorBackend = Environment.GetEnvironmentVariable("HALOPSA_TOKEN_STORE_BACKEND");

@@ -8,7 +8,7 @@ using Xunit;
 
 namespace HaloPsaMcp.Tests;
 
-[Collection("TokenStoreRuntime")]
+[Collection("ProcessState")]
 public class ListTicketsQueryHandlerTests {
     [Fact]
     public async Task Builds_query_string_from_filters() {

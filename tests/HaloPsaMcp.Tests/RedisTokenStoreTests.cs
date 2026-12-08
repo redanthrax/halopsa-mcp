@@ -14,7 +14,7 @@ internal sealed class RedisFactAttribute : FactAttribute {
     }
 }
 
-[Collection("TokenStoreRuntime")]
+[Collection("ProcessState")]
 public sealed class RedisTokenStoreTests : IAsyncLifetime, IDisposable {
     internal static readonly string? ConnectionString = Environment.GetEnvironmentVariable("HALOPSA_TEST_REDIS");
 

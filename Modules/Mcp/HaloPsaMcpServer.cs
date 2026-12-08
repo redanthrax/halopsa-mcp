@@ -395,7 +395,7 @@ internal partial class HaloPsaMcpTools {
             scopes,
             expires_at_unix = exp,
             expires_at_session_unix_ms = expiresAt,
-            all_claims = JsonDocument.Parse(sortedClaims).RootElement
+            all_claims = JsonElement.Parse(sortedClaims)
         }, IndentedJsonOptions);
     }
 

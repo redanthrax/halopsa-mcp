@@ -249,6 +249,7 @@ Production checklist:
 | `HALOPSA_AUTO_OPEN_LOGIN` | `1` | Desktop stdio: open the login page in a browser when not signed in. `0` disables. |
 | `TRUSTED_PROXY_CIDRS` | RFC1918 private | Comma-separated CIDRs for `X-Forwarded-*`; `none` disables |
 | `MCP_READY_VERBOSE` | `0` | `1` exposes detailed `/ready` JSON for trusted scrapers |
+| `HALOPSA_DPKEY_CERT_FILE` | _(unset)_ | PFX certificate that encrypts the DataProtection key ring at rest. Without it, anyone who can read `HALOPSA_DPKEY_DIR` can decrypt stored tokens. Password in `HALOPSA_DPKEY_CERT_PASSWORD` (or `_FILE`). |
 | `HALOPSA_TIMEZONE` | _(unset)_ | IANA time zone of the organisation (e.g. `America/Los_Angeles`). Named in the session instructions so the model converts local times to UTC, and used for timesheet `utcoffset` when a call omits it. Unset means UTC. |
 | `HALOPSA_LOG_UPSTREAM_ERRORS` | `0` | `1` logs the first 500 characters of HaloPSA 4xx response bodies (Warning, line breaks stripped) to diagnose rejected requests. They can echo request data: turn it on briefly, then off. Never shown to MCP clients. |
 | `LOG_FORMAT` | `text` (`json` in the Docker image) | `json` for structured logs, `text` for human-readable console |

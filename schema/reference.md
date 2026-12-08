@@ -1,6 +1,6 @@
 # HaloPSA data reference
 
-Reference for the HaloPSA SQL Server schema. **845 tables** across **15 domains**. Tenant-specific row counts have been redacted; the structure (PK, FK, columns) is what an agent needs to query.
+Reference for the HaloPSA SQL Server schema. **842 tables** across **15 domains**. Tenant-specific row counts have been redacted; the structure (PK, FK, columns) is what an agent needs to query.
 
 **How to use this file as an agent:**
 
@@ -31,7 +31,7 @@ Reference for the HaloPSA SQL Server schema. **845 tables** across **15 domains*
 - **audit** (18 tables) — Audit trail, change history, logs, traces, events. AUDIT, AUDITFAULT, *History, *Change, PORTALLOG, Trace, EventData.
 - **integrations** (65 tables) — Per-vendor integration tables — RMM (Datto, NinjaOne, NCentral, Atera, Auvik, Continuum, Kaseya, Syncro, Domotz, Addigy, Automate), PSA peers (ConnectWise, Autotask, ServiceNow, Freshdesk, Zendesk, Jira), monitoring (Splunk, Sentinel, NewRelic, Pagerduty, Orion, Splunk OnCall, OpsGenie), billing (Stripe, Sage, Xero, QuickBooks, Pax8, Chargebee), comms (Twilio, Slack, Teams, RingCentral), social (Twitter, Facebook), webhooks, OAuth, vendor alert tables.
 - **system** (79 tables) — Config, options, analyzer/report definitions, language packs, custom translations, PDF templates, theming.
-- **other** (325 tables) — Miscellaneous tables that didn't match domain rules.
+- **other** (322 tables) — Miscellaneous tables that didn't match domain rules.
 
 ## Key entities (start here)
 
@@ -96,8 +96,8 @@ Tickets / requests. **FAULTS** is the central ticket table; **ACTIONS** holds ea
 
 | Table | Cols | Rows | PK | FK targets |
 |---|---:|---:|---|---|
-| `ACTIONS` | 199 | — | Faultid, actionnumber | ATTACHMENT, FAULTS |
-| `FAULTS` | 625 | — | Faultid | AREA, CONTRACTHEADER, KBENTRY, REQUESTTYPE, SITE, STDREQUEST, UNAME, USERS |
+| `ACTIONS` | 193 | — | Faultid, actionnumber | ATTACHMENT, FAULTS |
+| `FAULTS` | 485 | — | Faultid | AREA, CONTRACTHEADER, KBENTRY, REQUESTTYPE, SITE, STDREQUEST, UNAME, USERS |
 | `AUDITFAULT` | 11 | — | AFid | AREA, FAULTS, SITE |
 | `FaultRuleMatch` | 4 | — | FRMid | FAULTS |
 | `FEEDBACK` | 14 | — | FBID | ATTACHMENT, FAULTS |
@@ -108,7 +108,7 @@ Tickets / requests. **FAULTS** is the central ticket table; **ACTIONS** holds ea
 | `StdRequestScheduleOccurrence` | 13 | — | id | STDREQUEST |
 | `STDTODO` | 5 | — | TDid, TDseq | — |
 | `FaultMerge` | 17 | — | FMid | FAULTS |
-| `STDREQUEST` | 281 | — | stdid | KBENTRY, USERS |
+| `STDREQUEST` | 139 | — | stdid | KBENTRY, USERS |
 | `FaultAdditionalAgents` | 2 | — | FAAFaultid, FAAUnum | FAULTS, UNAME |
 | `TOUTCOME` | 191 | — | Oid | — |
 | `FaultBudget` | 11 | — | FBTid | BudgetType, FAULTS |
@@ -179,7 +179,7 @@ Clients (**AREA**) and their **SITEs**, address books, opportunities, marketing,
 | `BulkEmailUser` | 8 | — | id | BulkEmail, USERS |
 | `ADDRESSSTORE` | 17 | — | ASID | — |
 | `SITE` | 120 | — | Ssitenum | — |
-| `AREA` | 332 | — | Aarea | — |
+| `AREA` | 329 | — | Aarea | — |
 | `AreaAzureTenant` | 11 | — | AATid | — |
 | `MailCampaignEmail` | 14 | — | MCEid | — |
 | `MailCampaign` | 16 | — | MCid | — |
@@ -219,7 +219,7 @@ Assets / configuration items. **ITEM** is the canonical asset table (Iid). DEVIC
 |---|---:|---:|---|---|
 | `stocktrace` | 8 | — | STid | UNAME |
 | `DEVICECHANGE` | 20 | — | pk | CONNCHANGE, USERS |
-| `DEVICE` | 115 | — | Dsite, ddevnum | Downtime |
+| `DEVICE` | 114 | — | Dsite, ddevnum | Downtime |
 | `ITEM` | 125 | — | Iid | — |
 | `DeviceApplications` | 16 | — | DAID | USERS |
 | `ASSETFIELDCOLUMN` | 5 | — | AFid | UNAME |
@@ -299,7 +299,7 @@ Recurring contracts (**CONTRACTHEADER** + CONTRACTDETAIL), plans, schedules, bil
 |---|---:|---:|---|---|
 | `CONTRACTPLAN` | 9 | — | CPid | — |
 | `CONTRACTDETAIL` | 30 | — | CDid, CDseq | — |
-| `CONTRACTHEADER` | 115 | — | CHid | FAULTS, USERS |
+| `CONTRACTHEADER` | 98 | — | CHid | FAULTS, USERS |
 | `CONTRACT` | 19 | — | CNid | — |
 | `ContractCI` | 3 | — | CCid | — |
 | `ContractHeaderContract` | 3 | — | CHCid | CONTRACTHEADER |
@@ -322,7 +322,7 @@ Knowledge base articles (**KBENTRY**), FAQs, related links.
 | `KBSECTION` | 2 | — | KBSkbid, KBSSDID | KBENTRY |
 | `KBViewLog` | 5 | — | KBVLid | KBENTRY, USERS |
 | `KBENTRYTAG` | 3 | — | KTid | KBENTRY |
-| `KBENTRY` | 186 | — | id | FAULTS, UNAME |
+| `KBENTRY` | 46 | — | id | FAULTS, UNAME |
 | `KBOwner` | 4 | — | KOid | KBENTRY, UNAME |
 | `KBVotes` | 8 | — | KBVid | KBENTRY, UNAME, USERS |
 | `KbDevice` | 3 | — | KBDid | KBENTRY |
@@ -421,7 +421,7 @@ Identity & access. **UNAME** = internal agents (Unum), **USERS** = end-users / c
 |---|---:|---:|---|---|
 | `AgentLogin` | 5 | — | ALid | UNAME |
 | `NHD_IDENTITY_Authorization` | 9 | — | Id | NHD_IDENTITY_Application |
-| `USERS` | 216 | — | Uid | — |
+| `USERS` | 215 | — | Uid | — |
 | `NHD_IDENTITY_Token` | 12 | — | Id | NHD_IDENTITY_Application, NHD_IDENTITY_Authorization |
 | `NHD_UserClaims` | 4 | — | Id | NHD_User |
 | `NHD_RoleClaims` | 4 | — | Id | NHD_Roles |
@@ -708,7 +708,7 @@ Config, options, analyzer/report definitions, language packs, custom translation
 | `XTypeStatus` | 4 | — | xtsid | — |
 | `XTypeStatusRestrictions` | 2 | — | xtsrxtsid, xtsrdstatus | — |
 
-### other  (325 tables)
+### other  (322 tables)
 
 Miscellaneous tables that didn't match domain rules.
 
@@ -729,7 +729,6 @@ Miscellaneous tables that didn't match domain rules.
 | `RESTRICTION` | 5 | — | RSid | — |
 | `TSTATUS` | 32 | — | Tstatus | — |
 | `CUSTOMTABLE` | 23 | — | CTid2 | — |
-| `CTNinjaOneScriptLibrary` | 5 | — | CTNinjaOneScriptLibraryid | — |
 | `TIME` | 2 | — | Time1 | — |
 | `NEWREQUESTCONFIG` | 6 | — | NRRequestType, NRFieldId | — |
 | `SERVSTATUS` | 20 | — | ssuniqueid | FAULTS, SERVERSTATUS, SITE |
@@ -763,7 +762,6 @@ Miscellaneous tables that didn't match domain rules.
 | `TREE` | 22 | — | Treeid | — |
 | `UserDashboardRestrictions` | 5 | — | — | — |
 | `UVIEWDESC` | 7 | — | UVUserID, UVviewid | USERS |
-| `CTNCentralScriptLibrary` | 8 | — | CTNCentralScriptLibraryid | — |
 | `SetupTab` | 11 | — | STid | — |
 | `WORKDAYS` | 29 | — | Wdid | — |
 | `AiSuggestion` | 16 | — | AISid | — |
@@ -782,7 +780,6 @@ Miscellaneous tables that didn't match domain rules.
 | `BookingType` | 11 | — | BTid | — |
 | `CABMEMBER` | 9 | — | BMkey | UNAME, USERS |
 | `CANNEDTEXT` | 14 | — | CTid2 | — |
-| `CTAIAssessment_deleted_20230406094400` | 6 | — | CTAIAssessmentid | — |
 | `DashboardFilter` | 7 | — | dfid | — |
 | `FILES` | 10 | — | FKind, Fnum, Fseq, fnum2 | — |
 | `GenericAccountsMappings` | 10 | — | GAMID | — |

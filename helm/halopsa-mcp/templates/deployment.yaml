@@ -39,6 +39,10 @@ spec:
         env:
         - name: HALOPSA_URL
           value: {{ .Values.halopsa.url | quote }}
+        {{- with .Values.halopsa.timezone }}
+        - name: HALOPSA_TIMEZONE
+          value: {{ . | quote }}
+        {{- end }}
         - name: HALOPSA_CLIENT_ID
           value: {{ .Values.halopsa.clientId | quote }}
         - name: AUTH_BASE_URL

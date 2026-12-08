@@ -2,7 +2,7 @@
 
 Miscellaneous tables that didn't match domain rules.
 
-325 tables in this domain (showing up to 60 by row count). PK = primary key, FK = foreign key.
+322 tables in this domain (showing up to 60 by row count). PK = primary key, FK = foreign key.
 
 ```mermaid
 erDiagram
@@ -70,10 +70,6 @@ erDiagram
         int CTid2 PK
         nvarchar CTName
         nvarchar CTDBName
-    }
-    CTNinjaOneScriptLibrary {
-        int CTNinjaOneScriptLibraryid PK
-        nvarchar CFNinjaOneScriptName
     }
     TIME {
         datetime Time1 PK
@@ -234,10 +230,6 @@ erDiagram
         int UVUserID PK
         int UVviewid PK
         nvarchar UVDesc
-    }
-    CTNCentralScriptLibrary {
-        int CTNCentralScriptLibraryid PK
-        nvarchar CFAutomationPolicyName
     }
     SetupTab {
         int STid PK

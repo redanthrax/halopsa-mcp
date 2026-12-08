@@ -1,7 +1,7 @@
 {
   "source": "HaloPSA SQL Server schema",
   "dumped_at": null,
-  "table_count": 845,
+  "table_count": 842,
   "tables": {
     "ACCOUNTSINTERFACE": {
       "domain": "crm",
@@ -705,7 +705,7 @@
     "ACTIONS": {
       "domain": "tickets",
       "row_count": null,
-      "column_count": 199,
+      "column_count": 193,
       "primary_key": [
         "Faultid",
         "actionnumber"
@@ -1783,13 +1783,6 @@
           "default": "newsequentialid("
         },
         {
-          "name": "CFAgentPoliteness",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
           "name": "actioninvoicelineid",
           "type": "INT",
           "nullable": true,
@@ -1813,41 +1806,6 @@
         {
           "name": "awhatsappid",
           "type": "NVARCHAR(100)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFcrmContactMethod",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFcrmContactNotes",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFcrmContactNotesHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFcrmContactNotesPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFcrmContactHurdles",
-          "type": "NTEXT",
           "nullable": true,
           "identity": false,
           "default": null
@@ -5145,7 +5103,7 @@
     "AREA": {
       "domain": "crm",
       "row_count": null,
-      "column_count": 332,
+      "column_count": 329,
       "primary_key": [
         "Aarea"
       ],
@@ -7342,13 +7300,6 @@
           "default": null
         },
         {
-          "name": "CFTenant",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
           "name": "aapiversion",
           "type": "NVARCHAR(20)",
           "nullable": true,
@@ -7372,13 +7323,6 @@
         {
           "name": "AJiraWebhookSecret",
           "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFCloudBackupName",
-          "type": "NVARCHAR(255)",
           "nullable": true,
           "identity": false,
           "default": null
@@ -7431,13 +7375,6 @@
           "nullable": true,
           "identity": false,
           "default": "0"
-        },
-        {
-          "name": "CFTacticalRMM",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
         },
         {
           "name": "AQBOLastUpdated",
@@ -19228,7 +19165,7 @@
     "CONTRACTHEADER": {
       "domain": "contracts",
       "row_count": null,
-      "column_count": 115,
+      "column_count": 98,
       "primary_key": [
         "CHid"
       ],
@@ -19904,125 +19841,6 @@
           "nullable": true,
           "identity": false,
           "default": "0"
-        },
-        {
-          "name": "CF2FactorLoginforWindowsandMicrosoft365Azure",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CF247SOCMonitoringandRespondingtoPotentialThreats",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFAdvancedAntivirusandEndpointProtectionwithCryptoLockerPrevention",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFCloudbasedServerandMicrosoft365Backup",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFDiskEncryptionManagement",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFEndUserTraining",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFLocalAdminRightsManagement",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFLogRetentionforServersWorkstationsFirewallMicrosoft365",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFMicrosoftAzureActiveDirectory",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFMicrosoftDefenderfor365forSPAMFiltering",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFMicrosoftOfficeOneDriveEmail",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFMicrosoftPatching",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFMicrosoftTeams",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFMicrosoftTeamsCalling",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFMonitoringandRemoteManagementAgent",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFNetworkMonitoringandConfigurationBackup",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFVulnerabilityManagement",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
         },
         {
           "name": "chapproverdate",
@@ -39302,172 +39120,6 @@
       ],
       "foreign_keys": []
     },
-    "CTAIAssessment_deleted_20230406094400": {
-      "domain": "other",
-      "row_count": null,
-      "column_count": 6,
-      "primary_key": [
-        "CTAIAssessmentid"
-      ],
-      "columns": [
-        {
-          "name": "CTAIAssessmentid",
-          "type": "INT",
-          "nullable": false,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CTAIAssessmentFKid",
-          "type": "INT",
-          "nullable": false,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CTAIAssessmentdeleted",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFChatGPTTonalityScore",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFAgent",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFEmailNote",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        }
-      ],
-      "foreign_keys": []
-    },
-    "CTNCentralScriptLibrary": {
-      "domain": "other",
-      "row_count": null,
-      "column_count": 8,
-      "primary_key": [
-        "CTNCentralScriptLibraryid"
-      ],
-      "columns": [
-        {
-          "name": "CTNCentralScriptLibraryid",
-          "type": "INT",
-          "nullable": false,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CTNCentralScriptLibraryFKid",
-          "type": "INT",
-          "nullable": false,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CTNCentralScriptLibrarydeleted",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFAutomationPolicyName",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFRepositoryID",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFParameters",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFParametersHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFParametersPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        }
-      ],
-      "foreign_keys": []
-    },
-    "CTNinjaOneScriptLibrary": {
-      "domain": "other",
-      "row_count": null,
-      "column_count": 5,
-      "primary_key": [
-        "CTNinjaOneScriptLibraryid"
-      ],
-      "columns": [
-        {
-          "name": "CTNinjaOneScriptLibraryid",
-          "type": "INT",
-          "nullable": false,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CTNinjaOneScriptLibraryFKid",
-          "type": "INT",
-          "nullable": false,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CTNinjaOneScriptLibrarydeleted",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFNinjaOneScriptUID",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFNinjaOneScriptName",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        }
-      ],
-      "foreign_keys": []
-    },
     "CURRENCY": {
       "domain": "billing",
       "row_count": null,
@@ -47287,7 +46939,7 @@
     "DEVICE": {
       "domain": "assets",
       "row_count": null,
-      "column_count": 115,
+      "column_count": 114,
       "primary_key": [
         "Dsite",
         "ddevnum"
@@ -47649,13 +47301,6 @@
           "nullable": false,
           "identity": false,
           "default": "-1"
-        },
-        {
-          "name": "CFsoftwareDetailsHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
         },
         {
           "name": "dbusiness_owner_id",
@@ -56167,7 +55812,7 @@
     "FAULTS": {
       "domain": "tickets",
       "row_count": null,
-      "column_count": 625,
+      "column_count": 485,
       "primary_key": [
         "Faultid"
       ],
@@ -58154,321 +57799,6 @@
           "default": "0"
         },
         {
-          "name": "CFdesktopType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFjustification",
-          "type": "NTEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFnewOrExisting",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFperipheralsDesktop",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFsoftware",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFexistingAsset",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFadministrationRights",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFadministratorJustification",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFcostCentre",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFrequestDetails",
-          "type": "NTEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFexistingLocation",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFlaptopType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFmobileRequest",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFmobilePhone",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFjobFunction",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFcomments",
-          "type": "NTEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFmobileNumber",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFsimCardNumber",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFperipherals",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFprinterRequestType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFprinterLocation",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFprinterMake",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFprinterColourMono",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFpaperSize",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFfurtherInfo",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFscanToEmail",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFprinterName",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFnewLocation",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFfirstName",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFlastName",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFemployeeId",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFemailAddress",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFleavingDate",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFstartingDate",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFhardware",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFsharedDrive",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFaccessType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFsharedFilePath",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFchangeType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFstartDate",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFendDate",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFoutageRequired",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFoutageDuration",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFchangeDuration",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFemergencyChangeReason",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
           "name": "fmatchedkbid",
           "type": "INT",
           "nullable": true,
@@ -58577,13 +57907,6 @@
           "name": "fNHServerLastChangeSeq",
           "type": "INT",
           "nullable": false,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFhardwareRequired",
-          "type": "BIT",
-          "nullable": true,
           "identity": false,
           "default": "0"
         },
@@ -58910,48 +58233,6 @@
           "default": "''"
         },
         {
-          "name": "CFExistingProvider",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFCompanyType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFOpportunityType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFHowDidTheyHear",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFOppSize",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFCustomerRequriementsHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
           "name": "FSplunkOnCallID",
           "type": "NVARCHAR(100)",
           "nullable": true,
@@ -58978,20 +58259,6 @@
           "nullable": true,
           "identity": false,
           "default": "''"
-        },
-        {
-          "name": "CFSalesRequirements",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFSalesRequirementsHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
         },
         {
           "name": "FConnectWiseId",
@@ -59034,20 +58301,6 @@
           "nullable": true,
           "identity": false,
           "default": "0"
-        },
-        {
-          "name": "CFSiteReportNotes",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFSiteReportNotesHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
         },
         {
           "name": "fmerakiAlertType",
@@ -59253,20 +58506,6 @@
           "default": null
         },
         {
-          "name": "CFSalesRequirementsPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFSiteReportNotesPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
           "name": "fninjaalerttype",
           "type": "NVARCHAR(200)",
           "nullable": true,
@@ -59356,13 +58595,6 @@
           "nullable": true,
           "identity": false,
           "default": null
-        },
-        {
-          "name": "CFWorkingFromHome",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
         },
         {
           "name": "FOppRegion",
@@ -59491,225 +58723,8 @@
           "default": null
         },
         {
-          "name": "CFTonality",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFCategorySuggestion",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFRiskCategory",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFoppWebsite",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFoppLinkedIn",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFRootCause",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFRootCauseHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFRootCausePLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeClosureCategory",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFChangeImplementationPlan",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeImplementationPlanHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeImplementationPlanPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangePlan",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangePlanHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangePlanPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeTestPlan",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeTestPlanHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeTestPlanPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeBackoutPlan",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeBackoutPlanHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeBackoutPlanPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangePlanMemo",
-          "type": "NTEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeImplementationPlanMemo",
-          "type": "NTEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeTestPlanMemo",
-          "type": "NTEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeBackoutPlanMemo",
-          "type": "NTEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
           "name": "fpipelinestage",
           "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFStatementOfWork",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFStatementOfWorkHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFStatementOfWorkPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFExecutiveSummary",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFExecutiveSummaryHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFExecutiveSummaryPLAIN",
-          "type": "NVARCHAR(MAX)",
           "nullable": true,
           "identity": false,
           "default": null
@@ -59720,69 +58735,6 @@
           "nullable": true,
           "identity": false,
           "default": null
-        },
-        {
-          "name": "CFLabelsOpp",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFProposalTermsAndConditions",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFProposalTermsAndConditionsHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFProposalTermsAndConditionsPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFDefaultProposalOption",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFCustomerTestimonial",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFCustomerTestimonialHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFCustomerTestimonialPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFDefaultStatementOfWork",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
         },
         {
           "name": "fprojectstartdate_timezone",
@@ -59808,34 +58760,6 @@
         {
           "name": "fissensitive",
           "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFAISuggestedResolution",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFAISuggestedResolutionHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFAISuggestedResolutionPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFTopEmbeddingMatch",
-          "type": "NVARCHAR(255)",
           "nullable": true,
           "identity": false,
           "default": null
@@ -59920,104 +58844,6 @@
         {
           "name": "categoryid5",
           "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFNCentralScriptRepository",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFNCentralDevice",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFAISuggestedTask",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFAISuggestedDevice",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFManuallyOverrideRemediation",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFRMMSelectionForAutomation",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFProjectTaskCreationMethod",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFResolveViaRMMAutomation",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFNinjaOneScriptRepository",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFNinjaOneDevice",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFManuallyOverrideNinjaOneAutomation",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFAISuggestedNinjaOneDevice",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFAISuggestedNinjaOneAutomation",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFNinjaOneAutomationParameters",
-          "type": "NVARCHAR(255)",
           "nullable": true,
           "identity": false,
           "default": null
@@ -60170,34 +58996,6 @@
           "default": null
         },
         {
-          "name": "CFAIReportAnalysis",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFAIReportAnalysisHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFAIReportAnalysisPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFprojectStartDate",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
           "name": "fisdowntime",
           "type": "BIT",
           "nullable": true,
@@ -60256,139 +59054,6 @@
         {
           "name": "fstatementofworkadded",
           "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFDepartment",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFUsername",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFDomain",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFFullName",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFLicenseSelection",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFSupervisor",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFLocation",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFCellPhone",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFCopyUser",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFNotes",
-          "type": "NTEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFJobTitle",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFManager",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFGroupsFromUser",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFTerminationDate",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFTerminationTime",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFUser",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFForwardTo",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFGrantAccessToEmail",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFGrantAccessToFiles",
-          "type": "INT",
           "nullable": true,
           "identity": false,
           "default": null
@@ -68618,7 +67283,7 @@
           "type": "NVARCHAR(10)",
           "nullable": true,
           "identity": false,
-          "default": "'\u00a3'"
+          "default": "'£'"
         },
         {
           "name": "IHPaymentTerms",
@@ -75071,7 +73736,7 @@
     "KBENTRY": {
       "domain": "kb",
       "row_count": null,
-      "column_count": 186,
+      "column_count": 46,
       "primary_key": [
         "id"
       ],
@@ -75238,328 +73903,6 @@
           "default": "0"
         },
         {
-          "name": "CFdesktopType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFjustification",
-          "type": "TEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFnewOrExisting",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFperipheralsDesktop",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFsoftware",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFexistingAsset",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFadministrationRights",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFadministratorJustification",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFcostCentre",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFrequestDetails",
-          "type": "TEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFexistingLocation",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFlaptopType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFmobileRequest",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFmobilePhone",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFjobFunction",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFcomments",
-          "type": "TEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFmobileNumber",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFsimCardNumber",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFperipherals",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFprinterRequestType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFprinterLocation",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFprinterMake",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFprinterColourMono",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFpaperSize",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFfurtherInfo",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFscanToEmail",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFprinterName",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFnewLocation",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFfirstName",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFlastName",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFemployeeId",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFemailAddress",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFleavingDate",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFstartingDate",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFhardware",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFsharedDrive",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFaccessType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFsharedFilePath",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFchangeType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFstartDate",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFendDate",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFoutageRequired",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFoutageDuration",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFchangeDuration",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFemergencyChangeReason",
-          "type": "NVARCHAR(400)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFhardwareRequired",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
           "name": "KBkey",
           "type": "UNIQUEIDENTIFIER",
           "nullable": true,
@@ -75595,76 +73938,6 @@
           "default": "''"
         },
         {
-          "name": "CFExistingProvider",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFCompanyType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFOpportunityType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFHowDidTheyHear",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFOppSize",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFCustomerRequriementsHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFSalesRequirements",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFSalesRequirementsHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFSiteReportNotes",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFSiteReportNotesHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
           "name": "kblimitstartdate",
           "type": "DATETIME",
           "nullable": true,
@@ -75684,13 +73957,6 @@
           "nullable": true,
           "identity": false,
           "default": "''"
-        },
-        {
-          "name": "CFWorkingFromHome",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
         },
         {
           "name": "kbtags",
@@ -75735,342 +74001,6 @@
           "default": "0"
         },
         {
-          "name": "CFTonality",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFCategorySuggestion",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFRiskCategory",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFoppWebsite",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFoppLinkedIn",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFRootCause",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFRootCauseHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeClosureCategory",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFChangeImplementationPlan",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeImplementationPlanHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangePlan",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangePlanHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeTestPlan",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeTestPlanHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeBackoutPlan",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeBackoutPlanHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangePlanMemo",
-          "type": "NTEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeImplementationPlanMemo",
-          "type": "NTEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeTestPlanMemo",
-          "type": "NTEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeBackoutPlanMemo",
-          "type": "NTEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFStatementOfWork",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFStatementOfWorkHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFExecutiveSummary",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFExecutiveSummaryHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFLabelsOpp",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFProposalTermsAndConditions",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFProposalTermsAndConditionsHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFDefaultProposalOption",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFCustomerTestimonial",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFCustomerTestimonialHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFDefaultStatementOfWork",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFAISuggestedResolution",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFAISuggestedResolutionHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFTopEmbeddingMatch",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFNCentralScriptRepository",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFNCentralDevice",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFAISuggestedTask",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFAISuggestedDevice",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFManuallyOverrideRemediation",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFRMMSelectionForAutomation",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFProjectTaskCreationMethod",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFResolveViaRMMAutomation",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFNinjaOneScriptRepository",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFNinjaOneDevice",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFManuallyOverrideNinjaOneAutomation",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFAISuggestedNinjaOneDevice",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFAISuggestedNinjaOneAutomation",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFNinjaOneAutomationParameters",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
           "name": "KBsearchIndexSyncTimestamp",
           "type": "DATETIME",
           "nullable": true,
@@ -76092,27 +74022,6 @@
           "default": null
         },
         {
-          "name": "CFAIReportAnalysis",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFAIReportAnalysisHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFprojectStartDate",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
           "name": "kbtickettemplateid",
           "type": "INT",
           "nullable": true,
@@ -76121,139 +74030,6 @@
         },
         {
           "name": "userwhocreated",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFDepartment",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFUsername",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFDomain",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFFullName",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFLicenseSelection",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFSupervisor",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFLocation",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFCellPhone",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFCopyUser",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFNotes",
-          "type": "NTEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFJobTitle",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFManager",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFGroupsFromUser",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFTerminationDate",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFTerminationTime",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFUser",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFForwardTo",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFGrantAccessToEmail",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFGrantAccessToFiles",
           "type": "INT",
           "nullable": true,
           "identity": false,
@@ -76272,97 +74048,6 @@
           "nullable": true,
           "identity": false,
           "default": "0"
-        },
-        {
-          "name": "CFSalesRequirementsPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFSiteReportNotesPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFRootCausePLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeImplementationPlanPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangePlanPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeTestPlanPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeBackoutPlanPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFStatementOfWorkPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFExecutiveSummaryPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFProposalTermsAndConditionsPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFCustomerTestimonialPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFAISuggestedResolutionPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFAIReportAnalysisPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
         },
         {
           "name": "kbdocneedsprocessing",
@@ -86212,7 +83897,7 @@
           "type": "NVARCHAR(10)",
           "nullable": true,
           "identity": false,
-          "default": "'\u00a3'"
+          "default": "'£'"
         },
         {
           "name": "OHQHID",
@@ -92212,7 +89897,7 @@
           "type": "NVARCHAR(10)",
           "nullable": true,
           "identity": false,
-          "default": "'\u00a3'"
+          "default": "'£'"
         },
         {
           "name": "QHIncludeQuotationLineNotes",
@@ -104613,7 +102298,7 @@
     "STDREQUEST": {
       "domain": "tickets",
       "row_count": null,
-      "column_count": 281,
+      "column_count": 139,
       "primary_key": [
         "stdid"
       ],
@@ -104997,20 +102682,6 @@
           "default": "0"
         },
         {
-          "name": "CFColour",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFColourBlue",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
           "name": "stdpdf",
           "type": "BIT",
           "nullable": true,
@@ -105060,321 +102731,6 @@
           "default": "0"
         },
         {
-          "name": "CFdesktopType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFjustification",
-          "type": "TEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFnewOrExisting",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFperipheralsDesktop",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFsoftware",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFexistingAsset",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFadministrationRights",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFadministratorJustification",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFcostCentre",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFrequestDetails",
-          "type": "TEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFexistingLocation",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFlaptopType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFmobileRequest",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFmobilePhone",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFjobFunction",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFcomments",
-          "type": "TEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFmobileNumber",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFsimCardNumber",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFperipherals",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFprinterRequestType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFprinterLocation",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFprinterMake",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFprinterColourMono",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFpaperSize",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFfurtherInfo",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFscanToEmail",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFprinterName",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFnewLocation",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFfirstName",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFlastName",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFemployeeId",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFemailAddress",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFleavingDate",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFstartingDate",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFhardware",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFsharedDrive",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFaccessType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFsharedFilePath",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFchangeType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFstartDate",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFendDate",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFoutageRequired",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFoutageDuration",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFchangeDuration",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFemergencyChangeReason",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
           "name": "StdName",
           "type": "NVARCHAR(255)",
           "nullable": true,
@@ -105413,13 +102769,6 @@
           "name": "STDEmailTemplateID",
           "type": "INT",
           "nullable": false,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFhardwareRequired",
-          "type": "BIT",
-          "nullable": true,
           "identity": false,
           "default": "0"
         },
@@ -105543,81 +102892,11 @@
           "default": "0"
         },
         {
-          "name": "CFExistingProvider",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFCompanyType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFOpportunityType",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFHowDidTheyHear",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFOppSize",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFCustomerRequriementsHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFSalesRequirements",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFSalesRequirementsHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
           "name": "STDForwardInboundUpdates",
           "type": "BIT",
           "nullable": true,
           "identity": false,
           "default": "0"
-        },
-        {
-          "name": "CFSiteReportNotes",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFSiteReportNotesHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
         },
         {
           "name": "stdemailcclist",
@@ -105683,13 +102962,6 @@
           "default": "0"
         },
         {
-          "name": "CFWorkingFromHome",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
           "name": "stdincreasecontractnextcalldate",
           "type": "INT",
           "nullable": true,
@@ -105732,41 +103004,6 @@
           "default": "1"
         },
         {
-          "name": "CFTonality",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFCategorySuggestion",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFRiskCategory",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFoppWebsite",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFoppLinkedIn",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
           "name": "STDexecutionType",
           "type": "INT",
           "nullable": true,
@@ -105774,190 +103011,8 @@
           "default": "0"
         },
         {
-          "name": "CFRootCause",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFRootCauseHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeClosureCategory",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFChangeImplementationPlan",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeImplementationPlanHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangePlan",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangePlanHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeTestPlan",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeTestPlanHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeBackoutPlan",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeBackoutPlanHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangePlanMemo",
-          "type": "NTEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeImplementationPlanMemo",
-          "type": "NTEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeTestPlanMemo",
-          "type": "NTEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeBackoutPlanMemo",
-          "type": "NTEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
           "name": "STDjson",
           "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFStatementOfWork",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFStatementOfWorkHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFExecutiveSummary",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFExecutiveSummaryHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFLabelsOpp",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFProposalTermsAndConditions",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFProposalTermsAndConditionsHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFDefaultProposalOption",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFCustomerTestimonial",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFCustomerTestimonialHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFDefaultStatementOfWork",
-          "type": "INT",
           "nullable": true,
           "identity": false,
           "default": "0"
@@ -105998,148 +103053,8 @@
           "default": null
         },
         {
-          "name": "CFAISuggestedResolution",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFAISuggestedResolutionHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFTopEmbeddingMatch",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
           "name": "STDwebhookId",
           "type": "NVARCHAR(100)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFNCentralScriptRepository",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFNCentralDevice",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFAISuggestedTask",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFAISuggestedDevice",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFManuallyOverrideRemediation",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFRMMSelectionForAutomation",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFProjectTaskCreationMethod",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFResolveViaRMMAutomation",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFNinjaOneScriptRepository",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFNinjaOneDevice",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFManuallyOverrideNinjaOneAutomation",
-          "type": "BIT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFAISuggestedNinjaOneDevice",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFAISuggestedNinjaOneAutomation",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": "0"
-        },
-        {
-          "name": "CFNinjaOneAutomationParameters",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFAIReportAnalysis",
-          "type": "IMAGE",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFAIReportAnalysisHTML",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFprojectStartDate",
-          "type": "DATETIME",
           "nullable": true,
           "identity": false,
           "default": null
@@ -106264,139 +103179,6 @@
           "default": "-1"
         },
         {
-          "name": "CFDepartment",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFUsername",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFDomain",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFFullName",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFLicenseSelection",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFSupervisor",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFLocation",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFCellPhone",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFCopyUser",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFNotes",
-          "type": "NTEXT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFJobTitle",
-          "type": "NVARCHAR(255)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFManager",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFGroupsFromUser",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFTerminationDate",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFTerminationTime",
-          "type": "DATETIME",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFUser",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFForwardTo",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFGrantAccessToEmail",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFGrantAccessToFiles",
-          "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
           "name": "stdintegrationdrive",
           "type": "NVARCHAR(500)",
           "nullable": true,
@@ -106469,97 +103251,6 @@
         {
           "name": "STDcustomTableId",
           "type": "INT",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFSalesRequirementsPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFSiteReportNotesPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFRootCausePLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeImplementationPlanPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangePlanPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeTestPlanPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFChangeBackoutPlanPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFStatementOfWorkPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFExecutiveSummaryPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFProposalTermsAndConditionsPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFCustomerTestimonialPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFAISuggestedResolutionPLAIN",
-          "type": "NVARCHAR(MAX)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFAIReportAnalysisPLAIN",
-          "type": "NVARCHAR(MAX)",
           "nullable": true,
           "identity": false,
           "default": null
@@ -107572,7 +104263,7 @@
           "type": "NVARCHAR(10)",
           "nullable": true,
           "identity": false,
-          "default": "'\u00a3'"
+          "default": "'£'"
         },
         {
           "name": "SHSite",
@@ -122616,7 +119307,7 @@
     "USERS": {
       "domain": "auth",
       "row_count": null,
-      "column_count": 216,
+      "column_count": 215,
       "primary_key": [
         "Uid"
       ],
@@ -124108,13 +120799,6 @@
         {
           "name": "uoutofofficemessage",
           "type": "NVARCHAR(500)",
-          "nullable": true,
-          "identity": false,
-          "default": null
-        },
-        {
-          "name": "CFTestCustomField123",
-          "type": "NVARCHAR(255)",
           "nullable": true,
           "identity": false,
           "default": null

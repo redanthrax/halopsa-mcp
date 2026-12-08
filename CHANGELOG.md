@@ -12,11 +12,13 @@ All notable changes to this project are documented here. Version numbers match [
 - Wolverine handler code is pre-generated (`TypeLoadMode.Static`, `scripts/wolverine-codegen.sh`) instead of compiled with Roslyn at runtime; `WolverineFx.RuntimeCompilation` removed. CI fails if the generated code is stale
 - Types are `internal` except Wolverine's required public surface (handlers, messages, middleware and the services their signatures expose); CS1591 is off for this application. Build warnings down to ~120
 - `NoWarn` trimmed from 33 rules to the 15 that still have hits; nullable warnings (CS8602/CS8604/CS8625) are no longer suppressed. Test-only suppressions moved to the test project, which now builds with zero warnings
+- Request-path logging (`/mcp` middleware, tool and handler audit, HaloPSA client) uses source-generated `LoggerMessage` with named event IDs; message text is unchanged. The build now has zero warnings
 
 ### Documentation
 - README: the Helm chart is installed from a checkout of the release tag (it isn't published to a chart repository)
 
 ### Fixed
+- Raw SQL text reached production logs: HTTP mode enables Debug for the HaloPSA namespace and the full query was logged at Debug. It's now logged at Trace; Information keeps only the length and hash
 - HTTP mode without stateless (the default for the file token backend) refused MCP clients on the 2026-07-28 protocol revision with `-32022`; it now gives initialize-handshake clients a session and serves newer clients statelessly (`HttpServerSessionMode.StatefulForInitializeClients`). `MCP_HTTP_IDLE_TIMEOUT_MINUTES` now only applies when set
 - `halopsa_update_ticket` with `user_id` always failed: it queried non-existent `FAULTS` columns and cast `JsonElement` values with `Convert.ToInt32`. It now reads the user's `client_id`/`site_id` from `/api/Users/{id}`
 - `halopsa_get_contract_utilisation` threw `InvalidCastException` whenever the hours query returned rows

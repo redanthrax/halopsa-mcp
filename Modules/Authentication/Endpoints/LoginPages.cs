@@ -5,6 +5,8 @@ using HaloPsaMcp.Modules.Common.Models;
 namespace HaloPsaMcp.Modules.Authentication.Endpoints;
 
 internal static class LoginPages {
+    private static readonly System.Text.CompositeFormat StatusHtmlFormat = System.Text.CompositeFormat.Parse(StatusHtmlTemplate);
+
     internal static IResult Success() => Results.Content(SuccessHtml, "text/html");
 
     internal static IResult DesktopStatus(AppConfig config, bool authenticated, string loginUrl) {
@@ -13,7 +15,7 @@ internal static class LoginPages {
             : $"""<p class="warn">Not signed in yet.</p><p><a class="btn" href="{WebUtility.HtmlEncode(loginUrl)}">Sign in to HaloPSA</a></p>""";
         var html = string.Format(
             CultureInfo.InvariantCulture,
-            StatusHtmlTemplate,
+            StatusHtmlFormat,
             WebUtility.HtmlEncode(loginUrl),
             WebUtility.HtmlEncode(config.HaloPsa.Url),
             status);

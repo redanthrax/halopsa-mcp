@@ -89,3 +89,9 @@ dotnet_diagnostic.IDE0005.severity = warning
 # Wolverine only discovers public handlers, so handlers and the messages they take stay public.
 [Modules/**/{Handlers,Queries,Commands}/**.cs]
 dotnet_diagnostic.CA1515.severity = none
+
+# The request path logs through LoggerMessage (Modules/Common/HotPathLog.cs). Elsewhere (OAuth flows,
+# token stores, startup) logging is rare and cheap next to a HaloPSA round-trip.
+[*.cs]
+dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1873.severity = none

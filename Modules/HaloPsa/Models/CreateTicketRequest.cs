@@ -45,4 +45,14 @@ public class CreateTicketRequest
     /// </summary>
     [JsonPropertyName("site_id")]
     public int? SiteId { get; set; }
+    /// <summary>
+    /// The first-level category name.
+    /// </summary>
+    [JsonPropertyName("category_1")]
+    public string? Category { get; set; }
+    /// <summary>
+    /// The impact value.
+    /// </summary>
+    [JsonPropertyName("impact")]
+    public int? Impact { get; set; }
 }

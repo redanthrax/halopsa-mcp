@@ -23,7 +23,8 @@ internal static class TokenStoreRegistration {
             return new RedisTokenStore(
                 redis,
                 sp.GetRequiredService<IDataProtectionProvider>(),
-                sp.GetRequiredService<ILogger<RedisTokenStore>>());
+                sp.GetRequiredService<ILogger<RedisTokenStore>>(),
+                sp.GetService<TimeProvider>());
         }
 
         if (!string.Equals(backend, "file", StringComparison.OrdinalIgnoreCase)) {
@@ -34,7 +35,8 @@ internal static class TokenStoreRegistration {
         return new FileTokenStore(
             appConfig,
             sp.GetRequiredService<IDataProtectionProvider>(),
-            sp.GetRequiredService<ILogger<FileTokenStore>>());
+            sp.GetRequiredService<ILogger<FileTokenStore>>(),
+            sp.GetService<TimeProvider>());
     }
 
     /// <summary>

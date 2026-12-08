@@ -55,7 +55,7 @@ internal static class HttpHost {
         app.UseForwardedHeaders();
         app.UseHsts();
         app.UseCors(McpCorsConfiguration.PolicyName);
-        app.MapHaloPsaMcpCommon(startedAt);
+        app.MapHaloPsaMcpCommon(startedAt, McpHostMode.Http);
 
         app.UseWhen(
             ctx => ctx.Request.Path.StartsWithSegments("/mcp"),

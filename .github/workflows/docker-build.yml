@@ -37,6 +37,9 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: .github/scripts/release-version.sh check "$TAG"
 
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -48,6 +51,17 @@ jobs:
           push: false
           load: true
           tags: halopsa-mcp:release-scan
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build arm64 image for scan
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/arm64
+          push: false
+          load: true
+          tags: halopsa-mcp:release-scan-arm64
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -67,29 +81,60 @@ jobs:
           format: table
           output: trivy-results.txt
 
+      - name: Trivy image scan (arm64)
+        id: trivy_arm64
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.76.1
+          image-ref: halopsa-mcp:release-scan-arm64
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          format: table
+          output: trivy-results-arm64.txt
+
       - name: Publish Trivy results to summary
         if: always()
         run: |
           {
             echo "### Release image scan (Trivy)"
-            echo ""
-            if [[ -s trivy-results.txt ]]; then
-              echo '```'
-              cat trivy-results.txt
-              echo '```'
-            else
-              echo "_No results file — see job logs._"
-            fi
+            for f in trivy-results.txt trivy-results-arm64.txt; do
+              echo ""
+              echo "#### ${f}"
+              if [[ -s "$f" ]]; then
+                echo '```'
+                cat "$f"
+                echo '```'
+              else
+                echo "_No results file — see job logs._"
+              fi
+            done
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Fail on vulnerabilities
-        if: steps.trivy.outcome == 'failure'
+        if: steps.trivy.outcome == 'failure' || steps.trivy_arm64.outcome == 'failure'
         run: |
           echo "::error::Trivy found CRITICAL or HIGH vulnerabilities (see job summary)"
           exit 1
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      # Before the registry login: this installs and runs a third-party tool.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Generate CycloneDX SBOM
+        run: |
+          dotnet tool install --global CycloneDX --version 6.2.0
+          dotnet-CycloneDX ./HaloPsaMcp.csproj -o sbom -F Json -fn cyclonedx.json
+
+      - name: Upload CycloneDX SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cyclonedx-sbom-${{ github.ref_name }}
+          path: sbom/cyclonedx.json
+          if-no-files-found: error
 
       - name: Login to Docker Hub
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -133,22 +178,6 @@ jobs:
           for tag in $TAGS; do
             cosign sign --yes "${tag}@${DIGEST}"
           done
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '11.0.x'
-
-      - name: Generate CycloneDX SBOM
-        run: |
-          dotnet tool install --global CycloneDX --version 6.2.0
-          dotnet-CycloneDX ./HaloPsaMcp.csproj -o sbom -F Json -fn cyclonedx.json
-
-      - name: Upload CycloneDX SBOM
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: cyclonedx-sbom-${{ github.ref_name }}
-          path: sbom/cyclonedx.json
-          if-no-files-found: error
 
       - name: Generate build attestation
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

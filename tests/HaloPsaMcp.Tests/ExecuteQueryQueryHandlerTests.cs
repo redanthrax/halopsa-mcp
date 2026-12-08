@@ -52,4 +52,26 @@ public class ExecuteQueryQueryHandlerTests {
         Assert.Contains("_loadreportonly", handler.LastRequestBody!, StringComparison.Ordinal);
         Assert.Contains("SELECT TOP 1 id FROM faults", handler.LastRequestBody!, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Reads_rows_nested_under_report() {
+        var handler = new StubHttpHandler {
+            Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) {
+                Content = new StringContent(
+                    """{"id":0,"available_columns":[{"id":0,"name":"Faultid"},{"id":-1,"name":"Status"}],"report":{"loaded":true,"rows":[{"Faultid":"24192","Status":"1"},{"Faultid":"24194","Status":"1"}]}}""",
+                    Encoding.UTF8,
+                    "application/json")
+            }
+        };
+        await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
+
+        var result = await ExecuteQueryQueryHandler.Handle(
+            new ExecuteQueryQuery("SELECT TOP 5 Faultid, Status FROM FAULTS"),
+            fixture.Factory,
+            fixture.ContextAccessor,
+            CancellationToken.None);
+
+        Assert.Equal(2, result.Count);
+        Assert.Equal("24194", result.Rows[1]["Faultid"].ToString());
+    }
 }

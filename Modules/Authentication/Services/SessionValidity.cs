@@ -10,9 +10,20 @@ internal static class SessionValidity {
 
     internal static bool IsUsable(UserTokenEntry entry, long? nowMs = null) {
         var now = nowMs ?? NowMs();
+        if (IsPastMaxAge(entry, now)) {
+            return false;
+        }
         if (entry.ExpiresAt > now) {
             return true;
         }
         return !string.IsNullOrWhiteSpace(entry.RefreshToken);
     }
+
+    internal static bool IsPastMaxAge(UserTokenEntry entry, long nowMs) =>
+        entry.CreatedAt > 0 && nowMs >= SessionEndsAt(entry);
+
+    internal static long SessionEndsAt(UserTokenEntry entry) =>
+        entry.CreatedAt + (long)TokenLifetime.SessionMaxAge.TotalMilliseconds;
+
+    internal static bool HasCurrentAccessToken(UserTokenEntry entry, long nowMs) => entry.AccessExpiresAt > nowMs;
 }

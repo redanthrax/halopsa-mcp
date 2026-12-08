@@ -76,17 +76,17 @@ internal static class CallbackEndpoint {
             if (pending.IsDirectLogin) {
                 // Direct browser login — replace the prior default session so stale MCP
                 // bearer tokens stop working after the user re-authenticates in the browser.
-                var prior = await tokenStorage.GetDefaultSessionAsync().ConfigureAwait(false);
+                var prior = await tokenStorage.GetDefaultTokenAsync().ConfigureAwait(false);
                 if (prior is not null) {
-                    await tokenStorage.InvalidateSessionAsync(prior.Value.Key).ConfigureAwait(false);
+                    await tokenStorage.InvalidateSessionAsync(prior.SessionId).ConfigureAwait(false);
                     logger.LogInformation(
                         "Direct login replaced prior session | prior={Hint}",
-                        SecretRedactor.Hint(prior.Value.Key));
+                        SecretRedactor.Hint(prior.SessionId));
                 }
 
-                var (mcp, _) = await tokenStorage.CreateSessionAsync(
+                var issued = await tokenStorage.CreateSessionAsync(
                     tokenData.access_token, tokenData.refresh_token, expiresAt).ConfigureAwait(false);
-                logger.LogInformation("Direct login OK | mcpToken={Hint}", SecretRedactor.Hint(mcp));
+                logger.LogInformation("Direct login OK | mcpToken={Hint}", SecretRedactor.Hint(issued.AccessToken));
                 return Results.Redirect(pending.ClientRedirectUri);
             }
 

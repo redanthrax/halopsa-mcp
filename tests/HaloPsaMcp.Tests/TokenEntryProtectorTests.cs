@@ -13,7 +13,7 @@ public class TokenEntryProtectorTests {
             AccessToken = "halo_access",
             RefreshToken = "halo_refresh",
             ExpiresAt = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds(),
-            McpRefreshToken = "mcr_test"
+            McpRefreshTokenHash = "hash_test"
         };
 
         var protectedPayload = protector.Protect(entry);
@@ -22,7 +22,7 @@ public class TokenEntryProtectorTests {
         var restored = protector.Unprotect(protectedPayload);
         Assert.NotNull(restored);
         Assert.Equal(entry.AccessToken, restored!.AccessToken);
-        Assert.Equal(entry.McpRefreshToken, restored.McpRefreshToken);
+        Assert.Equal(entry.McpRefreshTokenHash, restored.McpRefreshTokenHash);
     }
 
     [Fact]
@@ -32,5 +32,7 @@ public class TokenEntryProtectorTests {
         var restored = protector.Unprotect(plaintext);
         Assert.NotNull(restored);
         Assert.Equal("plain", restored!.AccessToken);
+        Assert.Equal("mcr", restored.LegacyMcpRefreshToken);
+        Assert.True(restored.IsLegacy);
     }
 }

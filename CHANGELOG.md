@@ -29,6 +29,7 @@ All notable changes to this project are documented here. Version numbers match [
 - README: the Helm chart is installed from a checkout of the release tag (it isn't published to a chart repository)
 
 ### Fixed
+- `halopsa_create_ticket` never worked: it sent a single JSON object, but HaloPSA's `POST /api/Tickets` requires an array. It also gains optional `category` and `impact`, which tenants can make mandatory, and reports the new ticket's ID when HaloPSA returns an array
 - HaloPSA API failures reached MCP clients only as "An error occurred invoking …". Tools now return a tool error with the operation and status code (e.g. `HaloPSA error: POST /api/Tickets failed (400).`); upstream response bodies stay out, as before
 - Flaky tests: classes that set the same environment variables (`MCP_HTTP_STATELESS`, the DCR settings) ran in parallel; all tests that change process-wide state now share one serial collection
 - Raw SQL is logged at Trace instead of Debug, so HTTP mode (Debug for the HaloPSA namespace) records only the length and hash

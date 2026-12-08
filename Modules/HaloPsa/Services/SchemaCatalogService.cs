@@ -65,12 +65,12 @@ public sealed class SchemaCatalogService {
         _logger = logger;
 
         var path = Environment.GetEnvironmentVariable("HALOPSA_SCHEMA_PATH")
-            ?? Path.Combine(AppContext.BaseDirectory, "schema", "catalog.json");
+            ?? Path.Join(AppContext.BaseDirectory, "schema", "catalog.json");
 
         if (!File.Exists(path)) {
             // Fall back to the working directory copy (dotnet run picks this up
             // when the binary is run from the repo root).
-            var fallback = Path.Combine(Directory.GetCurrentDirectory(), "schema", "catalog.json");
+            var fallback = Path.Join(Directory.GetCurrentDirectory(), "schema", "catalog.json");
             if (File.Exists(fallback)) {
                 path = fallback;
             } else {

@@ -5,6 +5,7 @@ using HaloPsaMcp.Modules.Authentication.Services;
 using ModelContextProtocol.AspNetCore;
 using ModelContextProtocol.Protocol;
 using StackExchange.Redis;
+using HaloPsaMcp.Modules.Common.Security;
 
 namespace HaloPsaMcp.Modules.Mcp;
 
@@ -53,7 +54,7 @@ internal sealed class RedisMcpSessionMigrationHandler : ISessionMigrationHandler
         if (raw.IsNullOrEmpty) {
             _logger.LogWarning(
                 "MCP session migration miss | session={SessionHint} path={Path}",
-                SecretRedactor.Hint(sessionId), context.Request.Path);
+                SecretRedactor.Hint(sessionId), LogValue.Clean(context.Request.Path));
             return null;
         }
 
@@ -79,7 +80,7 @@ internal sealed class RedisMcpSessionMigrationHandler : ISessionMigrationHandler
 
         _logger.LogInformation(
             "MCP session migrated | session={SessionHint} path={Path}",
-            SecretRedactor.Hint(sessionId), context.Request.Path);
+            SecretRedactor.Hint(sessionId), LogValue.Clean(context.Request.Path));
         return record.InitializeParams;
     }
 

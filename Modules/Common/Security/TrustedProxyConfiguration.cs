@@ -27,14 +27,12 @@ internal static class TrustedProxyConfiguration {
             }
 
             var cidrs = string.IsNullOrWhiteSpace(raw) ? DefaultTrustedCidrs : raw.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            foreach (var cidr in cidrs) {
-                if (TryParseCidr(cidr, out var network)) {
-                    options.KnownIPNetworks.Add(network);
-                }
+            foreach (var network in cidrs.Select(ParseCidr).OfType<System.Net.IPNetwork>()) {
+                options.KnownIPNetworks.Add(network);
             }
         });
     }
 
-    private static bool TryParseCidr(string cidr, out System.Net.IPNetwork network) =>
-        System.Net.IPNetwork.TryParse(cidr, out network);
+    private static System.Net.IPNetwork? ParseCidr(string cidr) =>
+        System.Net.IPNetwork.TryParse(cidr, out var network) ? network : null;
 }

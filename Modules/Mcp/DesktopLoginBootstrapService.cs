@@ -1,6 +1,5 @@
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
-using Microsoft.Extensions.Hosting;
 
 namespace HaloPsaMcp.Modules.Mcp;
 

@@ -1,7 +1,6 @@
-using HaloPsaMcp.Modules.Authentication.Models;
 using HaloPsaMcp.Modules.Authentication.Services;
-using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.Common.Models;
+using HaloPsaMcp.Modules.HaloPsa.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace HaloPsaMcp.Modules.Authentication.Endpoints;

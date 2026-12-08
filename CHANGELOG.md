@@ -8,6 +8,7 @@ All notable changes to this project are documented here. Version numbers match [
 - CI fails when the CHANGELOG version and the Helm chart `version`/`appVersion` disagree; the release workflow also checks the tag and creates the GitHub release from the CHANGELOG section
 - Dependabot groups related packages, covers the test project, and skips framework major versions (those move with a deliberate .NET upgrade)
 - CodeQL code scanning (C# and GitHub Actions, `security-and-quality` queries) on PRs, master and weekly
+- `dotnet format` cleanup (unused usings, braces) and small analyzer fixes; build warnings down from ~1,550 to ~1,420
 
 ## [1.0.35] - 2026-12-08
 

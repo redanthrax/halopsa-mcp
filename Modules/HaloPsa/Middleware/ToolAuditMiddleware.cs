@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Security;
-using Microsoft.AspNetCore.Http;
 using Wolverine;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Middleware;

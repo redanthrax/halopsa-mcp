@@ -1,6 +1,5 @@
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
-using Microsoft.AspNetCore.Http;
 
 namespace HaloPsaMcp.Modules.Mcp;
 

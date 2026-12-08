@@ -1,4 +1,3 @@
-using System;
 using System.Text.Json;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Services;

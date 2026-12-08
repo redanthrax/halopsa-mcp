@@ -15,7 +15,7 @@ services:
     cap_drop:
       - ALL
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       HALOPSA_URL: ${HALOPSA_URL}
       HALOPSA_CLIENT_ID: ${HALOPSA_CLIENT_ID}
@@ -25,9 +25,11 @@ services:
       HTTP_PORT: "3000"
       AUTH_BASE_URL: ${AUTH_BASE_URL:-http://localhost:3000}
       HALOPSA_PUBLIC_URL: ${HALOPSA_PUBLIC_URL:-}
-      # Gate /register (DCR). Required for --http unless MCP_ALLOW_OPEN_DCR=1 (local only).
+      # Startup fails unless /register is gated by the token or restricted by the allowlist.
       MCP_DCR_INITIAL_ACCESS_TOKEN: ${MCP_DCR_INITIAL_ACCESS_TOKEN:-}
-      MCP_ALLOW_OPEN_DCR: ${MCP_ALLOW_OPEN_DCR:-1}
+      MCP_ALLOW_OPEN_DCR: ${MCP_ALLOW_OPEN_DCR:-0}
+      MCP_DCR_ALLOWED_REDIRECT_URIS: ${MCP_DCR_ALLOWED_REDIRECT_URIS:-}
+      MCP_DCR_ALLOW_ANY_REDIRECT: ${MCP_DCR_ALLOW_ANY_REDIRECT:-0}
       # Set to "1" only for trusted in-cluster scrape targets.
       MCP_READY_VERBOSE: ${MCP_READY_VERBOSE:-0}
       LOG_FORMAT: ${LOG_FORMAT:-json}

@@ -44,20 +44,20 @@ public class HaloPsaClientFactory {
         string? userToken = null;
         string? refreshToken = null;
         long? expiresAt = null;
-        string? mcpSessionToken = null;
+        string? sessionId = null;
 
         if (context != null) {
             userToken = _authService.GetTokenFromContext(context);
             refreshToken = _authService.GetRefreshTokenFromContext(context);
             expiresAt = _authService.GetTokenExpiryFromContext(context);
-            mcpSessionToken = _authService.GetMcpTokenFromContext(context);
+            sessionId = _authService.GetSessionIdFromContext(context);
 
             if (string.IsNullOrEmpty(userToken)) {
                 var authHeader = context.Request.Headers.Authorization.ToString();
                 if (authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) {
-                    mcpSessionToken = authHeader.Substring(7);
-                    var entry = await _tokenStorage.GetTokenAsync(mcpSessionToken, cancellationToken).ConfigureAwait(false);
+                    var entry = await _tokenStorage.GetTokenAsync(authHeader.Substring(7), cancellationToken).ConfigureAwait(false);
                     if (entry != null) {
+                        sessionId = entry.SessionId;
                         userToken = entry.AccessToken;
                         refreshToken = entry.RefreshToken;
                         expiresAt = entry.ExpiresAt;
@@ -65,12 +65,12 @@ public class HaloPsaClientFactory {
                 }
             }
         } else {
-            var defaultSession = await _tokenStorage.GetDefaultSessionAsync(cancellationToken).ConfigureAwait(false);
+            var defaultSession = await _tokenStorage.GetDefaultTokenAsync(cancellationToken).ConfigureAwait(false);
             if (defaultSession is not null) {
-                mcpSessionToken = defaultSession.Value.Key;
-                userToken = defaultSession.Value.Value.AccessToken;
-                refreshToken = defaultSession.Value.Value.RefreshToken;
-                expiresAt = defaultSession.Value.Value.ExpiresAt;
+                sessionId = defaultSession.SessionId;
+                userToken = defaultSession.AccessToken;
+                refreshToken = defaultSession.RefreshToken;
+                expiresAt = defaultSession.ExpiresAt;
             }
         }
 
@@ -78,7 +78,7 @@ public class HaloPsaClientFactory {
             return null;
         }
 
-        var capturedMcpToken = mcpSessionToken;
+        var capturedSessionId = sessionId;
         var capturedContext = context;
         var userConfig = new HaloPsaConfig {
             Url = _baseConfig.Url,
@@ -98,8 +98,8 @@ public class HaloPsaClientFactory {
             userConfig,
             _httpClientFactory.CreateClient(HttpClientName),
             _tokenRefresher,
-            sessionLockKey: capturedMcpToken,
-            mcpSessionToken: capturedMcpToken,
+            sessionLockKey: capturedSessionId,
+            sessionId: capturedSessionId,
             logger: _loggerFactory.CreateLogger<HaloPsaClient>());
     }
 

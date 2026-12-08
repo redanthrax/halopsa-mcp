@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading.RateLimiting;
 using HaloPsaMcp.Modules.Authentication.Endpoints;
 using HaloPsaMcp.Modules.Authentication.Services;
@@ -96,11 +94,11 @@ internal static class HostingSetup {
     }
 
     /// <summary>Rate limiting plus the health, metrics and OAuth endpoints both modes serve.</summary>
-    public static void MapHaloPsaMcpCommon(this WebApplication app, DateTime startedAt) {
+    public static void MapHaloPsaMcpCommon(this WebApplication app, DateTime startedAt, McpHostMode mode) {
         app.UseRateLimiter();
         MapHealthEndpoints(app, startedAt);
         app.MapMetrics(startedAt);
-        app.MapOAuthEndpoints();
+        app.MapOAuthEndpoints(desktop: mode == McpHostMode.DesktopStdio);
     }
 
     private static void MapHealthEndpoints(WebApplication app, DateTime startedAt) {
@@ -163,26 +161,17 @@ internal static class HostingSetup {
         }
     }
 
-    // Build a rate-limit partition key that doesn't collapse all users behind a
-    // shared NAT into one bucket. Preference order:
-    //   1. Authenticated MCP bearer (user-scoped, post-login traffic)
-    //   2. DCR client_id from query/form (per-user during /authorize, /token)
-    //   3. Remote IP (fallback for unauth + /register before client exists)
+    // Always keyed by client IP: client_id and bearer values are caller-chosen. A registered client_id
+    // splits a shared egress IP (such as the Claude connector backend) into per-client buckets.
     internal static string ResolveOAuthPartitionKey(HttpContext ctx) {
-        var auth = ctx.Request.Headers.Authorization.ToString();
-        if (auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) {
-            var token = auth["Bearer ".Length..];
-            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
-            return "tok:" + hash[..16];
+        var ip = "ip:" + (ctx.Connection.RemoteIpAddress?.ToString() ?? "anon");
+        string? clientId = ctx.Request.Query["client_id"];
+        if (string.IsNullOrEmpty(clientId) && ctx.Request.HasFormContentType) {
+            clientId = ctx.Request.Form["client_id"];
         }
-        if (ctx.Request.Query.TryGetValue("client_id", out var qcid) && !string.IsNullOrEmpty(qcid)) {
-            return "cid:" + qcid.ToString();
-        }
-        if (ctx.Request.HasFormContentType
-            && ctx.Request.Form.TryGetValue("client_id", out var fcid)
-            && !string.IsNullOrEmpty(fcid)) {
-            return "cid:" + fcid.ToString();
-        }
-        return "ip:" + (ctx.Connection.RemoteIpAddress?.ToString() ?? "anon");
+        return !string.IsNullOrEmpty(clientId) &&
+               ctx.RequestServices.GetService<ClientRegistrationStore>()?.Contains(clientId) == true
+            ? ip + "|cid:" + clientId
+            : ip;
     }
 }

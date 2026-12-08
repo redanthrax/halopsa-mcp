@@ -1,26 +1,31 @@
+using HaloPsaMcp.Modules.Authentication.Services;
+
 namespace HaloPsaMcp.Modules.Common.Security;
 
 /// <summary>Fail-closed checks before starting HTTP / production mode.</summary>
 internal static class HttpStartupGuards {
-    private const string OpenDcrEnv = "MCP_ALLOW_OPEN_DCR";
+    internal const string AllowAnyRedirectEnv = "MCP_DCR_ALLOW_ANY_REDIRECT";
 
     internal static void EnsureHttpModeSecurity() {
-        if (IsDcrInitialAccessTokenConfigured()) {
-            if (IsTruthy(Environment.GetEnvironmentVariable(OpenDcrEnv))) {
-                return;
-            }
+        if (OAuthDiscovery.RequiresDcrInitialAccessToken()) {
             return;
         }
 
-        if (IsTruthy(Environment.GetEnvironmentVariable(OpenDcrEnv))) {
+        var allowlist = DcrRedirectUriAllowlist.Resolve();
+        if (allowlist.Enabled && allowlist.AllowedUris.Count > 0) {
             return;
         }
 
-        // Open DCR is the MCP default (rate-limited). Set MCP_DCR_INITIAL_ACCESS_TOKEN to gate /register.
+        if (IsTruthy(Environment.GetEnvironmentVariable(AllowAnyRedirectEnv))) {
+            return;
+        }
+
+        throw new InvalidOperationException(
+            "Refusing to start in HTTP mode with open client registration and no redirect URI allowlist: " +
+            "anyone could register a client that receives users' authorization codes. Set " +
+            "MCP_DCR_ALLOWED_REDIRECT_URIS (e.g. the Claude callbacks), or MCP_DCR_INITIAL_ACCESS_TOKEN without " +
+            $"MCP_ALLOW_OPEN_DCR=1. {AllowAnyRedirectEnv}=1 skips this check (local testing only).");
     }
-
-    internal static bool IsDcrInitialAccessTokenConfigured() =>
-        SecretEnv.IsSet("MCP_DCR_INITIAL_ACCESS_TOKEN");
 
     internal static bool StdioOAuthBindAllInterfaces() =>
         IsTruthy(Environment.GetEnvironmentVariable("HTTP_BIND_ALL"));

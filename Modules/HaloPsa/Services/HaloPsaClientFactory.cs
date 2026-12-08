@@ -17,7 +17,7 @@ public class HaloPsaClientFactory {
     private readonly ITokenStore _tokenStorage;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly HaloPsaTokenRefresher _tokenRefresher;
-    private readonly ILogger<HaloPsaClientFactory> _logger;
+    private readonly ILoggerFactory _loggerFactory;
 
     public HaloPsaClientFactory(
         HaloPsaConfig baseConfig,
@@ -25,13 +25,13 @@ public class HaloPsaClientFactory {
         ITokenStore tokenStorage,
         IHttpClientFactory httpClientFactory,
         HaloPsaTokenRefresher tokenRefresher,
-        ILogger<HaloPsaClientFactory> logger) {
+        ILoggerFactory loggerFactory) {
         _baseConfig = baseConfig;
         _authService = authService;
         _tokenStorage = tokenStorage;
         _httpClientFactory = httpClientFactory;
         _tokenRefresher = tokenRefresher;
-        _logger = logger;
+        _loggerFactory = loggerFactory;
     }
 
     /// <summary>
@@ -99,7 +99,8 @@ public class HaloPsaClientFactory {
             _httpClientFactory.CreateClient(HttpClientName),
             _tokenRefresher,
             sessionLockKey: capturedMcpToken,
-            mcpSessionToken: capturedMcpToken);
+            mcpSessionToken: capturedMcpToken,
+            logger: _loggerFactory.CreateLogger<HaloPsaClient>());
     }
 
     /// <summary>

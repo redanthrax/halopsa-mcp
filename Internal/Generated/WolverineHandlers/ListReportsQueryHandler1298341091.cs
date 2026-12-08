@@ -18,25 +18,25 @@ namespace Internal.Generated.WolverineHandlers
         private readonly HaloPsaMcp.Modules.HaloPsa.Models.HaloPsaConfig _haloPsaConfig;
         private readonly HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaTokenRefresher _haloPsaTokenRefresher;
         private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor _httpContextAccessor;
+        private readonly Microsoft.Extensions.Logging.ILoggerFactory _loggerFactory;
         private readonly Microsoft.Extensions.Logging.ILogger<HaloPsaMcp.Modules.HaloPsa.Queries.Reports.ListReportsQuery> _loggerForMessage;
-        private readonly Microsoft.Extensions.Logging.ILogger<HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaClientFactory> _loggerOfHaloPsaClientFactory;
         private readonly System.Net.Http.IHttpClientFactory _httpClientFactory;
 
-        public ListReportsQueryHandler1298341091(HaloPsaMcp.Modules.Authentication.Services.ITokenStore tokenStore, HaloPsaMcp.Modules.Authentication.Services.McpAuthenticationService mcpAuthenticationService, HaloPsaMcp.Modules.HaloPsa.Models.HaloPsaConfig haloPsaConfig, HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaTokenRefresher haloPsaTokenRefresher, Microsoft.AspNetCore.Http.IHttpContextAccessor httpContextAccessor, Microsoft.Extensions.Logging.ILogger<HaloPsaMcp.Modules.HaloPsa.Queries.Reports.ListReportsQuery> loggerForMessage, Microsoft.Extensions.Logging.ILogger<HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaClientFactory> loggerOfHaloPsaClientFactory, System.Net.Http.IHttpClientFactory httpClientFactory)
+        public ListReportsQueryHandler1298341091(HaloPsaMcp.Modules.Authentication.Services.ITokenStore tokenStore, HaloPsaMcp.Modules.Authentication.Services.McpAuthenticationService mcpAuthenticationService, HaloPsaMcp.Modules.HaloPsa.Models.HaloPsaConfig haloPsaConfig, HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaTokenRefresher haloPsaTokenRefresher, Microsoft.AspNetCore.Http.IHttpContextAccessor httpContextAccessor, Microsoft.Extensions.Logging.ILoggerFactory loggerFactory, Microsoft.Extensions.Logging.ILogger<HaloPsaMcp.Modules.HaloPsa.Queries.Reports.ListReportsQuery> loggerForMessage, System.Net.Http.IHttpClientFactory httpClientFactory)
         {
             _tokenStore = tokenStore;
             _mcpAuthenticationService = mcpAuthenticationService;
             _haloPsaConfig = haloPsaConfig;
             _haloPsaTokenRefresher = haloPsaTokenRefresher;
             _httpContextAccessor = httpContextAccessor;
+            _loggerFactory = loggerFactory;
             _loggerForMessage = loggerForMessage;
-            _loggerOfHaloPsaClientFactory = loggerOfHaloPsaClientFactory;
             _httpClientFactory = httpClientFactory;
         }
 
         public override async System.Threading.Tasks.Task HandleAsync(Wolverine.Runtime.MessageContext context, System.Threading.CancellationToken cancellation)
         {
-            var haloPsaClientFactory = new HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaClientFactory(_haloPsaConfig, _mcpAuthenticationService, _tokenStore, _httpClientFactory, _haloPsaTokenRefresher, _loggerOfHaloPsaClientFactory);
+            var haloPsaClientFactory = new HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaClientFactory(_haloPsaConfig, _mcpAuthenticationService, _tokenStore, _httpClientFactory, _haloPsaTokenRefresher, _loggerFactory);
             // The actual message body
             var listReportsQuery = (HaloPsaMcp.Modules.HaloPsa.Queries.Reports.ListReportsQuery)context.Envelope.Message;
 

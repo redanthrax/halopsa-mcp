@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using HaloPsaMcp.Modules.Common.Models;
+using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
 namespace HaloPsaMcp.Modules.Mcp;
@@ -105,18 +106,11 @@ internal static class HaloPsaMcpConstants
 
         var suggestions = new List<string>();
         var tablesChecked = new List<string>();
-        foreach (var tableName in tablesInQuery) {
-            var table = catalog.GetTable(tableName);
-            if (table == null) {
-                continue;
-            }
-
+        foreach (var table in tablesInQuery.Select(catalog.GetTable).OfType<SchemaTable>()) {
             tablesChecked.Add(table.Name);
-            foreach (var col in table.Columns) {
-                if (FuzzyMatch(col.Name, badCol)) {
-                    suggestions.Add($"{table.Name}.{col.Name}");
-                }
-            }
+            suggestions.AddRange(table.Columns
+                .Where(col => FuzzyMatch(col.Name, badCol))
+                .Select(col => $"{table.Name}.{col.Name}"));
         }
 
         if (suggestions.Count == 0) {

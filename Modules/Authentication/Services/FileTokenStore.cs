@@ -186,12 +186,10 @@ internal sealed class FileTokenStore : ITokenStore {
         await _fileLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try {
             var now = NowMs;
-            var removed = 0;
-            foreach (var kvp in _memoryCache.Where(x => !SessionValidity.IsUsable(x.Value, now)).ToArray()) {
-                if (_memoryCache.TryRemove(kvp.Key, out _)) {
-                    removed++;
-                }
-            }
+            var removed = _memoryCache
+                .Where(x => !SessionValidity.IsUsable(x.Value, now))
+                .ToArray()
+                .Count(kvp => _memoryCache.TryRemove(kvp.Key, out _));
             if (removed > 0) {
                 await PersistLockedAsync().ConfigureAwait(false);
             }

@@ -46,11 +46,9 @@ internal static class ApiEndpointGuard {
                 throw new ToolInputException("body must be valid JSON");
             }
             using var _ = doc;
-            foreach (var sql in SqlValues(doc.RootElement)) {
-                var guard = SqlGuard.Inspect(sql);
-                if (!guard.Ok) {
-                    throw new ToolInputException($"SQL in body rejected by guard: {guard.Reason}");
-                }
+            var rejected = SqlValues(doc.RootElement).Select(SqlGuard.Inspect).FirstOrDefault(g => !g.Ok);
+            if (rejected is not null) {
+                throw new ToolInputException($"SQL in body rejected by guard: {rejected.Reason}");
             }
         }
     }

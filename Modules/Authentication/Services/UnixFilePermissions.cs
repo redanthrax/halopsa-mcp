@@ -12,7 +12,7 @@ internal static class UnixFilePermissions {
             if (!OperatingSystem.IsWindows()) {
                 File.SetUnixFileMode(path, UserReadWrite);
             }
-        } catch {
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException) {
             // Best-effort; ignore on platforms that don't support it
         }
     }
@@ -22,7 +22,7 @@ internal static class UnixFilePermissions {
             if (!OperatingSystem.IsWindows()) {
                 File.SetUnixFileMode(path, UserReadWriteExecute);
             }
-        } catch {
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException) {
             // Best-effort
         }
     }

@@ -68,30 +68,26 @@ public class McpSessionInstructionsTests {
         public Task<bool> IsValidSessionAsync(string mcpToken, CancellationToken cancellationToken = default) =>
             Task.FromResult(authenticated || (ValidBearer is not null && mcpToken == ValidBearer));
 
-        public Task<(string AccessToken, string RefreshToken)> CreateSessionAsync(
+        public Task<IssuedTokens> CreateSessionAsync(
             string haloPsaAccess, string? haloPsaRefresh, long expiresAt) =>
             throw new NotImplementedException();
 
         public Task<UserTokenEntry?> GetTokenAsync(string mcpToken, CancellationToken cancellationToken = default) =>
             Task.FromResult<UserTokenEntry?>(null);
+        public Task<UserTokenEntry?> GetSessionAsync(string sessionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<UserTokenEntry?>(null);
         public Task<UserTokenEntry?> GetDefaultTokenAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<UserTokenEntry?>(null);
-        public Task<KeyValuePair<string, UserTokenEntry>?> GetDefaultSessionAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<KeyValuePair<string, UserTokenEntry>?>(null);
 
         public Task UpdateSessionTokensAsync(
-            string mcpToken, string newHaloAccess, string newHaloRefresh, long newExpiresAt) =>
+            string sessionId, string newHaloAccess, string newHaloRefresh, long newExpiresAt) =>
             throw new NotImplementedException();
 
-        public Task<KeyValuePair<string, UserTokenEntry>?> FindByRefreshTokenAsync(
+        public Task<RefreshRedemption> RedeemRefreshTokenAsync(
             string mcpRefresh, CancellationToken cancellationToken = default) =>
-            Task.FromResult<KeyValuePair<string, UserTokenEntry>?>(null);
+            Task.FromResult(new RefreshRedemption(RefreshRedemptionStatus.Unknown));
 
-        public Task<string> RotateRefreshTokenAsync(
-            string mcpAccessToken, string newHaloAccess, string newHaloRefresh, long newExpiresAt) =>
-            throw new NotImplementedException();
-
-        public Task<bool> InvalidateSessionAsync(string mcpToken) =>
+        public Task<bool> InvalidateSessionAsync(string sessionId) =>
             Task.FromResult(false);
 
         public Task<int> PruneExpiredAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);

@@ -10,23 +10,25 @@ public interface ITokenStore : IDisposable {
     /// <summary>Human-readable backend id for logs and health checks (e.g. "file", "redis").</summary>
     string Backend { get; }
 
-    Task<(string AccessToken, string RefreshToken)> CreateSessionAsync(
-        string haloPsaAccess, string? haloPsaRefresh, long expiresAt);
+    Task<IssuedTokens> CreateSessionAsync(string haloPsaAccess, string? haloPsaRefresh, long expiresAt);
 
+    /// <summary>Resolves an MCP bearer token; null when it is unknown, rotated away or past its lifetime.</summary>
     Task<UserTokenEntry?> GetTokenAsync(string mcpToken, CancellationToken cancellationToken = default);
+
+    Task<UserTokenEntry?> GetSessionAsync(string sessionId, CancellationToken cancellationToken = default);
     Task<UserTokenEntry?> GetDefaultTokenAsync(CancellationToken cancellationToken = default);
-    Task<KeyValuePair<string, UserTokenEntry>?> GetDefaultSessionAsync(CancellationToken cancellationToken = default);
     Task<bool> IsValidSessionAsync(string mcpToken, CancellationToken cancellationToken = default);
 
     Task UpdateSessionTokensAsync(
-        string mcpToken, string newHaloAccess, string newHaloRefresh, long newExpiresAt);
+        string sessionId, string newHaloAccess, string newHaloRefresh, long newExpiresAt);
 
-    Task<KeyValuePair<string, UserTokenEntry>?> FindByRefreshTokenAsync(string mcpRefresh, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Atomically consumes an MCP refresh token and issues a new access/refresh pair. Presenting a
+    /// refresh token that was already consumed revokes its session.
+    /// </summary>
+    Task<RefreshRedemption> RedeemRefreshTokenAsync(string mcpRefresh, CancellationToken cancellationToken = default);
 
-    Task<string> RotateRefreshTokenAsync(
-        string mcpAccessToken, string newHaloAccess, string newHaloRefresh, long newExpiresAt);
-
-    Task<bool> InvalidateSessionAsync(string mcpToken);
+    Task<bool> InvalidateSessionAsync(string sessionId);
 
     Task<int> PruneExpiredAsync(CancellationToken cancellationToken = default);
     Task<bool> HasValidTokensAsync(CancellationToken cancellationToken = default);

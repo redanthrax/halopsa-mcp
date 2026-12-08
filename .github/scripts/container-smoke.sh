@@ -6,7 +6,13 @@ port=3999
 env_args=(-e HALOPSA_URL=https://example.invalid -e HALOPSA_CLIENT_ID=smoke -e HALOPSA_PUBLIC_URL="http://localhost:${port}")
 fail() { echo "::error::$*"; exit 1; }
 
-cid=$(docker run -d -p "${port}:3000" "${env_args[@]}" "$image")
+if refused=$(timeout 60 docker run --rm "${env_args[@]}" "$image" 2>&1); then
+  fail "HTTP mode started with open client registration and no redirect allowlist"
+fi
+grep -q "Refusing to start in HTTP mode" <<<"$refused" || fail "HTTP mode exited without the DCR startup guard's message"
+echo "DCR startup guard ok"
+
+cid=$(docker run -d -p "${port}:3000" "${env_args[@]}" -e MCP_DCR_ALLOWED_REDIRECT_URIS=https://claude.ai/api/mcp/auth_callback "$image")
 trap 'docker logs "$cid" > container.log 2>&1 || true; docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
 
 for _ in $(seq 1 30); do

@@ -5,6 +5,12 @@ All notable changes to this project are documented here. Version numbers match [
 ## [Unreleased]
 
 ### Changed
+- Tool audit logs identify the user by an MCP session hint instead of the bearer, which now changes on every refresh
+- **Security:** the release workflow scans the arm64 image too (only amd64 was scanned, though both were pushed), and installs and runs the CycloneDX tool before logging in to Docker Hub rather than after
+- **Security:** both Dockerfile base images are pinned by digest as well as tag (Dependabot keeps them current)
+- **Security:** the Helm NetworkPolicy no longer allows egress to the cloud metadata endpoint by default (`networkPolicy.allowImds`); it allows Redis egress when `halopsa.tokenStore.backend=redis`, and the ingress controller namespace is configurable (`networkPolicy.ingressNamespace`)
+- The Helm chart defaults `dcrAllowedRedirectUris` to the Claude callbacks and adds `dcrAllowAnyRedirect`
+- docker-compose defaults `MCP_ALLOW_OPEN_DCR` to 0 (1 silently overrode a configured initial access token) and publishes on 127.0.0.1 only
 - `scripts/local-mcp.sh` runs the working tree as a local stdio MCP server in Docker for testing against a real tenant (see CONTRIBUTING)
 - `HALOPSA_LOG_UPSTREAM_ERRORS=1` (off by default) logs a cleaned 500-character excerpt of HaloPSA 4xx response bodies to diagnose rejected requests
 - CI fails when the CHANGELOG version and the Helm chart `version`/`appVersion` disagree; the release workflow also checks the tag and creates the GitHub release from the CHANGELOG section
@@ -36,6 +42,16 @@ All notable changes to this project are documented here. Version numbers match [
 - **Security:** presenting a refresh token that was already rotated revokes the whole session (with a warning in the log), and rotation is atomic: of two concurrent refreshes with one token only one succeeds (file store under its lock, Redis in a conditional transaction)
 - **Security:** the Redis store no longer uses bearer or refresh tokens as key names, set members or values. Sessions are keyed by an internal session id and tokens appear only as SHA-256 hashes; the HaloPSA refresh lock key no longer contains the bearer. Existing sessions in both stores move to the new layout on first use without a new sign-in, and their current refresh token works once
 - **Security:** Redis OAuth flow entries (HaloPSA tokens behind an authorization code, the PKCE verifier) are encrypted with DataProtection like the other stores. Sign-ins in progress during the upgrade must be restarted
+- **Security:** the OAuth rate limiter gave every caller-chosen `client_id` or `Bearer` value its own bucket, so one client could bypass it by varying them. It now always keys on the client IP, split further only by a registered `client_id`
+- **Security:** HTTP mode no longer serves the desktop status page `/`, which scanned every session on each anonymous request and revealed whether anyone was signed in. `/login` returns a static "reconnect your connector" page instead of starting a login whose session no client could use
+- **Security:** `/metrics` is no longer served without `MCP_METRICS_TOKEN`, and the token check is constant-time
+- **Security:** HaloPSA endpoints are logged without query strings or line breaks, so search terms in `halopsa_api_call` paths don't reach logs and can't forge log lines; the `resource` parameter logged by `/authorize` is cleaned the same way
+- HaloPSA responses larger than 32 MB are refused instead of being buffered whole
+- **Security:** `halopsa_api_call` refused nothing on `/api/Report`, so a POST there ran any SQL without the `halopsa_query` guard. POST/PUT to `/api/Report*` is now refused, and any `sql` value in a body must pass the guard
+- **Security:** the SQL guard missed a second statement without `;` (T-SQL runs `SELECT 1 WAITFOR DELAY …` or `SELECT 1 DISABLE TRIGGER …` as two statements) and `SELECT … INTO` after a parenthesis. It now also parses the query with Microsoft's T-SQL parser and requires exactly one SELECT with no INTO, OPENROWSET, OPENQUERY or OPENDATASOURCE
+- Input the server refuses (such as a guarded `halopsa_api_call`) now comes back as a tool error with the reason, instead of a generic "An error occurred"
+- **Security:** `--http` now refuses to start with open client registration and no redirect allowlist. The startup check promised in SECURITY.md never ran, so a default deployment let anyone register a client with their own redirect URI and phish users into issuing MCP tokens to it. Set `MCP_DCR_ALLOWED_REDIRECT_URIS` or `MCP_DCR_INITIAL_ACCESS_TOKEN`; `MCP_DCR_ALLOW_ANY_REDIRECT=1` skips the check for local testing
+- **Security:** `/authorize` enforces `MCP_DCR_ALLOWED_REDIRECT_URIS` too, so tightening it cuts off clients registered before the change
 - `halopsa_query` reported "0 rows" for every result: HaloPSA returns the rows under `report.rows`, and only a top-level `rows` was read. Both shapes are read now, which also fixes `halopsa_get_contract_utilisation`'s hours
 - `halopsa_get_outcomes` returned only IDs and colours: the field list didn't include HaloPSA's `outcome` name field
 - `halopsa_create_ticket` never worked: it sent a single JSON object, but HaloPSA's `POST /api/Tickets` requires an array. It also gains optional `category` and `impact`, which tenants can make mandatory, and reports the new ticket's ID when HaloPSA returns an array

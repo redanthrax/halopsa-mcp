@@ -270,7 +270,8 @@ internal partial class HaloPsaMcpTools {
     [McpServerTool]
     [Description("Make a direct HaloPSA REST API call. ESCAPE HATCH for endpoints not exposed by the typed tools. " +
                  "`endpoint` is path only (e.g. /api/Invoice). `method` defaults to GET. " +
-                 "`body` is a JSON string for POST/PUT bodies.")]
+                 "`body` is a JSON string for POST/PUT bodies. POST/PUT to /api/Report is refused, and SQL in a body " +
+                 "must pass the same guard as halopsa_query: use halopsa_query or halopsa_run_report for SQL.")]
     public static Task<string> HalopsaApiCall(
         AppConfig appConfig,
         IMessageBus bus,

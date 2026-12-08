@@ -20,7 +20,8 @@ internal partial class HaloPsaMcpTools {
         [Description("Filter by status ID (0 = no filter)")] int status = 0,
         [Description("Filter by client ID (0 = no filter)")] int clientId = 0,
         [Description("Filter by agent ID (0 = no filter)")] int agentId = 0,
-        [Description("Search query")] string? search = null) =>
+        [Description("Search query")] string? search = null,
+        CancellationToken cancellationToken = default) =>
         Invoke<ListTicketsResult>(bus, appConfig,
             new ListTicketsQuery(
                 Math.Min(count, 50),
@@ -30,16 +31,17 @@ internal partial class HaloPsaMcpTools {
                 string.IsNullOrEmpty(search) ? null : search),
             r => WithSizeWarning(
                 TrimmedJson(r.Data, ["tickets", "items", "results", "data", "value"], HaloPsaMcpConstants.TicketSummaryFields),
-                HaloPsaMcpConstants.ListLargeResponseWarningFormat));
+                HaloPsaMcpConstants.ListLargeResponseWarningFormat), cancellationToken);
 
     [McpServerTool]
     [Description(HaloPsaMcpConstants.HalopsaGetTicketDescription)]
     public static Task<string> HalopsaGetTicket(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("Ticket ID")] int id) =>
+        [Description("Ticket ID")] int id,
+        CancellationToken cancellationToken = default) =>
         Invoke<GetTicketResult>(bus, appConfig, new GetTicketQuery(id),
-            r => TrimmedJson(r.Data, ["ticket", "tickets", "item", "result", "data", "value"], HaloPsaMcpConstants.TicketDetailFields));
+            r => TrimmedJson(r.Data, ["ticket", "tickets", "item", "result", "data", "value"], HaloPsaMcpConstants.TicketDetailFields), cancellationToken);
 
     [McpServerTool]
     [Description(HaloPsaMcpConstants.HalopsaCreateTicketDescription)]
@@ -53,7 +55,8 @@ internal partial class HaloPsaMcpTools {
         [Description("Status ID (0 = default status)")] int statusId = 0,
         [Description("Priority ID (0 = default priority)")] int priorityId = 0,
         [Description("Ticket type ID (0 = default type)")] int ticketTypeId = 0,
-        [Description("Site ID (0 = no site)")] int siteId = 0) =>
+        [Description("Site ID (0 = no site)")] int siteId = 0,
+        CancellationToken cancellationToken = default) =>
         Invoke<CreateTicketResult>(bus, appConfig,
             new CreateTicketCommand(new CreateTicketRequest {
                 Summary = summary,
@@ -65,7 +68,7 @@ internal partial class HaloPsaMcpTools {
                 TicketTypeId = ticketTypeId != 0 ? ticketTypeId : null,
                 SiteId = siteId != 0 ? siteId : null
             }),
-            r => FormatCreateTicketResponse(r.Data));
+            r => FormatCreateTicketResponse(r.Data), cancellationToken);
 
     [McpServerTool]
     [Description(HaloPsaMcpConstants.HalopsaUpdateTicketDescription)]
@@ -81,7 +84,8 @@ internal partial class HaloPsaMcpTools {
         [Description("Priority ID (0 = no change)")] int priorityId = 0,
         [Description("Ticket type ID (0 = no change)")] int ticketTypeId = 0,
         [Description("Site ID (0 = no change)")] int siteId = 0,
-        [Description("End user ID (0 = no change)")] int userId = 0) =>
+        [Description("End user ID (0 = no change)")] int userId = 0,
+        CancellationToken cancellationToken = default) =>
         Invoke<UpdateTicketResult>(bus, appConfig,
             new UpdateTicketCommand(new UpdateTicketRequest(
                 Id: id,
@@ -94,7 +98,7 @@ internal partial class HaloPsaMcpTools {
                 TicketTypeId: ticketTypeId != 0 ? ticketTypeId : null,
                 SiteId: siteId != 0 ? siteId : null,
                 UserId: userId != 0 ? userId : null)),
-            r => FormatUpdateTicketResponse(r.Data, id));
+            r => FormatUpdateTicketResponse(r.Data, id), cancellationToken);
 
     [McpServerTool]
     [Description(HaloPsaMcpConstants.HalopsaAddActionDescription)]
@@ -106,7 +110,8 @@ internal partial class HaloPsaMcpTools {
         [Description("Action note (plain text or HTML)")] string? note = null,
         [Description("Time taken in hours (e.g., 0.5 for 30 minutes)")] double? timeTaken = null,
         [Description("New status ID to change ticket to (use halopsa_get_schema for IDs)")] int? newStatus = null,
-        [Description("Hide from end user (default: true)")] bool hiddenFromUser = true) =>
+        [Description("Hide from end user (default: true)")] bool hiddenFromUser = true,
+        CancellationToken cancellationToken = default) =>
         Invoke<AddActionResult>(bus, appConfig,
             new AddActionCommand(new AddActionRequest(
                 TicketId: ticketId,
@@ -115,15 +120,16 @@ internal partial class HaloPsaMcpTools {
                 TimeTaken: timeTaken,
                 HiddenFromUser: hiddenFromUser,
                 NewStatus: newStatus)),
-            r => FormatAddActionResponse(r.Data, ticketId));
+            r => FormatAddActionResponse(r.Data, ticketId), cancellationToken);
 
     [McpServerTool]
     [Description(HaloPsaMcpConstants.HalopsaGetOutcomesDescription)]
     public static Task<string> HalopsaGetOutcomes(
         AppConfig appConfig,
-        IMessageBus bus) =>
+        IMessageBus bus,
+        CancellationToken cancellationToken = default) =>
         Invoke<GetOutcomesResult>(bus, appConfig, new GetOutcomesQuery(),
-            r => TrimmedJson(r.Data, ["outcomes", "items", "results", "data", "value"], HaloPsaMcpConstants.OutcomeSummaryFields));
+            r => TrimmedJson(r.Data, ["outcomes", "items", "results", "data", "value"], HaloPsaMcpConstants.OutcomeSummaryFields), cancellationToken);
 
     [McpServerTool]
     [Description(HaloPsaMcpConstants.HalopsaListActionsDescription)]
@@ -131,11 +137,12 @@ internal partial class HaloPsaMcpTools {
         AppConfig appConfig,
         IMessageBus bus,
         [Description("Ticket ID")] int ticketId,
-        [Description("Maximum number of actions to return (1-50)")] int count = 10) =>
+        [Description("Maximum number of actions to return (1-50)")] int count = 10,
+        CancellationToken cancellationToken = default) =>
         Invoke<ListActionsResult>(bus, appConfig, new ListActionsQuery(ticketId, Math.Min(count, 50)),
             r => WithSizeWarning(
                 TrimmedJson(r.Data, ["actions", "items", "results", "data", "value"], HaloPsaMcpConstants.ActionSummaryFields),
-                HaloPsaMcpConstants.ActionsLargeResponseWarningFormat));
+                HaloPsaMcpConstants.ActionsLargeResponseWarningFormat), cancellationToken);
 
     private static string FormatCreateTicketResponse(JsonElement result) {
         int? ticketId = null;

@@ -17,7 +17,8 @@ public static class ListProjectsHandler {
     public static async Task<ListProjectsResult> Handle(
         ListProjectsQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor) {
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken) {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
 
         var sql = BuildSql(query);
@@ -26,7 +27,7 @@ public static class ListProjectsHandler {
             throw new InvalidOperationException("Internal projects SQL failed guard: " + guard.Reason);
         }
 
-        var queryResult = await client.ExecuteQueryAsync(sql).ConfigureAwait(false);
+        var queryResult = await client.ExecuteQueryAsync(sql, cancellationToken: cancellationToken).ConfigureAwait(false);
         var json = JsonSerializer.SerializeToElement(new {
             count = queryResult.Rows.Count,
             source = "FAULTS via REQUESTTYPE.RTIsProject = 1",

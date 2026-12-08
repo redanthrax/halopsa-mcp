@@ -9,7 +9,8 @@ public static class ListTimesheetEventsQueryHandler {
     public static async Task<ListTimesheetEventsResult> Handle(
         ListTimesheetEventsQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor) {
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken) {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
 
         var queryParams = new Dictionary<string, string>();
@@ -25,7 +26,7 @@ public static class ListTimesheetEventsQueryHandler {
             queryParams["agent_id"] = query.AgentId.Value.ToString(CultureInfo.InvariantCulture);
         }
 
-        var result = await client.GetAsync<JsonElement>("/api/TimesheetEvent", queryParams).ConfigureAwait(false);
+        var result = await client.GetAsync<JsonElement>("/api/TimesheetEvent", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new ListTimesheetEventsResult(result);
     }
 }

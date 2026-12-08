@@ -9,7 +9,8 @@ public static class ListAppointmentsHandler {
     public static async Task<ListAppointmentsResult> Handle(
         ListAppointmentsQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor) {
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken) {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
         var queryParams = new Dictionary<string, string> {
             ["count"] = Math.Min(query.Count, 100).ToString(CultureInfo.InvariantCulture)
@@ -27,7 +28,7 @@ public static class ListAppointmentsHandler {
             queryParams["end_date"] = query.EndDate;
         }
 
-        var result = await client.GetAsync<JsonElement>("/api/Appointment", queryParams).ConfigureAwait(false);
+        var result = await client.GetAsync<JsonElement>("/api/Appointment", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new ListAppointmentsResult(result);
     }
 }

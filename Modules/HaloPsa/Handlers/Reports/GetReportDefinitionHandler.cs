@@ -8,9 +8,10 @@ public static class GetReportDefinitionHandler {
     public static async Task<GetReportDefinitionResult> Handle(
         GetReportDefinitionQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor) {
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken) {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
-        var result = await client.GetAsync<JsonElement>($"/api/Report/{query.Id}", null).ConfigureAwait(false);
+        var result = await client.GetAsync<JsonElement>($"/api/Report/{query.Id}", null, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new GetReportDefinitionResult(result);
     }
 }

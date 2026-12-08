@@ -45,7 +45,7 @@ namespace Internal.Generated.WolverineHandlers
             Wolverine.Runtime.WolverineTracing.MessageActivity(context.Envelope)?.SetTag("handler.type", "HaloPsaMcp.Modules.HaloPsa.Handlers.Tickets.GetTicketQueryHandler");
             
             // The actual message execution
-            var outgoing1 = await HaloPsaMcp.Modules.HaloPsa.Handlers.Tickets.GetTicketQueryHandler.Handle(getTicketQuery, haloPsaClientFactory, _httpContextAccessor).ConfigureAwait(false);
+            var outgoing1 = await HaloPsaMcp.Modules.HaloPsa.Handlers.Tickets.GetTicketQueryHandler.Handle(getTicketQuery, haloPsaClientFactory, _httpContextAccessor, cancellation).ConfigureAwait(false);
 
             
             // Outgoing, cascaded message

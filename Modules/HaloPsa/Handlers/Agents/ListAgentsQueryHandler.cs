@@ -10,7 +10,8 @@ public static class ListAgentsQueryHandler
     public static async Task<ListAgentsResult> Handle(
         ListAgentsQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor)
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken)
     {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
         var queryParams = new Dictionary<string, string>
@@ -23,7 +24,7 @@ public static class ListAgentsQueryHandler
             queryParams["search"] = query.Search;
         }
 
-        var result = await client.GetAsync<JsonElement>("/api/Agent", queryParams).ConfigureAwait(false);
+        var result = await client.GetAsync<JsonElement>("/api/Agent", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new ListAgentsResult(result);
     }
 }

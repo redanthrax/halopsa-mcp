@@ -1,13 +1,13 @@
 using System.Globalization;
 using System.Text.Json;
-using HaloPsaMcp.Modules.HaloPsa.Queries.Timesheets;
+using HaloPsaMcp.Modules.HaloPsa.Commands.Timesheets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Handlers.Timesheets;
 
-public static class UpdateTimesheetQueryHandler {
+public static class UpdateTimesheetCommandHandler {
     public static async Task<UpdateTimesheetResult> Handle(
-        UpdateTimesheetQuery query,
+        UpdateTimesheetCommand query,
         HaloPsaClientFactory factory,
         IHttpContextAccessor contextAccessor) {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);

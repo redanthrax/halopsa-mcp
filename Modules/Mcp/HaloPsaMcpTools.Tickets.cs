@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using HaloPsaMcp.Modules.Common.Models;
+using HaloPsaMcp.Modules.HaloPsa.Commands.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Outcomes;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
@@ -54,7 +55,7 @@ internal partial class HaloPsaMcpTools {
         [Description("Ticket type ID (0 = default type)")] int ticketTypeId = 0,
         [Description("Site ID (0 = no site)")] int siteId = 0) =>
         Invoke<CreateTicketResult>(bus, appConfig,
-            new CreateTicketQuery(new CreateTicketRequest {
+            new CreateTicketCommand(new CreateTicketRequest {
                 Summary = summary,
                 Details = details,
                 ClientId = clientId != 0 ? clientId : null,
@@ -82,7 +83,7 @@ internal partial class HaloPsaMcpTools {
         [Description("Site ID (0 = no change)")] int siteId = 0,
         [Description("End user ID (0 = no change)")] int userId = 0) =>
         Invoke<UpdateTicketResult>(bus, appConfig,
-            new UpdateTicketQuery(new UpdateTicketRequest(
+            new UpdateTicketCommand(new UpdateTicketRequest(
                 Id: id,
                 Summary: summary,
                 Details: details,
@@ -107,7 +108,7 @@ internal partial class HaloPsaMcpTools {
         [Description("New status ID to change ticket to (use halopsa_get_schema for IDs)")] int? newStatus = null,
         [Description("Hide from end user (default: true)")] bool hiddenFromUser = true) =>
         Invoke<AddActionResult>(bus, appConfig,
-            new AddActionQuery(new AddActionRequest(
+            new AddActionCommand(new AddActionRequest(
                 TicketId: ticketId,
                 OutcomeId: outcomeId,
                 Note: note,

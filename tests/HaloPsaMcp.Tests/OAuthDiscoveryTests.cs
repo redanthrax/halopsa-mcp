@@ -5,6 +5,7 @@ using Xunit;
 
 namespace HaloPsaMcp.Tests;
 
+[Collection("ProcessState")]
 public class OAuthDiscoveryTests {
     private static AppConfig MakeConfig() => new() {
         AuthBaseUrl = "https://halopsa-mcp.example.com",

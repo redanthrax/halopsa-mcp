@@ -9,13 +9,14 @@ public static class ListReportsHandler {
     public static async Task<ListReportsResult> Handle(
         ListReportsQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor) {
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken) {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
         var queryParams = new Dictionary<string, string> {
             ["count"] = Math.Min(query.Count, 100).ToString(CultureInfo.InvariantCulture)
         };
 
-        var result = await client.GetAsync<JsonElement>("/api/Report", queryParams).ConfigureAwait(false);
+        var result = await client.GetAsync<JsonElement>("/api/Report", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new ListReportsResult(result);
     }
 }

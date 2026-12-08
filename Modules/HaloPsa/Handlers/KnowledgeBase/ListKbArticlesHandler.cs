@@ -9,7 +9,8 @@ public static class ListKbArticlesHandler {
     public static async Task<ListKbArticlesResult> Handle(
         ListKbArticlesQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor) {
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken) {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
         var queryParams = new Dictionary<string, string> {
             ["count"] = Math.Min(query.Count, 100).ToString(CultureInfo.InvariantCulture)
@@ -19,7 +20,7 @@ public static class ListKbArticlesHandler {
             queryParams["search"] = query.Search;
         }
 
-        var result = await client.GetAsync<JsonElement>("/api/KBArticle", queryParams).ConfigureAwait(false);
+        var result = await client.GetAsync<JsonElement>("/api/KBArticle", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new ListKbArticlesResult(result);
     }
 }

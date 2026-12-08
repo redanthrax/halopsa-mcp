@@ -14,6 +14,7 @@ All notable changes to this project are documented here. Version numbers match [
 - `NoWarn` trimmed from 33 rules to the 15 that still have hits; nullable warnings (CS8602/CS8604/CS8625) are no longer suppressed. Test-only suppressions moved to the test project, which now builds with zero warnings
 - Request-path logging (`/mcp` middleware, tool and handler audit, HaloPSA client) uses source-generated `LoggerMessage` with named event IDs; message text is unchanged. The build now has zero warnings
 - MCP tools split by domain (`HaloPsaMcpTools.*.cs`) with one shared dispatch helper; mutations are named as commands (`CreateTicketCommand`, `UpdateTicketCommand`, `AddActionCommand`, `CreateTimesheetCommand`, `UpdateTimesheetCommand`, `UpsertTimesheetEventCommand`) under `Modules/HaloPsa/Commands`
+- MCP request cancellation now reaches the HaloPSA HTTP call (tools → Wolverine → handlers → `HaloPsaClient`); `halopsa_query` and `halopsa_auth_status` keep their timeouts, linked to the request
 - `TreatWarningsAsErrors` is on (NuGet vulnerability warnings excepted; CI's package scan gates those)
 
 ### Documentation

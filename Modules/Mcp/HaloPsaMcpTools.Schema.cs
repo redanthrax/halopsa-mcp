@@ -245,7 +245,8 @@ internal partial class HaloPsaMcpTools {
         [Description("UTC ISO 8601 start (inclusive). Defaults to first of current UTC month.")] string? startDate = null,
         [Description("UTC ISO 8601 end (exclusive). Defaults to first of next UTC month.")] string? endDate = null,
         [Description("Optional client_id filter (0 = all clients with activity)")] int clientId = 0,
-        [Description("Max client rows to return (1-500)")] int limit = 100) {
+        [Description("Max client rows to return (1-500)")] int limit = 100,
+        CancellationToken cancellationToken = default) {
         try {
             var nowUtc = DateTime.UtcNow;
             var defaultStart = new DateTime(nowUtc.Year, nowUtc.Month, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -278,9 +279,9 @@ WHERE ac.Whe_ >= '{start}'
 GROUP BY f.Areaint, a.aareadesc, ac.ActionContractID
 ORDER BY charge_hours DESC";
 
-            var hoursTask = bus.InvokeAsync<ExecuteQueryResult>(new ExecuteQueryQuery(sql));
+            var hoursTask = bus.InvokeAsync<ExecuteQueryResult>(new ExecuteQueryQuery(sql), cancellationToken);
             var contractsTask = bus.InvokeAsync<ListContractsResult>(
-                new ListContractsQuery(100, clientId > 0 ? clientId : null, null));
+                new ListContractsQuery(100, clientId > 0 ? clientId : null, null), cancellationToken);
 
             await Task.WhenAll(hoursTask, contractsTask).ConfigureAwait(false);
 

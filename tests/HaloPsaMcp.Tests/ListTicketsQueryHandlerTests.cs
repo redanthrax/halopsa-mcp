@@ -27,7 +27,8 @@ public class ListTicketsQueryHandlerTests {
                 AgentId: 7,
                 Search: "printer"),
             fixture.Factory,
-            fixture.ContextAccessor);
+            fixture.ContextAccessor,
+            CancellationToken.None);
 
         Assert.NotNull(handler.LastRequest);
         var query = QueryHelpers.ParseQuery(handler.LastRequest!.RequestUri!.Query);
@@ -49,6 +50,23 @@ public class ListTicketsQueryHandlerTests {
             ListTicketsQueryHandler.Handle(
                 new ListTicketsQuery(),
                 fixture.Factory,
-                fixture.ContextAccessor));
+                fixture.ContextAccessor,
+            CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Cancellation_stops_the_HaloPsa_request() {
+        var handler = new StubHttpHandler {
+            Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) {
+                Content = new StringContent("[]", Encoding.UTF8, "application/json")
+            }
+        };
+        await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            ListTicketsQueryHandler.Handle(new ListTicketsQuery(), fixture.Factory, fixture.ContextAccessor, cts.Token));
+        Assert.Null(handler.LastRequest);
     }
 }

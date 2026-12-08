@@ -9,10 +9,11 @@ public static class GetClientQueryHandler
     public static async Task<GetClientResult> Handle(
         GetClientQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor)
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken)
     {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
-        var result = await client.GetAsync<JsonElement>($"/api/Client/{query.Id}", null).ConfigureAwait(false);
+        var result = await client.GetAsync<JsonElement>($"/api/Client/{query.Id}", null, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new GetClientResult(result);
     }
 }

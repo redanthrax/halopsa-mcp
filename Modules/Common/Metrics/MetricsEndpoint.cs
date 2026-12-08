@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using HaloPsaMcp.Modules.Authentication.Services;
-using Microsoft.AspNetCore.Builder;
 
 namespace HaloPsaMcp.Modules.Common.Metrics;
 

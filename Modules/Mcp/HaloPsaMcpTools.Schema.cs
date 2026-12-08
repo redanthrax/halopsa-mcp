@@ -160,10 +160,20 @@ internal partial class HaloPsaMcpTools {
         "comms", "email", "auth", "workflow", "audit", "integrations", "system", "other"
     ];
 
+    internal static bool TryParseUtc(string? value, DateTime fallback, out DateTime utc) {
+        if (string.IsNullOrWhiteSpace(value)) {
+            utc = fallback;
+            return true;
+        }
+        return DateTime.TryParse(
+            value, CultureInfo.InvariantCulture,
+            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out utc);
+    }
+
     private static string? ResolveSchemaFile(string relative) {
         var candidates = new[] {
-            Path.Combine(AppContext.BaseDirectory, "schema", relative),
-            Path.Combine(Directory.GetCurrentDirectory(), "schema", relative)
+            Path.Join(AppContext.BaseDirectory, "schema", relative),
+            Path.Join(Directory.GetCurrentDirectory(), "schema", relative)
         };
         return candidates.FirstOrDefault(File.Exists);
     }
@@ -202,7 +212,7 @@ internal partial class HaloPsaMcpTools {
                 error = $"Unknown domain '{domain}'. Valid: {string.Join(", ", s_validErdDomains)}"
             }, HaloPsaMcpConstants.IndentedJsonOptions);
         }
-        var path = ResolveSchemaFile(Path.Combine("erd", $"{d}.md"));
+        var path = ResolveSchemaFile(Path.Join("erd", $"{d}.md"));
         if (path == null) {
             return JsonSerializer.Serialize(new {
                 available = false,
@@ -240,12 +250,13 @@ internal partial class HaloPsaMcpTools {
             var nowUtc = DateTime.UtcNow;
             var defaultStart = new DateTime(nowUtc.Year, nowUtc.Month, 1, 0, 0, 0, DateTimeKind.Utc);
             var defaultEnd = defaultStart.AddMonths(1);
-            var start = string.IsNullOrEmpty(startDate)
-                ? defaultStart.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)
-                : startDate;
-            var end = string.IsNullOrEmpty(endDate)
-                ? defaultEnd.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)
-                : endDate;
+            if (!TryParseUtc(startDate, defaultStart, out var startUtc) || !TryParseUtc(endDate, defaultEnd, out var endUtc)) {
+                return JsonSerializer.Serialize(new {
+                    error = "startDate and endDate must be ISO 8601 dates, e.g. 2026-11-01 or 2026-11-01T00:00:00Z."
+                }, HaloPsaMcpConstants.IndentedJsonOptions);
+            }
+            var start = startUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+            var end = endUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
             var rowLimit = Math.Clamp(limit, 1, 500);
             var clientFilter = clientId > 0 ? $" AND f.Areaint = {clientId}" : "";
 

@@ -34,7 +34,7 @@ public sealed class FileOAuthFlowStore : IOAuthFlowStore, IDisposable {
         ILogger<FileOAuthFlowStore> logger) {
         var dir = Path.GetDirectoryName(config.HaloPsa.TokenStorePath) ?? ".";
         Directory.CreateDirectory(dir);
-        _filePath = Path.Combine(dir, "oauth-flow.json");
+        _filePath = Path.Join(dir, "oauth-flow.json");
         _protector = dpProvider.CreateProtector("HaloPsaMcp.OAuthFlow.v1");
         _logger = logger;
         LoadFromDisk();

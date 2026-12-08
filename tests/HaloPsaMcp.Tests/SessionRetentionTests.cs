@@ -37,9 +37,9 @@ public class SessionRetentionTests {
             var expiredAccess = DateTimeOffset.UtcNow.AddHours(-1).ToUnixTimeMilliseconds();
             var (mcpToken, _) = await store.CreateSessionAsync("access", "halo_refresh", expiredAccess);
 
-            Assert.True(store.IsValidSession(mcpToken));
-            Assert.True(store.HasValidTokens());
-            Assert.NotNull(store.GetDefaultSession());
+            Assert.True(await store.IsValidSessionAsync(mcpToken));
+            Assert.True(await store.HasValidTokensAsync());
+            Assert.NotNull(await store.GetDefaultSessionAsync());
         } finally {
             try { Directory.Delete(dir, recursive: true); } catch { }
         }
@@ -56,10 +56,10 @@ public class SessionRetentionTests {
             var expiredAccess = DateTimeOffset.UtcNow.AddHours(-2).ToUnixTimeMilliseconds();
             var (mcpToken, _) = await store.CreateSessionAsync("access", "halo_refresh", expiredAccess);
 
-            var pruned = store.PruneExpired();
+            var pruned = await store.PruneExpiredAsync();
 
             Assert.Equal(0, pruned);
-            Assert.True(store.IsValidSession(mcpToken));
+            Assert.True(await store.IsValidSessionAsync(mcpToken));
         } finally {
             try { Directory.Delete(dir, recursive: true); } catch { }
         }
@@ -76,11 +76,11 @@ public class SessionRetentionTests {
             var expiredAccess = DateTimeOffset.UtcNow.AddHours(-2).ToUnixTimeMilliseconds();
             var (mcpToken, _) = await store.CreateSessionAsync("access", null, expiredAccess);
 
-            var pruned = store.PruneExpired();
+            var pruned = await store.PruneExpiredAsync();
 
             Assert.Equal(1, pruned);
-            Assert.False(store.IsValidSession(mcpToken));
-            Assert.False(store.HasValidTokens());
+            Assert.False(await store.IsValidSessionAsync(mcpToken));
+            Assert.False(await store.HasValidTokensAsync());
         } finally {
             try { Directory.Delete(dir, recursive: true); } catch { }
         }
@@ -99,13 +99,13 @@ public class SessionRetentionTests {
             var newExpiry = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds();
 
             await store.UpdateSessionTokensAsync(mcpToken, "new_access", "new_refresh", newExpiry);
-            var entry = store.GetToken(mcpToken);
+            var entry = await store.GetTokenAsync(mcpToken);
 
             Assert.NotNull(entry);
             Assert.Equal("new_access", entry.AccessToken);
             Assert.Equal("new_refresh", entry.RefreshToken);
             Assert.Equal(newExpiry, entry.ExpiresAt);
-            Assert.True(store.IsValidSession(mcpToken));
+            Assert.True(await store.IsValidSessionAsync(mcpToken));
         } finally {
             try { Directory.Delete(dir, recursive: true); } catch { }
         }

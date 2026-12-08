@@ -11,7 +11,7 @@ public static class CreateTimesheetCommandHandler {
         HaloPsaClientFactory factory,
         IHttpContextAccessor contextAccessor,
         CancellationToken cancellationToken) {
-        var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
+        var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
 
         var entry = new Dictionary<string, object> {
             ["date"] = query.Date,

@@ -52,42 +52,37 @@ internal sealed class RedisTokenStore : ITokenStore {
         return (mcpToken, mcpRefresh);
     }
 
-    public UserTokenEntry? GetToken(string mcpToken) {
-        var raw = _db.StringGet(SessionKey(mcpToken));
-        if (raw.IsNullOrEmpty) {
-            return null;
-        }
-        return _protector.Unprotect(raw!);
+    public async Task<UserTokenEntry?> GetTokenAsync(string mcpToken, CancellationToken cancellationToken = default) {
+        var raw = await _db.StringGetAsync(SessionKey(mcpToken)).WaitAsync(cancellationToken).ConfigureAwait(false);
+        return raw.IsNullOrEmpty ? null : _protector.Unprotect(raw!);
     }
 
-    public UserTokenEntry? GetDefaultToken() => GetDefaultSession()?.Value;
+    public async Task<UserTokenEntry?> GetDefaultTokenAsync(CancellationToken cancellationToken = default) =>
+        (await GetDefaultSessionAsync(cancellationToken).ConfigureAwait(false))?.Value;
 
-    public KeyValuePair<string, UserTokenEntry>? GetDefaultSession() {
+    public async Task<KeyValuePair<string, UserTokenEntry>?> GetDefaultSessionAsync(CancellationToken cancellationToken = default) {
         if (TokenStoreRuntime.DisableDefaultFallback) {
             return null;
         }
-        var latest = _db.StringGet(LatestSessionKey);
+        var latest = await _db.StringGetAsync(LatestSessionKey).WaitAsync(cancellationToken).ConfigureAwait(false);
         if (latest.IsNullOrEmpty) {
             return null;
         }
-        var entry = GetToken(latest!);
+        var entry = await GetTokenAsync(latest!, cancellationToken).ConfigureAwait(false);
         if (entry is null || !SessionValidity.IsUsable(entry)) {
             return null;
         }
         return new KeyValuePair<string, UserTokenEntry>(latest!, entry);
     }
 
-    public bool IsValidSession(string mcpToken) {
-        var entry = GetToken(mcpToken);
-        if (entry is null) {
-            return false;
-        }
-        return SessionValidity.IsUsable(entry);
+    public async Task<bool> IsValidSessionAsync(string mcpToken, CancellationToken cancellationToken = default) {
+        var entry = await GetTokenAsync(mcpToken, cancellationToken).ConfigureAwait(false);
+        return entry is not null && SessionValidity.IsUsable(entry);
     }
 
     public async Task UpdateSessionTokensAsync(
         string mcpToken, string newHaloAccess, string newHaloRefresh, long newExpiresAt) {
-        var existing = GetToken(mcpToken);
+        var existing = await GetTokenAsync(mcpToken).ConfigureAwait(false);
         if (existing is null) {
             _logger.LogWarning("Refresh-update for unknown session | mcpToken={Hint}", SecretRedactor.Hint(mcpToken));
             return;
@@ -101,12 +96,13 @@ internal sealed class RedisTokenStore : ITokenStore {
         await WriteSessionAsync(mcpToken, existing.McpRefreshToken!, updated).ConfigureAwait(false);
     }
 
-    public KeyValuePair<string, UserTokenEntry>? FindByRefreshToken(string mcpRefresh) {
-        var mcpToken = _db.StringGet(RefreshKey(mcpRefresh));
+    public async Task<KeyValuePair<string, UserTokenEntry>?> FindByRefreshTokenAsync(
+        string mcpRefresh, CancellationToken cancellationToken = default) {
+        var mcpToken = await _db.StringGetAsync(RefreshKey(mcpRefresh)).WaitAsync(cancellationToken).ConfigureAwait(false);
         if (mcpToken.IsNullOrEmpty) {
             return null;
         }
-        var entry = GetToken(mcpToken!);
+        var entry = await GetTokenAsync(mcpToken!, cancellationToken).ConfigureAwait(false);
         if (entry is null) {
             return null;
         }
@@ -115,7 +111,7 @@ internal sealed class RedisTokenStore : ITokenStore {
 
     public async Task<string> RotateRefreshTokenAsync(
         string mcpAccessToken, string newHaloAccess, string newHaloRefresh, long newExpiresAt) {
-        var existing = GetToken(mcpAccessToken)
+        var existing = await GetTokenAsync(mcpAccessToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException("Cannot rotate refresh for unknown session");
 
         if (!string.IsNullOrEmpty(existing.McpRefreshToken)) {
@@ -143,26 +139,25 @@ internal sealed class RedisTokenStore : ITokenStore {
         return true;
     }
 
-    public int PruneExpired() {
+    public Task<int> PruneExpiredAsync(CancellationToken cancellationToken = default) {
         // Redis TTL evicts keys; index cleanup happens opportunistically on cap enforcement.
-        return 0;
+        return Task.FromResult(0);
     }
 
-    public bool HasValidTokens() => ActiveSessionCount > 0;
+    public async Task<bool> HasValidTokensAsync(CancellationToken cancellationToken = default) =>
+        await GetActiveSessionCountAsync(cancellationToken).ConfigureAwait(false) > 0;
 
-    public int SessionCount => (int)_db.SetLength(SessionIndexKey);
+    public async Task<int> GetSessionCountAsync(CancellationToken cancellationToken = default) =>
+        (int)await _db.SetLengthAsync(SessionIndexKey).WaitAsync(cancellationToken).ConfigureAwait(false);
 
-    public int ActiveSessionCount {
-        get {
-            var count = 0;
-            foreach (var token in _db.SetMembers(SessionIndexKey)) {
-                var entry = GetToken(token!);
-                if (entry is not null && SessionValidity.IsUsable(entry)) {
-                    count++;
-                }
-            }
-            return count;
+    public async Task<int> GetActiveSessionCountAsync(CancellationToken cancellationToken = default) {
+        var tokens = await _db.SetMembersAsync(SessionIndexKey).WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (tokens.Length == 0) {
+            return 0;
         }
+        var payloads = await _db.StringGetAsync(tokens.Select(t => (RedisKey)SessionKey(t!)).ToArray())
+            .WaitAsync(cancellationToken).ConfigureAwait(false);
+        return payloads.Count(p => !p.IsNullOrEmpty && _protector.Unprotect(p!) is { } entry && SessionValidity.IsUsable(entry));
     }
 
     public async ValueTask<bool> CheckHealthAsync(CancellationToken cancellationToken = default) {
@@ -209,7 +204,7 @@ internal sealed class RedisTokenStore : ITokenStore {
     }
 
     private async Task DeleteSessionAsync(string mcpToken) {
-        var entry = GetToken(mcpToken);
+        var entry = await GetTokenAsync(mcpToken).ConfigureAwait(false);
         var batch = _db.CreateBatch();
         var tasks = new List<Task> {
             batch.KeyDeleteAsync(SessionKey(mcpToken)),

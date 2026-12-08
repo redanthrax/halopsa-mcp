@@ -80,14 +80,18 @@ internal sealed class FileTokenStore : ITokenStore {
         return (mcpToken, mcpRefresh);
     }
 
-    public UserTokenEntry? GetToken(string mcpToken) {
+    public Task<UserTokenEntry?> GetTokenAsync(string mcpToken, CancellationToken cancellationToken = default) {
         _memoryCache.TryGetValue(mcpToken, out var entry);
-        return entry;
+        return Task.FromResult(entry);
     }
 
-    public UserTokenEntry? GetDefaultToken() => GetDefaultSession()?.Value;
+    public Task<UserTokenEntry?> GetDefaultTokenAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(DefaultSession()?.Value);
 
-    public KeyValuePair<string, UserTokenEntry>? GetDefaultSession() {
+    public Task<KeyValuePair<string, UserTokenEntry>?> GetDefaultSessionAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(DefaultSession());
+
+    private KeyValuePair<string, UserTokenEntry>? DefaultSession() {
         if (TokenStoreRuntime.DisableDefaultFallback) {
             return null;
         }
@@ -101,12 +105,8 @@ internal sealed class FileTokenStore : ITokenStore {
         return best;
     }
 
-    public bool IsValidSession(string mcpToken) {
-        if (!_memoryCache.TryGetValue(mcpToken, out var entry)) {
-            return false;
-        }
-        return SessionValidity.IsUsable(entry);
-    }
+    public Task<bool> IsValidSessionAsync(string mcpToken, CancellationToken cancellationToken = default) =>
+        Task.FromResult(_memoryCache.TryGetValue(mcpToken, out var entry) && SessionValidity.IsUsable(entry));
 
     public async Task UpdateSessionTokensAsync(
         string mcpToken, string newHaloAccess, string newHaloRefresh, long newExpiresAt) {
@@ -123,13 +123,14 @@ internal sealed class FileTokenStore : ITokenStore {
         await PersistAsync().ConfigureAwait(false);
     }
 
-    public KeyValuePair<string, UserTokenEntry>? FindByRefreshToken(string mcpRefresh) {
+    public Task<KeyValuePair<string, UserTokenEntry>?> FindByRefreshTokenAsync(
+        string mcpRefresh, CancellationToken cancellationToken = default) {
         foreach (var kvp in _memoryCache) {
             if (string.Equals(kvp.Value.McpRefreshToken, mcpRefresh, StringComparison.Ordinal)) {
-                return kvp;
+                return Task.FromResult<KeyValuePair<string, UserTokenEntry>?>(kvp);
             }
         }
-        return null;
+        return Task.FromResult<KeyValuePair<string, UserTokenEntry>?>(null);
     }
 
     public async Task<string> RotateRefreshTokenAsync(
@@ -157,7 +158,7 @@ internal sealed class FileTokenStore : ITokenStore {
         return true;
     }
 
-    public int PruneExpired() {
+    public async Task<int> PruneExpiredAsync(CancellationToken cancellationToken = default) {
         var removed = 0;
         foreach (var kvp in _memoryCache.Where(x => !SessionValidity.IsUsable(x.Value)).ToArray()) {
             if (_memoryCache.TryRemove(kvp.Key, out _)) {
@@ -165,18 +166,19 @@ internal sealed class FileTokenStore : ITokenStore {
             }
         }
         if (removed > 0) {
-            _ = PersistAsync();
+            await PersistAsync().ConfigureAwait(false);
         }
         return removed;
     }
 
-    public bool HasValidTokens() {
-        return _memoryCache.Values.Any(e => SessionValidity.IsUsable(e));
-    }
+    public Task<bool> HasValidTokensAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(_memoryCache.Values.Any(e => SessionValidity.IsUsable(e)));
 
-    public int SessionCount => _memoryCache.Count;
+    public Task<int> GetSessionCountAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(_memoryCache.Count);
 
-    public int ActiveSessionCount => _memoryCache.Values.Count(e => SessionValidity.IsUsable(e));
+    public Task<int> GetActiveSessionCountAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(_memoryCache.Values.Count(e => SessionValidity.IsUsable(e)));
 
     public ValueTask<bool> CheckHealthAsync(CancellationToken cancellationToken = default) =>
         ValueTask.FromResult(true);

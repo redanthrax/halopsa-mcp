@@ -16,6 +16,7 @@ All notable changes to this project are documented here. Version numbers match [
 - MCP tools split by domain (`HaloPsaMcpTools.*.cs`) with one shared dispatch helper; mutations are named as commands (`CreateTicketCommand`, `UpdateTicketCommand`, `AddActionCommand`, `CreateTimesheetCommand`, `UpdateTimesheetCommand`, `UpsertTimesheetEventCommand`) under `Modules/HaloPsa/Commands`
 - MCP request cancellation now reaches the HaloPSA HTTP call (tools → Wolverine → handlers → `HaloPsaClient`); `halopsa_query` and `halopsa_auth_status` keep their timeouts, linked to the request
 - `ITokenStore` is async end to end: the Redis backend no longer makes blocking calls on the request path, and active-session counts use one batched `MGET` instead of a blocking round-trip per session. CI runs the Redis store tests against a real Redis
+- `Program.cs` reduced to mode selection; HTTP and stdio hosts share one registration path (`Modules/Hosting`)
 - `TreatWarningsAsErrors` is on (NuGet vulnerability warnings excepted; CI's package scan gates those)
 
 ### Documentation

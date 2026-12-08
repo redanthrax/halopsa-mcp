@@ -76,3 +76,9 @@ See [SECURITY.md](SECURITY.md) for vulnerability reporting. Do not open public i
 ## Questions
 
 Open a [GitHub Discussion](https://github.com/redanthrax/halopsa-mcp/discussions) or issue for questions that are not security-sensitive.
+
+## Releases
+
+1. In a PR, move the `## [Unreleased]` entries in `CHANGELOG.md` under a new `## [x.y.z] - YYYY-MM-DD` heading, and set `version` and `appVersion` in `helm/halopsa-mcp/Chart.yaml` to `x.y.z`. CI fails if these three disagree.
+2. After merge, tag master: `git tag -a vx.y.z -m "..." && git push origin vx.y.z`.
+3. Approve the `release` environment deployment. The workflow checks the tag against the CHANGELOG and chart, publishes the signed image, and creates the GitHub release from the CHANGELOG section.

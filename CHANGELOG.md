@@ -4,6 +4,9 @@ All notable changes to this project are documented here. Version numbers match [
 
 ## [Unreleased]
 
+### Changed
+- CI fails when the CHANGELOG version and the Helm chart `version`/`appVersion` disagree; the release workflow also checks the tag and creates the GitHub release from the CHANGELOG section
+
 ## [1.0.35] - 2026-12-08
 
 ### Changed

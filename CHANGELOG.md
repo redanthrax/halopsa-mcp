@@ -29,6 +29,8 @@ All notable changes to this project are documented here. Version numbers match [
 - README: the Helm chart is installed from a checkout of the release tag (it isn't published to a chart repository)
 
 ### Fixed
+- `halopsa_query` reported "0 rows" for every result: HaloPSA returns the rows under `report.rows`, and only a top-level `rows` was read. Both shapes are read now, which also fixes `halopsa_get_contract_utilisation`'s hours
+- `halopsa_get_outcomes` returned only IDs and colours: the field list didn't include HaloPSA's `outcome` name field
 - `halopsa_create_ticket` never worked: it sent a single JSON object, but HaloPSA's `POST /api/Tickets` requires an array. It also gains optional `category` and `impact`, which tenants can make mandatory, and reports the new ticket's ID when HaloPSA returns an array
 - HaloPSA API failures reached MCP clients only as "An error occurred invoking …". Tools now return a tool error with the operation and status code (e.g. `HaloPSA error: POST /api/Tickets failed (400).`); upstream response bodies stay out, as before
 - Flaky tests: classes that set the same environment variables (`MCP_HTTP_STATELESS`, the DCR settings) ran in parallel; all tests that change process-wide state now share one serial collection

@@ -1,0 +1,242 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using HaloPsaMcp.Modules.Authentication.Services;
+using HaloPsaMcp.Modules.Common.Models;
+using HaloPsaMcp.Modules.Hosting;
+using HaloPsaMcp.Tests.TestDoubles;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace HaloPsaMcp.Tests;
+
+[Collection("ProcessState")]
+public sealed class OAuthFlowTests : IAsyncLifetime {
+    private const string RedirectUri = "https://client.example/callback";
+    private const string HaloUrl = "https://tenant.halopsa.example";
+
+    private readonly string _tempDir = Path.Combine(Path.GetTempPath(), "halopsa-mcp-oauth-" + Guid.NewGuid().ToString("N"));
+    private readonly Dictionary<string, string?> _priorEnv = [];
+    private readonly bool _priorFallback = TokenStoreRuntime.DisableDefaultFallback;
+    private readonly List<HttpRequestMessage> _haloRequests = [];
+    private int _haloTokenCalls;
+    private WebApplication? _app;
+    private HttpClient _client = null!;
+
+    public async Task InitializeAsync() {
+        Directory.CreateDirectory(_tempDir);
+        SetEnv("MCP_ALLOW_OPEN_DCR", "1");
+        SetEnv("MCP_DCR_INITIAL_ACCESS_TOKEN", null);
+        SetEnv("MCP_HTTP_STATELESS", null);
+        SetEnv("HALOPSA_TOKEN_STORE_BACKEND", null);
+        SetEnv("HALOPSA_DPKEY_DIR", Path.Combine(_tempDir, "dp-keys"));
+
+        var halo = new StubHttpHandler { Responder = RespondAsHaloPsa };
+        var config = new AppConfig {
+            AuthBaseUrl = "http://localhost",
+            PublicBaseUrl = "http://localhost",
+            HttpPort = 3000,
+            HaloPsa = new HaloPsaSettings {
+                Url = HaloUrl,
+                ClientId = "halo-client",
+                TokenStorePath = Path.Combine(_tempDir, "tokens.json")
+            }
+        };
+        _app = HttpHost.Build([], config, DateTime.UtcNow, "text", builder => {
+            builder.WebHost.UseTestServer();
+            builder.Services.AddSingleton<IHttpClientFactory>(new SingleHttpClientFactory(new HttpClient(halo)));
+        });
+        await _app.StartAsync();
+        _client = _app.GetTestClient();
+    }
+
+    public async Task DisposeAsync() {
+        if (_app is not null) {
+            await _app.DisposeAsync();
+        }
+        foreach (var (name, value) in _priorEnv) {
+            Environment.SetEnvironmentVariable(name, value);
+        }
+        TokenStoreRuntime.DisableDefaultFallback = _priorFallback;
+        try {
+            Directory.Delete(_tempDir, recursive: true);
+        } catch (IOException) {
+        }
+    }
+
+    private void SetEnv(string name, string? value) {
+        _priorEnv.TryAdd(name, Environment.GetEnvironmentVariable(name));
+        Environment.SetEnvironmentVariable(name, value);
+    }
+
+    private HttpResponseMessage RespondAsHaloPsa(HttpRequestMessage request) {
+        _haloRequests.Add(request);
+        var path = request.RequestUri!.AbsolutePath;
+        if (path == "/auth/token") {
+            var n = Interlocked.Increment(ref _haloTokenCalls);
+            return Json($$"""{"access_token":"halo_access_{{n}}","refresh_token":"halo_refresh_{{n}}","expires_in":3600}""");
+        }
+        if (path == "/api/Status") {
+            return Json("""[{"id":1,"name":"New"}]""");
+        }
+        return new HttpResponseMessage(HttpStatusCode.NotFound);
+    }
+
+    private static HttpResponseMessage Json(string body) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+
+    private static (string Verifier, string Challenge) Pkce() {
+        var verifier = Base64Url(RandomNumberGenerator.GetBytes(32));
+        return (verifier, Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))));
+    }
+
+    private static string Base64Url(byte[] bytes) =>
+        Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    private async Task<string> RegisterClientAsync() {
+        using var response = await _client.PostAsJsonAsync("/register",
+            new { redirect_uris = new[] { RedirectUri }, client_name = "oauth-flow-test" });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("client_id").GetString()!;
+    }
+
+    private async Task<string> AuthorizeAndCallbackAsync(string clientId, string challenge) {
+        using var authorize = await _client.GetAsync(
+            $"/authorize?client_id={clientId}&redirect_uri={Uri.EscapeDataString(RedirectUri)}" +
+            $"&code_challenge={challenge}&code_challenge_method=S256&state=client-state");
+        Assert.Equal(HttpStatusCode.Redirect, authorize.StatusCode);
+        var haloAuthorize = authorize.Headers.Location!;
+        Assert.StartsWith(HaloUrl, haloAuthorize.ToString(), StringComparison.Ordinal);
+        var haloState = QueryHelpers.ParseQuery(haloAuthorize.Query)["state"].ToString();
+
+        using var callback = await _client.GetAsync($"/callback?code=halo-code&state={haloState}");
+        Assert.Equal(HttpStatusCode.Redirect, callback.StatusCode);
+        var back = callback.Headers.Location!;
+        Assert.StartsWith(RedirectUri, back.ToString(), StringComparison.Ordinal);
+        var query = QueryHelpers.ParseQuery(back.Query);
+        Assert.Equal("client-state", query["state"].ToString());
+        return query["code"].ToString();
+    }
+
+    private Task<HttpResponseMessage> ExchangeCodeAsync(string clientId, string code, string verifier) =>
+        _client.PostAsync("/token", new FormUrlEncodedContent(new Dictionary<string, string> {
+            ["grant_type"] = "authorization_code",
+            ["code"] = code,
+            ["code_verifier"] = verifier,
+            ["client_id"] = clientId,
+            ["redirect_uri"] = RedirectUri
+        }));
+
+    private async Task<HttpResponseMessage> CallToolAsync(string? bearer, string tool) {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") {
+            Content = new StringContent(JsonSerializer.Serialize(new {
+                jsonrpc = "2.0",
+                id = 1,
+                method = "tools/call",
+                @params = new Dictionary<string, object> {
+                    ["name"] = tool,
+                    ["arguments"] = new { },
+                    ["_meta"] = new Dictionary<string, object> {
+                        ["io.modelcontextprotocol/protocolVersion"] = "2026-07-28",
+                        ["io.modelcontextprotocol/clientCapabilities"] = new { },
+                        ["io.modelcontextprotocol/clientInfo"] = new { name = "t", version = "0" }
+                    }
+                }
+            }), Encoding.UTF8, "application/json")
+        };
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        request.Headers.Add("MCP-Protocol-Version", "2026-07-28");
+        request.Headers.Add("Mcp-Method", "tools/call");
+        request.Headers.Add("Mcp-Name", tool);
+        if (bearer is not null) {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        }
+        return await _client.SendAsync(request);
+    }
+
+    private static async Task<string> ToolTextAsync(HttpResponseMessage response) {
+        var body = await response.Content.ReadAsStringAsync();
+        var data = body.Split('\n').Select(l => l.Trim())
+            .LastOrDefault(l => l.StartsWith("data:", StringComparison.Ordinal))?["data:".Length..] ?? body;
+        return JsonElement.Parse(data).GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!;
+    }
+
+    [Fact]
+    public async Task Discovery_advertises_the_authorization_server() {
+        var metadata = await _client.GetFromJsonAsync<JsonElement>("/.well-known/oauth-authorization-server");
+
+        Assert.EndsWith("/authorize", metadata.GetProperty("authorization_endpoint").GetString(), StringComparison.Ordinal);
+        Assert.EndsWith("/token", metadata.GetProperty("token_endpoint").GetString(), StringComparison.Ordinal);
+        Assert.EndsWith("/register", metadata.GetProperty("registration_endpoint").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Full_flow_issues_a_bearer_that_reaches_HaloPsa_and_can_be_refreshed() {
+        var clientId = await RegisterClientAsync();
+        var (verifier, challenge) = Pkce();
+        var code = await AuthorizeAndCallbackAsync(clientId, challenge);
+
+        using var tokenResponse = await ExchangeCodeAsync(clientId, code, verifier);
+        Assert.Equal(HttpStatusCode.OK, tokenResponse.StatusCode);
+        var tokens = await tokenResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var accessToken = tokens.GetProperty("access_token").GetString()!;
+        var refreshToken = tokens.GetProperty("refresh_token").GetString()!;
+
+        using var unauthenticated = await CallToolAsync(null, "halopsa_list_statuses");
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
+
+        using var toolResponse = await CallToolAsync(accessToken, "halopsa_list_statuses");
+        Assert.Equal(HttpStatusCode.OK, toolResponse.StatusCode);
+        Assert.Contains("\"New\"", await ToolTextAsync(toolResponse), StringComparison.Ordinal);
+        var statusCall = Assert.Single(_haloRequests, r => r.RequestUri!.AbsolutePath == "/api/Status");
+        Assert.Equal("halo_access_1", statusCall.Headers.Authorization!.Parameter);
+
+        using var refreshed = await _client.PostAsync("/token", new FormUrlEncodedContent(new Dictionary<string, string> {
+            ["grant_type"] = "refresh_token",
+            ["refresh_token"] = refreshToken
+        }));
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+        var rotated = await refreshed.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.NotEqual(refreshToken, rotated.GetProperty("refresh_token").GetString());
+
+        using var reuse = await _client.PostAsync("/token", new FormUrlEncodedContent(new Dictionary<string, string> {
+            ["grant_type"] = "refresh_token",
+            ["refresh_token"] = refreshToken
+        }));
+        Assert.Equal(HttpStatusCode.BadRequest, reuse.StatusCode);
+    }
+
+    [Fact]
+    public async Task Code_exchange_rejects_a_wrong_verifier_and_a_reused_code() {
+        var clientId = await RegisterClientAsync();
+        var (_, challenge) = Pkce();
+        var code = await AuthorizeAndCallbackAsync(clientId, challenge);
+
+        using var wrongVerifier = await ExchangeCodeAsync(clientId, code, Pkce().Verifier);
+        Assert.Equal(HttpStatusCode.BadRequest, wrongVerifier.StatusCode);
+
+        var (verifier2, challenge2) = Pkce();
+        var code2 = await AuthorizeAndCallbackAsync(clientId, challenge2);
+        using var first = await ExchangeCodeAsync(clientId, code2, verifier2);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        using var reused = await ExchangeCodeAsync(clientId, code2, verifier2);
+        Assert.Equal(HttpStatusCode.BadRequest, reused.StatusCode);
+    }
+
+    [Fact]
+    public async Task Authorize_rejects_an_unregistered_redirect_uri() {
+        var clientId = await RegisterClientAsync();
+
+        using var response = await _client.GetAsync(
+            $"/authorize?client_id={clientId}&redirect_uri={Uri.EscapeDataString("https://attacker.example/cb")}" +
+            $"&code_challenge={Pkce().Challenge}&code_challenge_method=S256");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+}

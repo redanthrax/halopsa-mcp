@@ -71,13 +71,13 @@ internal partial class HaloPsaMcpTools {
 
         JsonElement singleCollection = default;
         var collectionCount = 0;
-        foreach (var prop in payload.EnumerateObject()) {
-            if (prop.Value.ValueKind == JsonValueKind.Array || prop.Value.ValueKind == JsonValueKind.Object) {
-                collectionCount++;
-                singleCollection = prop.Value;
-                if (collectionCount > 1) {
-                    break;
-                }
+        foreach (var value in payload.EnumerateObject()
+                     .Select(p => p.Value)
+                     .Where(v => v.ValueKind is JsonValueKind.Array or JsonValueKind.Object)) {
+            collectionCount++;
+            singleCollection = value;
+            if (collectionCount > 1) {
+                break;
             }
         }
 
@@ -95,10 +95,8 @@ internal partial class HaloPsaMcpTools {
                 break;
             case JsonValueKind.Object:
                 writer.WriteStartObject();
-                foreach (var prop in element.EnumerateObject()) {
-                    if (allowed.Contains(prop.Name)) {
-                        prop.WriteTo(writer);
-                    }
+                foreach (var prop in element.EnumerateObject().Where(p => allowed.Contains(p.Name))) {
+                    prop.WriteTo(writer);
                 }
                 writer.WriteEndObject();
                 break;

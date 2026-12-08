@@ -49,13 +49,15 @@ internal partial class HaloPsaMcpTools {
     public static async Task<string> HalopsaAuthStatus(
         HaloPsaClientFactory clientFactory,
         IHttpContextAccessor? httpContextAccessor,
-        AppConfig appConfig) {
+        AppConfig appConfig,
+        CancellationToken cancellationToken = default) {
         var client = clientFactory.CreateClient(GetContext(httpContextAccessor));
         if (client == null) {
             return HaloPsaMcpConstants.AuthErrorMessage(appConfig);
         }
 
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cts.CancelAfter(TimeSpan.FromSeconds(10));
 
         try {
             var result = await client.GetAsync<JsonElement>("/api/Agent/me", null, cts.Token).ConfigureAwait(false);
@@ -161,7 +163,8 @@ internal partial class HaloPsaMcpTools {
     public static async Task<string> HalopsaCapabilities(
         HaloPsaClientFactory clientFactory,
         IHttpContextAccessor? httpContextAccessor,
-        AppConfig appConfig) {
+        AppConfig appConfig,
+        CancellationToken cancellationToken = default) {
         var client = clientFactory.CreateClient(GetContext(httpContextAccessor));
         if (client == null) {
             return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
@@ -183,7 +186,7 @@ internal partial class HaloPsaMcpTools {
         };
 
         var readResults = await Task.WhenAll(probes.Select(async p => {
-            var status = await client.ProbeAsync(p.Endpoint).ConfigureAwait(false);
+            var status = await client.ProbeAsync(p.Endpoint, cancellationToken).ConfigureAwait(false);
             return new {
                 capability = p.Label,
                 endpoint = p.Endpoint,
@@ -196,8 +199,8 @@ internal partial class HaloPsaMcpTools {
 
         var editReportingStatus = await client.ProbePostAsync(
             "/api/Report",
-            new object[] { new { _loadreportonly = true, sql = "SELECT 1 WHERE 1=0" } }
-        ).ConfigureAwait(false);
+            new object[] { new { _loadreportonly = true, sql = "SELECT 1 WHERE 1=0" } },
+            cancellationToken).ConfigureAwait(false);
 
         var writeResults = new[] {
             new {

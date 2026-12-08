@@ -10,7 +10,8 @@ public static class ListTicketsQueryHandler
     public static async Task<ListTicketsResult> Handle(
         ListTicketsQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor)
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken)
     {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
 
@@ -39,7 +40,7 @@ public static class ListTicketsQueryHandler
             queryParams["search"] = query.Search;
         }
 
-        var result = await client.GetAsync<JsonElement>("/api/Tickets", queryParams).ConfigureAwait(false);
+        var result = await client.GetAsync<JsonElement>("/api/Tickets", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new ListTicketsResult(result);
     }
 }

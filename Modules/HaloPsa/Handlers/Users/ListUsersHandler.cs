@@ -9,7 +9,8 @@ public static class ListUsersHandler {
     public static async Task<ListUsersResult> Handle(
         ListUsersQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor) {
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken) {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
         var queryParams = new Dictionary<string, string> {
             ["count"] = Math.Min(query.Count, 100).ToString(CultureInfo.InvariantCulture)
@@ -23,7 +24,7 @@ public static class ListUsersHandler {
             queryParams["search"] = query.Search;
         }
 
-        var result = await client.GetAsync<JsonElement>("/api/Users", queryParams).ConfigureAwait(false);
+        var result = await client.GetAsync<JsonElement>("/api/Users", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new ListUsersResult(result);
     }
 }

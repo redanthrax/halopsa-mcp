@@ -8,10 +8,11 @@ public static class UpsertTimesheetEventCommandHandler {
     public static async Task<UpsertTimesheetEventResult> Handle(
         UpsertTimesheetEventCommand query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor) {
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken) {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
         var payload = new[] { query.Request };
-        var result = await client.PostAsync<JsonElement>("/api/TimesheetEvent", payload).ConfigureAwait(false);
+        var result = await client.PostAsync<JsonElement>("/api/TimesheetEvent", payload, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         int? eventId = null;
         if (result.ValueKind == JsonValueKind.Array && result.GetArrayLength() > 0) {

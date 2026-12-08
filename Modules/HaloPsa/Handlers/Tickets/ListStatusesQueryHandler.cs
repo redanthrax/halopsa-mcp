@@ -10,7 +10,8 @@ public static class ListStatusesQueryHandler
     public static async Task<ListStatusesResult> Handle(
         ListStatusesQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor)
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken)
     {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
         var queryParams = new Dictionary<string, string>();
@@ -19,7 +20,7 @@ public static class ListStatusesQueryHandler
             queryParams["type"] = query.Type.Value.ToString(CultureInfo.InvariantCulture);
         }
 
-        var result = await client.GetAsync<JsonElement>("/api/Status", queryParams).ConfigureAwait(false);
+        var result = await client.GetAsync<JsonElement>("/api/Status", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new ListStatusesResult(result);
     }
 }

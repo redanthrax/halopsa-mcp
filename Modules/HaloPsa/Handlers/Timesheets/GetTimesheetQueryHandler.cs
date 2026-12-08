@@ -9,7 +9,8 @@ public static class GetTimesheetQueryHandler {
     public static async Task<GetTimesheetResult> Handle(
         GetTimesheetQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor) {
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken) {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
         var queryParams = new Dictionary<string, string>();
         if (query.AgentId.HasValue) {
@@ -20,7 +21,7 @@ public static class GetTimesheetQueryHandler {
         }
         var result = await client.GetAsync<JsonElement>(
             $"/api/Timesheet/{query.Id}",
-            queryParams.Count > 0 ? queryParams : null).ConfigureAwait(false);
+            queryParams.Count > 0 ? queryParams : null, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new GetTimesheetResult(result);
     }
 }

@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Version numbers match [
 
 ## [Unreleased]
 
+## [1.0.36] - 2026-12-08
+
 ### Changed
 - Tool audit logs identify the user by an MCP session hint instead of the bearer, which now changes on every refresh
 - **Security:** the release workflow scans the arm64 image too (only amd64 was scanned, though both were pushed), and installs and runs the CycloneDX tool before logging in to Docker Hub rather than after

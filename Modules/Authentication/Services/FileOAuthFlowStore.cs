@@ -12,7 +12,7 @@ namespace HaloPsaMcp.Modules.Authentication.Services;
 /// Best-effort multi-replica consistency when combined with a shared RWX volume;
 /// use Redis backend for production HA.
 /// </summary>
-public sealed class FileOAuthFlowStore : IOAuthFlowStore, IDisposable {
+internal sealed class FileOAuthFlowStore : IOAuthFlowStore, IDisposable {
     private const int MaxPending = 10_000;
     private const int MaxCompleted = 10_000;
 

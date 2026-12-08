@@ -1,13 +1,13 @@
 using System.Text.Json;
-using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
+using HaloPsaMcp.Modules.HaloPsa.Commands.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Handlers.Tickets;
 
-public static class AddActionQueryHandler
+public static class AddActionCommandHandler
 {
     public static async Task<AddActionResult> Handle(
-        AddActionQuery query,
+        AddActionCommand query,
         HaloPsaClientFactory factory,
         IHttpContextAccessor contextAccessor)
     {

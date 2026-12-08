@@ -1,4 +1,4 @@
-using HaloPsaMcp.Modules.HaloPsa.Queries.Timesheets;
+using HaloPsaMcp.Modules.HaloPsa.Commands.Timesheets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Handlers.Timesheets;

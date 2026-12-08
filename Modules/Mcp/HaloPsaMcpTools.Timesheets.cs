@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using HaloPsaMcp.Modules.Common.Models;
+using HaloPsaMcp.Modules.HaloPsa.Commands.Timesheets;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Timesheets;
 using ModelContextProtocol.Server;
@@ -34,7 +35,7 @@ internal partial class HaloPsaMcpTools {
         [Description("Reject the timesheet (manager action)")] bool reject = false,
         [Description("Revert a previously submitted approval")] bool revertApproval = false) =>
         Invoke<UpdateTimesheetResult>(bus, appConfig,
-            new UpdateTimesheetQuery(id, utcOffset, startTime, endTime, submitApproval, approve, reject, revertApproval),
+            new UpdateTimesheetCommand(id, utcOffset, startTime, endTime, submitApproval, approve, reject, revertApproval),
             r => !r.Exists
                 ? ToJson(new {
                     success = false,
@@ -79,7 +80,7 @@ internal partial class HaloPsaMcpTools {
         [Description("Client ID (0 = no client)")] int? clientId = null,
         [Description("Site ID (0 = no site)")] int? siteId = null) =>
         Invoke<UpsertTimesheetEventResult>(bus, appConfig,
-            new UpsertTimesheetEventQuery(new TimesheetEventRequest(
+            new UpsertTimesheetEventCommand(new TimesheetEventRequest(
                 Id: id,
                 TicketId: ticketId,
                 AgentId: agentId is not (null or 0) ? agentId : null,
@@ -109,8 +110,8 @@ internal partial class HaloPsaMcpTools {
         [Description("Shift start time in UTC ISO 8601 (e.g. 2026-03-04T15:30:00Z for 7:30 AM Pacific)")] string? startTime = null,
         [Description("Shift end time in UTC ISO 8601 (e.g. 2026-03-04T23:30:00Z for 3:30 PM Pacific)")] string? endTime = null,
         [Description("Timezone offset in minutes from UTC. Pacific Standard=480, Pacific Daylight=420")] int utcOffset = 480) =>
-        InvokeJson<CreateTimesheetQuery, CreateTimesheetResult>(bus, appConfig,
-            new CreateTimesheetQuery(agentId, date, startTime, endTime, utcOffset),
+        InvokeJson<CreateTimesheetCommand, CreateTimesheetResult>(bus, appConfig,
+            new CreateTimesheetCommand(agentId, date, startTime, endTime, utcOffset),
             r => r.Data);
 
     [McpServerTool]

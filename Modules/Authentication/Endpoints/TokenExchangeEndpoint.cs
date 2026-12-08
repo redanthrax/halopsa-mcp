@@ -9,8 +9,8 @@ namespace HaloPsaMcp.Modules.Authentication.Endpoints;
 /// <summary>
 /// OAuth 2.1 token endpoint. Supports two grants:
 /// - authorization_code: completes the PKCE flow and issues an opaque MCP session token (mcp_xxx).
-/// - refresh_token: rotates the MCP access and refresh tokens of an existing session and
-///   refreshes the underlying HaloPSA tokens when they are due.
+/// - refresh_token: refreshes the underlying HaloPSA tokens behind an existing MCP session and
+///   returns the same mcp_ token with a renewed expires_in.
 /// In both cases the HaloPSA access/refresh tokens stay server-side.
 /// </summary>
 internal static class TokenExchangeEndpoint {
@@ -155,6 +155,8 @@ internal static class TokenExchangeEndpoint {
             });
         }
 
+        // One-time-use rotation: the supplied refresh_token is now invalid; client
+        // must use the new value we return.
         var redemption = await tokenStorage.RedeemRefreshTokenAsync(refresh_token).ConfigureAwait(false);
         if (redemption is not { Status: RefreshRedemptionStatus.Rotated, Tokens: { } tokens, Session: { } session }) {
             switch (redemption.Status) {

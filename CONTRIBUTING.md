@@ -60,6 +60,7 @@ The app fails at startup with `MissingPreBuiltTypesException` if a handler has n
 1. **Fork** the repository and create a branch from `master`.
 2. **Keep scope focused** — one logical change per pull request.
 3. **Match existing style** — nullable enabled, file-scoped namespaces where used, minimal comments.
+   Warnings fail the build. Fix them rather than suppressing; if a rule truly doesn't fit, scope the suppression as narrowly as possible and give the reason.
 4. **Add tests** for security-sensitive or non-trivial logic (`SqlGuard`, auth, SQL builders, handlers).
 5. **Update README.md** when adding tools, env vars, or deployment changes.
 6. **Run the test suite** before opening a PR:

@@ -217,7 +217,9 @@ public class HaloPsaClient {
 
         if (elements.Count > 0) {
             var first = elements[0];
-            if (first.TryGetProperty("rows", out var rowsElement)) {
+            if (first.TryGetProperty("rows", out var rowsElement) ||
+                (first.TryGetProperty("report", out var report) && report.ValueKind == JsonValueKind.Object &&
+                 report.TryGetProperty("rows", out rowsElement))) {
                 rows = JsonSerializer.Deserialize<List<Dictionary<string, object>>>(rowsElement.GetRawText())
                     ?? new List<Dictionary<string, object>>();
             }

@@ -1,4 +1,5 @@
 using HaloPsaMcp.Modules.Mcp;
+using ModelContextProtocol.AspNetCore;
 using Xunit;
 
 namespace HaloPsaMcp.Tests;
@@ -36,5 +37,19 @@ public class McpHttpTransportConfigurationTests : IDisposable {
         Environment.SetEnvironmentVariable("HALOPSA_TOKEN_STORE_BACKEND", "redis");
         Environment.SetEnvironmentVariable("MCP_HTTP_STATELESS", "0");
         Assert.False(McpHttpTransportConfiguration.ResolveStateless());
+    }
+
+    [Fact]
+    public void Session_mode_is_stateless_for_redis_backend() {
+        Environment.SetEnvironmentVariable("MCP_HTTP_STATELESS", null);
+        Environment.SetEnvironmentVariable("HALOPSA_TOKEN_STORE_BACKEND", "redis");
+        Assert.Equal(HttpServerSessionMode.Stateless, McpHttpTransportConfiguration.ResolveSessionMode());
+    }
+
+    [Fact]
+    public void Session_mode_serves_new_protocol_clients_when_stateful() {
+        Environment.SetEnvironmentVariable("MCP_HTTP_STATELESS", null);
+        Environment.SetEnvironmentVariable("HALOPSA_TOKEN_STORE_BACKEND", "file");
+        Assert.Equal(HttpServerSessionMode.StatefulForInitializeClients, McpHttpTransportConfiguration.ResolveSessionMode());
     }
 }

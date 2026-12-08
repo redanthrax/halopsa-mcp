@@ -11,11 +11,21 @@ internal static class McpHttpTransportConfiguration {
 
     internal static void Configure(HttpServerTransportOptions options) {
         McpServerSetup.ConfigureHttpSessionInstructions(options);
-        options.Stateless = ResolveStateless();
-        if (!options.Stateless) {
-            options.IdleTimeout = ResolveIdleTimeout();
+        options.SessionMode = ResolveSessionMode();
+        if (options.SessionMode != HttpServerSessionMode.Stateless && ResolveIdleTimeout() is { } idleTimeout) {
+            // The SDK marks every stateful-session option obsolete; this override only applies to pre-2026-07-28 clients.
+#pragma warning disable MCP9006
+            options.IdleTimeout = idleTimeout;
+#pragma warning restore MCP9006
         }
     }
+
+    /// <summary>
+    /// Stateless serves every request independently. Otherwise clients using the initialize
+    /// handshake get a session and clients on the 2026-07-28 revision or later are served statelessly.
+    /// </summary>
+    internal static HttpServerSessionMode ResolveSessionMode() =>
+        ResolveStateless() ? HttpServerSessionMode.Stateless : HttpServerSessionMode.StatefulForInitializeClients;
 
     /// <summary>
     /// When true, each POST /mcp is handled independently (no Mcp-Session-Id affinity).
@@ -42,11 +52,8 @@ internal static class McpHttpTransportConfiguration {
             "redis",
             StringComparison.OrdinalIgnoreCase);
 
-    private static TimeSpan ResolveIdleTimeout() {
+    private static TimeSpan? ResolveIdleTimeout() {
         var raw = Environment.GetEnvironmentVariable("MCP_HTTP_IDLE_TIMEOUT_MINUTES");
-        if (int.TryParse(raw, out var minutes) && minutes > 0) {
-            return TimeSpan.FromMinutes(minutes);
-        }
-        return TimeSpan.FromHours(2);
+        return int.TryParse(raw, out var minutes) && minutes > 0 ? TimeSpan.FromMinutes(minutes) : null;
     }
 }

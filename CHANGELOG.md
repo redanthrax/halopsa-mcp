@@ -32,6 +32,11 @@ All notable changes to this project are documented here. Version numbers match [
 - README: the Helm chart is installed from a checkout of the release tag (it isn't published to a chart repository)
 
 ### Fixed
+- **Security:** the OAuth rate limiter gave every caller-chosen `client_id` or `Bearer` value its own bucket, so one client could bypass it by varying them. It now always keys on the client IP, split further only by a registered `client_id`
+- **Security:** HTTP mode no longer serves the desktop status page `/`, which scanned every session on each anonymous request and revealed whether anyone was signed in. `/login` returns a static "reconnect your connector" page instead of starting a login whose session no client could use
+- **Security:** `/metrics` is no longer served without `MCP_METRICS_TOKEN`, and the token check is constant-time
+- **Security:** HaloPSA endpoints are logged without query strings or line breaks, so search terms in `halopsa_api_call` paths don't reach logs and can't forge log lines; the `resource` parameter logged by `/authorize` is cleaned the same way
+- HaloPSA responses larger than 32 MB are refused instead of being buffered whole
 - **Security:** `--http` now refuses to start with open client registration and no redirect allowlist. The startup check promised in SECURITY.md never ran, so a default deployment let anyone register a client with their own redirect URI and phish users into issuing MCP tokens to it. Set `MCP_DCR_ALLOWED_REDIRECT_URIS` or `MCP_DCR_INITIAL_ACCESS_TOKEN`; `MCP_DCR_ALLOW_ANY_REDIRECT=1` skips the check for local testing
 - **Security:** `/authorize` enforces `MCP_DCR_ALLOWED_REDIRECT_URIS` too, so tightening it cuts off clients registered before the change
 - `halopsa_query` reported "0 rows" for every result: HaloPSA returns the rows under `report.rows`, and only a top-level `rows` was read. Both shapes are read now, which also fixes `halopsa_get_contract_utilisation`'s hours

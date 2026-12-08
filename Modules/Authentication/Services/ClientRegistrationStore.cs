@@ -171,7 +171,8 @@ internal sealed class ClientRegistrationStore : IDisposable {
         try {
             json = _protector.Unprotect(raw);
         } catch (System.Security.Cryptography.CryptographicException) {
-            json = raw;
+            _logger.LogWarning("Client registrations at {Path} could not be decrypted with the current key ring; ignoring them", _filePath);
+            return;
         }
 
         var loaded = JsonSerializer.Deserialize<ConcurrentDictionary<string, RegisteredClient>>(json);

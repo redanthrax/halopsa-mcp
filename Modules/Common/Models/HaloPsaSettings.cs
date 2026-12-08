@@ -1,6 +1,6 @@
 namespace HaloPsaMcp.Modules.Common.Models;
 
-public class HaloPsaSettings {
+internal class HaloPsaSettings {
     public string Url { get; set; } = string.Empty;
     public string ClientId { get; set; } = string.Empty;
     public string? ClientSecret { get; set; }

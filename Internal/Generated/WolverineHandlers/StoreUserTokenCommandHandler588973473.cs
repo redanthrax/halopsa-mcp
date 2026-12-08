@@ -7,7 +7,7 @@ namespace Internal.Generated.WolverineHandlers
 {
     // START: StoreUserTokenCommandHandler588973473
     [global::System.CodeDom.Compiler.GeneratedCode("JasperFx", "1.0.0")]
-    internal sealed class StoreUserTokenCommandHandler588973473 : Wolverine.Runtime.Handlers.MessageHandler
+    public sealed class StoreUserTokenCommandHandler588973473 : Wolverine.Runtime.Handlers.MessageHandler
     {
         private readonly HaloPsaMcp.Modules.Authentication.Services.McpAuthenticationService _mcpAuthenticationService;
         private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor _httpContextAccessor;

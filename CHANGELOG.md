@@ -10,6 +10,7 @@ All notable changes to this project are documented here. Version numbers match [
 - CodeQL code scanning (C# and GitHub Actions, `security-and-quality` queries) on PRs, master and weekly
 - `dotnet format` cleanup (unused usings, braces) and small analyzer fixes; build warnings down from ~1,550 to ~1,420
 - Wolverine handler code is pre-generated (`TypeLoadMode.Static`, `scripts/wolverine-codegen.sh`) instead of compiled with Roslyn at runtime; `WolverineFx.RuntimeCompilation` removed. CI fails if the generated code is stale
+- Types are `internal` except Wolverine's required public surface (handlers, messages, middleware and the services their signatures expose); CS1591 is off for this application. Build warnings down to ~120
 
 ### Documentation
 - README: the Helm chart is installed from a checkout of the release tag (it isn't published to a chart repository)

@@ -3,7 +3,7 @@ namespace HaloPsaMcp.Modules.Common.Models;
 /// <summary>
 /// Runtime overrides for URLs discovered at startup (e.g. ephemeral OAuth port in stdio mode).
 /// </summary>
-public static class AppConfigRuntime {
+internal static class AppConfigRuntime {
     /// <summary>
     /// When set, used instead of <see cref="AppConfig.PublicBaseUrl"/> for login links and OAuth callbacks.
     /// </summary>

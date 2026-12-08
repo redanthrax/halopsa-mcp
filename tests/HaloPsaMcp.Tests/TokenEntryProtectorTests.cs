@@ -26,13 +26,10 @@ public class TokenEntryProtectorTests {
     }
 
     [Fact]
-    public void Unprotect_reads_legacy_plaintext_json() {
-        var protector = new TokenEntryProtector(DataProtectionProvider.Create("HaloPsaMcp.Tests.Legacy"));
+    public void Unprotect_rejects_plaintext_json() {
+        var protector = new TokenEntryProtector(DataProtectionProvider.Create("HaloPsaMcp.Tests.Plaintext"));
         const string plaintext = """{"access_token":"plain","refresh_token":"","expires_at":999,"mcp_refresh_token":"mcr"}""";
-        var restored = protector.Unprotect(plaintext);
-        Assert.NotNull(restored);
-        Assert.Equal("plain", restored!.AccessToken);
-        Assert.Equal("mcr", restored.LegacyMcpRefreshToken);
-        Assert.True(restored.IsLegacy);
+
+        Assert.Null(protector.Unprotect(plaintext));
     }
 }

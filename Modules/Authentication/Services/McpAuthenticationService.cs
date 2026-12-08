@@ -1,3 +1,5 @@
+using System.Security.Claims;
+
 namespace HaloPsaMcp.Modules.Authentication.Services;
 
 /// <summary>
@@ -36,6 +38,9 @@ public class McpAuthenticationService {
         context.Items[HaloPsaTokenContextKey] = haloPsaToken;
         context.Items[HaloPsaRefreshContextKey] = refreshToken;
         context.Items[HaloPsaExpiryContextKey] = expiresAt;
+        // The MCP SDK binds stateful sessions to this claim and rejects other callers with 403.
+        context.User = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.NameIdentifier, sessionId)], authenticationType: "McpBearer"));
     }
 
     public string? GetSessionIdFromContext(HttpContext context) =>

@@ -16,10 +16,11 @@ internal partial class HaloPsaMcpTools {
         IMessageBus bus,
         [Description("Timesheet ID")] int id,
         [Description("Agent ID (0 = omit, uses current user context)")] int agentId = 0,
-        [Description("Date to retrieve (UTC ISO 8601, e.g. 2026-03-02T00:00:00Z)")] string? date = null) =>
+        [Description("Date to retrieve (UTC ISO 8601, e.g. 2026-03-02T00:00:00Z)")] string? date = null,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<GetTimesheetQuery, GetTimesheetResult>(bus, appConfig,
             new GetTimesheetQuery(id, agentId != 0 ? agentId : null, string.IsNullOrEmpty(date) ? null : date),
-            r => r.Data);
+            r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description(HaloPsaMcpConstants.HalopsaUpdateTimesheetDescription)]
@@ -33,7 +34,8 @@ internal partial class HaloPsaMcpTools {
         [Description("Submit timesheet for manager approval")] bool submitApproval = false,
         [Description("Approve the timesheet (manager action)")] bool approve = false,
         [Description("Reject the timesheet (manager action)")] bool reject = false,
-        [Description("Revert a previously submitted approval")] bool revertApproval = false) =>
+        [Description("Revert a previously submitted approval")] bool revertApproval = false,
+        CancellationToken cancellationToken = default) =>
         Invoke<UpdateTimesheetResult>(bus, appConfig,
             new UpdateTimesheetCommand(id, utcOffset, startTime, endTime, submitApproval, approve, reject, revertApproval),
             r => !r.Exists
@@ -49,7 +51,7 @@ internal partial class HaloPsaMcpTools {
                             : reject ? $"Timesheet #{id} rejected"
                             : revertApproval ? $"Timesheet #{id} approval reverted"
                             : $"Timesheet #{id} updated"
-                }));
+                }), cancellationToken);
 
     [McpServerTool]
     [Description(HaloPsaMcpConstants.HalopsaListTimesheetEventsDescription)]
@@ -58,11 +60,12 @@ internal partial class HaloPsaMcpTools {
         IMessageBus bus,
         [Description("Start datetime in UTC ISO 8601 (e.g. 2026-03-05T00:00:00Z)")] string? startDate = null,
         [Description("End datetime in UTC ISO 8601 (e.g. 2026-03-06T00:00:00Z)")] string? endDate = null,
-        [Description("Filter by agent ID (0 = current user's entries)")] int agentId = 0) =>
+        [Description("Filter by agent ID (0 = current user's entries)")] int agentId = 0,
+        CancellationToken cancellationToken = default) =>
         Invoke<ListTimesheetEventsResult>(bus, appConfig,
             new ListTimesheetEventsQuery(startDate, endDate, agentId != 0 ? agentId : null),
             r => TrimmedJson(r.Data, ["timesheetevents", "events", "items", "results", "data", "value"],
-                HaloPsaMcpConstants.TimesheetEventSummaryFields));
+                HaloPsaMcpConstants.TimesheetEventSummaryFields), cancellationToken);
 
     [McpServerTool]
     [Description(HaloPsaMcpConstants.HalopsaUpsertTimesheetEventDescription)]
@@ -78,7 +81,8 @@ internal partial class HaloPsaMcpTools {
         [Description("Note / description for this time entry")] string? note = null,
         [Description("Subject / title for this time entry")] string? subject = null,
         [Description("Client ID (0 = no client)")] int? clientId = null,
-        [Description("Site ID (0 = no site)")] int? siteId = null) =>
+        [Description("Site ID (0 = no site)")] int? siteId = null,
+        CancellationToken cancellationToken = default) =>
         Invoke<UpsertTimesheetEventResult>(bus, appConfig,
             new UpsertTimesheetEventCommand(new TimesheetEventRequest(
                 Id: id,
@@ -98,7 +102,7 @@ internal partial class HaloPsaMcpTools {
                 message = id == 0
                     ? $"Timesheet event created{(r.EventId.HasValue ? $" (ID: {r.EventId})" : "")}"
                     : $"Timesheet event #{id} updated"
-            }));
+            }), cancellationToken);
 
     [McpServerTool]
     [Description(HaloPsaMcpConstants.HalopsaCreateTimesheetDescription)]
@@ -109,21 +113,23 @@ internal partial class HaloPsaMcpTools {
         [Description("Date of the timesheet day in UTC ISO 8601 (e.g. 2026-03-04T00:00:00Z)")] string date,
         [Description("Shift start time in UTC ISO 8601 (e.g. 2026-03-04T15:30:00Z for 7:30 AM Pacific)")] string? startTime = null,
         [Description("Shift end time in UTC ISO 8601 (e.g. 2026-03-04T23:30:00Z for 3:30 PM Pacific)")] string? endTime = null,
-        [Description("Timezone offset in minutes from UTC. Pacific Standard=480, Pacific Daylight=420")] int utcOffset = 480) =>
+        [Description("Timezone offset in minutes from UTC. Pacific Standard=480, Pacific Daylight=420")] int utcOffset = 480,
+        CancellationToken cancellationToken = default) =>
         InvokeJson<CreateTimesheetCommand, CreateTimesheetResult>(bus, appConfig,
             new CreateTimesheetCommand(agentId, date, startTime, endTime, utcOffset),
-            r => r.Data);
+            r => r.Data, cancellationToken);
 
     [McpServerTool]
     [Description(HaloPsaMcpConstants.HalopsaDeleteTimesheetEventDescription)]
     public static Task<string> HalopsaDeleteTimesheetEvent(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("Timesheet event ID to delete")] int id) =>
+        [Description("Timesheet event ID to delete")] int id,
+        CancellationToken cancellationToken = default) =>
         Invoke<DeleteTimesheetEventResult>(bus, appConfig, new DeleteTimesheetEventCommand(id),
             r => ToJson(new {
                 success = true,
                 event_id = r.Id,
                 message = $"Timesheet event #{r.Id} deleted"
-            }));
+            }), cancellationToken);
 }

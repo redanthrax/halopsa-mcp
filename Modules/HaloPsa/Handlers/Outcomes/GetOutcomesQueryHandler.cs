@@ -8,10 +8,11 @@ public static class GetOutcomesQueryHandler {
     public static async Task<GetOutcomesResult> Handle(
         GetOutcomesQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor) {
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken) {
         _ = query;
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
-        var result = await client.GetAsync<JsonElement>("/api/Outcome", null).ConfigureAwait(false);
+        var result = await client.GetAsync<JsonElement>("/api/Outcome", null, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new GetOutcomesResult(result);
     }
 }

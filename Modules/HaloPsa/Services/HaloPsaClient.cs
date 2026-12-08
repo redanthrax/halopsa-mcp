@@ -30,7 +30,7 @@ public class HaloPsaClient {
         _logger = logger;
     }
 
-    public async Task<string> GetAccessTokenAsync() {
+    public async Task<string> GetAccessTokenAsync(CancellationToken cancellationToken = default) {
         if (string.IsNullOrEmpty(_config.DirectToken)) {
             throw new InvalidOperationException(
                 "No user token available. Complete the OAuth flow before calling HaloPSA APIs.");
@@ -45,7 +45,8 @@ public class HaloPsaClient {
                 _config.DirectToken,
                 _config.DirectRefreshToken,
                 _config.DirectTokenExpiresAt.Value,
-                _config.OnTokenRefreshed).ConfigureAwait(false);
+                _config.OnTokenRefreshed,
+                cancellationToken).ConfigureAwait(false);
             _config.DirectToken = refreshed.AccessToken;
             _config.DirectRefreshToken = refreshed.RefreshToken;
             _config.DirectTokenExpiresAt = refreshed.ExpiresAt;
@@ -59,7 +60,7 @@ public class HaloPsaClient {
     /// </summary>
     public async Task<int> ProbeAsync(string endpoint, CancellationToken cancellationToken = default) {
         try {
-            var token = await GetAccessTokenAsync().ConfigureAwait(false);
+            var token = await GetAccessTokenAsync(cancellationToken).ConfigureAwait(false);
             var url = BuildUrl(endpoint, new Dictionary<string, string> { ["count"] = "1", ["page_size"] = "1" });
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -84,7 +85,7 @@ public class HaloPsaClient {
     /// </summary>
     public async Task<int> ProbePostAsync(string endpoint, object body, CancellationToken cancellationToken = default) {
         try {
-            var token = await GetAccessTokenAsync().ConfigureAwait(false);
+            var token = await GetAccessTokenAsync(cancellationToken).ConfigureAwait(false);
             var url = BuildUrl(endpoint, null);
             using var request = new HttpRequestMessage(HttpMethod.Post, url);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -104,7 +105,7 @@ public class HaloPsaClient {
     }
 
     public async Task<T> GetAsync<T>(string endpoint, Dictionary<string, string>? queryParams = null, CancellationToken cancellationToken = default) {
-        var token = await GetAccessTokenAsync().ConfigureAwait(false);
+        var token = await GetAccessTokenAsync(cancellationToken).ConfigureAwait(false);
         var url = BuildUrl(endpoint, queryParams);
 
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
@@ -115,14 +116,15 @@ public class HaloPsaClient {
 
         var sw = Stopwatch.StartNew();
         var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        var responseBytes = await LogAndReadResponseAsync("GET", endpoint, response, sw).ConfigureAwait(false);
+        var responseBytes = await LogAndReadResponseAsync("GET", endpoint, response, sw, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         return JsonSerializer.Deserialize<T>(responseBytes)
             ?? throw new InvalidOperationException("Invalid API response");
     }
 
-    public async Task<T> PostAsync<T>(string endpoint, object body, Dictionary<string, string>? queryParams = null) {
-        var token = await GetAccessTokenAsync().ConfigureAwait(false);
+    public async Task<T> PostAsync<T>(
+        string endpoint, object body, Dictionary<string, string>? queryParams = null, CancellationToken cancellationToken = default) {
+        var token = await GetAccessTokenAsync(cancellationToken).ConfigureAwait(false);
         var url = BuildUrl(endpoint, queryParams);
         var bodyJson = JsonSerializer.Serialize(body);
         var bodyBytes = Encoding.UTF8.GetByteCount(bodyJson);
@@ -135,15 +137,16 @@ public class HaloPsaClient {
         _logger?.HaloPsaRequestWithBody("POST", endpoint, bodyBytes);
 
         var sw = Stopwatch.StartNew();
-        var response = await _httpClient.SendAsync(request).ConfigureAwait(false);
-        var responseBytes = await LogAndReadResponseAsync("POST", endpoint, response, sw, bodyBytes).ConfigureAwait(false);
+        var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        var responseBytes = await LogAndReadResponseAsync("POST", endpoint, response, sw, bodyBytes, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         return JsonSerializer.Deserialize<T>(responseBytes)
             ?? throw new InvalidOperationException("Invalid API response");
     }
 
-    public async Task<T> PutAsync<T>(string endpoint, object body, Dictionary<string, string>? queryParams = null) {
-        var token = await GetAccessTokenAsync().ConfigureAwait(false);
+    public async Task<T> PutAsync<T>(
+        string endpoint, object body, Dictionary<string, string>? queryParams = null, CancellationToken cancellationToken = default) {
+        var token = await GetAccessTokenAsync(cancellationToken).ConfigureAwait(false);
         var url = BuildUrl(endpoint, queryParams);
         var bodyJson = JsonSerializer.Serialize(body);
         var bodyBytes = Encoding.UTF8.GetByteCount(bodyJson);
@@ -156,15 +159,16 @@ public class HaloPsaClient {
         _logger?.HaloPsaRequestWithBody("PUT", endpoint, bodyBytes);
 
         var sw = Stopwatch.StartNew();
-        var response = await _httpClient.SendAsync(request).ConfigureAwait(false);
-        var responseBytes = await LogAndReadResponseAsync("PUT", endpoint, response, sw, bodyBytes).ConfigureAwait(false);
+        var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        var responseBytes = await LogAndReadResponseAsync("PUT", endpoint, response, sw, bodyBytes, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         return JsonSerializer.Deserialize<T>(responseBytes)
             ?? throw new InvalidOperationException("Invalid API response");
     }
 
-    public async Task DeleteAsync(string endpoint, Dictionary<string, string>? queryParams = null) {
-        var token = await GetAccessTokenAsync().ConfigureAwait(false);
+    public async Task DeleteAsync(
+        string endpoint, Dictionary<string, string>? queryParams = null, CancellationToken cancellationToken = default) {
+        var token = await GetAccessTokenAsync(cancellationToken).ConfigureAwait(false);
         var url = BuildUrl(endpoint, queryParams);
 
         using var request = new HttpRequestMessage(HttpMethod.Delete, url);
@@ -174,13 +178,13 @@ public class HaloPsaClient {
         _logger?.HaloPsaRequest("DELETE", endpoint);
 
         var sw = Stopwatch.StartNew();
-        var response = await _httpClient.SendAsync(request).ConfigureAwait(false);
-        _ = await LogAndReadResponseAsync("DELETE", endpoint, response, sw).ConfigureAwait(false);
+        var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        _ = await LogAndReadResponseAsync("DELETE", endpoint, response, sw, cancellationToken: cancellationToken).ConfigureAwait(false);
         // For DELETE, we don't return content, just ensure success
     }
 
     public async Task<QueryResult> ExecuteQueryAsync(string sql, CancellationToken cancellationToken = default) {
-        var token = await GetAccessTokenAsync().ConfigureAwait(false);
+        var token = await GetAccessTokenAsync(cancellationToken).ConfigureAwait(false);
         var url = BuildUrl("/api/Report", null);
         var bodyJson = JsonSerializer.Serialize(new object[] { new { _loadreportonly = true, sql } });
         var bodyBytes = Encoding.UTF8.GetByteCount(bodyJson);
@@ -195,7 +199,7 @@ public class HaloPsaClient {
 
         var sw = Stopwatch.StartNew();
         var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        var rawText = await LogAndReadResponseTextAsync("POST", "/api/Report", response, sw, bodyBytes).ConfigureAwait(false);
+        var rawText = await LogAndReadResponseTextAsync("POST", "/api/Report", response, sw, bodyBytes, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         var raw = JsonSerializer.Deserialize<JsonElement>(rawText);
 
@@ -233,11 +237,13 @@ public class HaloPsaClient {
         };
     }
 
-    public async Task<JsonElement> MakeApiCallAsync(string endpoint, string method, object? body = null, Dictionary<string, string>? queryParams = null) {
+    public async Task<JsonElement> MakeApiCallAsync(
+        string endpoint, string method, object? body = null, Dictionary<string, string>? queryParams = null,
+        CancellationToken cancellationToken = default) {
         return method.ToUpperInvariant() switch {
-            "GET" => await GetAsync<JsonElement>(endpoint, queryParams).ConfigureAwait(false),
-            "POST" => await PostAsync<JsonElement>(endpoint, body ?? new { }, queryParams).ConfigureAwait(false),
-            "PUT" => await PutAsync<JsonElement>(endpoint, body ?? new { }, queryParams).ConfigureAwait(false),
+            "GET" => await GetAsync<JsonElement>(endpoint, queryParams, cancellationToken).ConfigureAwait(false),
+            "POST" => await PostAsync<JsonElement>(endpoint, body ?? new { }, queryParams, cancellationToken).ConfigureAwait(false),
+            "PUT" => await PutAsync<JsonElement>(endpoint, body ?? new { }, queryParams, cancellationToken).ConfigureAwait(false),
             _ => throw new NotSupportedException($"HTTP method {method} is not supported")
         };
     }
@@ -258,9 +264,9 @@ public class HaloPsaClient {
 
     private async Task<byte[]> LogAndReadResponseAsync(
         string method, string endpoint, HttpResponseMessage response,
-        Stopwatch sw, int requestBytes = 0) {
+        Stopwatch sw, int requestBytes = 0, CancellationToken cancellationToken = default) {
 
-        var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+        var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
         sw.Stop();
 
         if (!response.IsSuccessStatusCode) {
@@ -276,9 +282,9 @@ public class HaloPsaClient {
 
     private async Task<string> LogAndReadResponseTextAsync(
         string method, string endpoint, HttpResponseMessage response,
-        Stopwatch sw, int requestBytes = 0) {
+        Stopwatch sw, int requestBytes = 0, CancellationToken cancellationToken = default) {
 
-        var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         sw.Stop();
 
         if (!response.IsSuccessStatusCode) {

@@ -10,7 +10,8 @@ public static class ListClientsQueryHandler
     public static async Task<ListClientsResult> Handle(
         ListClientsQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor)
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken)
     {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
         var queryParams = new Dictionary<string, string>
@@ -23,7 +24,7 @@ public static class ListClientsQueryHandler
             queryParams["search"] = query.Search;
         }
 
-        var result = await client.GetAsync<JsonElement>("/api/Client", queryParams).ConfigureAwait(false);
+        var result = await client.GetAsync<JsonElement>("/api/Client", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new ListClientsResult(result);
     }
 }

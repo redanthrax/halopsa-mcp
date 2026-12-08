@@ -9,7 +9,8 @@ public static class ApiCallQueryHandler
     public static async Task<ApiCallResult> Handle(
         ApiCallQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor)
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken)
     {
         ApiEndpointGuard.Validate(query.Endpoint, query.Method);
 
@@ -20,7 +21,7 @@ public static class ApiCallQueryHandler
             bodyObj = JsonSerializer.Deserialize<object>(query.Body);
         }
 
-        var result = await client.MakeApiCallAsync(query.Endpoint, query.Method, bodyObj).ConfigureAwait(false);
+        var result = await client.MakeApiCallAsync(query.Endpoint, query.Method, bodyObj, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new ApiCallResult(result);
     }
 }

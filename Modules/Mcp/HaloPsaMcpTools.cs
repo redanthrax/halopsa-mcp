@@ -16,10 +16,11 @@ internal partial class HaloPsaMcpTools {
     private static readonly JsonSerializerOptions IndentedJsonOptions = HaloPsaMcpConstants.IndentedJsonOptions;
 
     private static async Task<string> Invoke<TResult>(
-        IMessageBus bus, AppConfig appConfig, object message, Func<TResult, string> render)
+        IMessageBus bus, AppConfig appConfig, object message, Func<TResult, string> render,
+        CancellationToken cancellationToken)
         where TResult : class {
         try {
-            var result = await bus.InvokeAsync<TResult>(message).ConfigureAwait(false);
+            var result = await bus.InvokeAsync<TResult>(message, cancellationToken).ConfigureAwait(false);
             return render(result);
         } catch (UnauthorizedAccessException) {
             return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
@@ -27,10 +28,11 @@ internal partial class HaloPsaMcpTools {
     }
 
     private static Task<string> InvokeJson<TQuery, TResult>(
-        IMessageBus bus, AppConfig appConfig, TQuery query, Func<TResult, JsonElement> select)
+        IMessageBus bus, AppConfig appConfig, TQuery query, Func<TResult, JsonElement> select,
+        CancellationToken cancellationToken)
         where TQuery : class
         where TResult : class =>
-        Invoke<TResult>(bus, appConfig, query, r => ToJson(select(r)));
+        Invoke<TResult>(bus, appConfig, query, r => ToJson(select(r)), cancellationToken);
 
     private static string ToJson(object value) => JsonSerializer.Serialize(value, IndentedJsonOptions);
 

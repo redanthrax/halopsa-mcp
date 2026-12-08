@@ -30,7 +30,8 @@ public class UpdateTicketCommandHandlerTests {
         await UpdateTicketCommandHandler.Handle(
             new UpdateTicketCommand(new UpdateTicketRequest(Id: 99, Summary: "s", UserId: 5)),
             fixture.Factory,
-            fixture.ContextAccessor);
+            fixture.ContextAccessor,
+            CancellationToken.None);
 
         Assert.Equal(["GET /api/Users/5", "POST /api/Tickets"], paths);
         var ticket = JsonElement.Parse(handler.LastRequestBody!)[0];
@@ -49,7 +50,8 @@ public class UpdateTicketCommandHandlerTests {
         await UpdateTicketCommandHandler.Handle(
             new UpdateTicketCommand(new UpdateTicketRequest(Id: 99, Summary: "s", ClientId: 7, SiteId: 8, UserId: 5)),
             fixture.Factory,
-            fixture.ContextAccessor);
+            fixture.ContextAccessor,
+            CancellationToken.None);
 
         var ticket = JsonElement.Parse(handler.LastRequestBody!)[0];
         Assert.Equal(7, ticket.GetProperty("client_id").GetInt32());
@@ -70,7 +72,8 @@ public class UpdateTicketCommandHandlerTests {
         await UpdateTicketCommandHandler.Handle(
             new UpdateTicketCommand(new UpdateTicketRequest(Id: 99, Summary: "s")),
             fixture.Factory,
-            fixture.ContextAccessor);
+            fixture.ContextAccessor,
+            CancellationToken.None);
 
         Assert.Equal(["POST /api/Tickets"], paths);
     }

@@ -9,7 +9,8 @@ public static class ListRequestTypesQueryHandler
     public static async Task<ListRequestTypesResult> Handle(
         ListRequestTypesQuery query,
         HaloPsaClientFactory factory,
-        IHttpContextAccessor contextAccessor)
+        IHttpContextAccessor contextAccessor,
+        CancellationToken cancellationToken)
     {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
         var queryParams = new Dictionary<string, string>();
@@ -18,7 +19,7 @@ public static class ListRequestTypesQueryHandler
             queryParams["visible_only"] = "true";
         }
 
-        var result = await client.GetAsync<JsonElement>("/api/RequestType", queryParams).ConfigureAwait(false);
+        var result = await client.GetAsync<JsonElement>("/api/RequestType", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
         return new ListRequestTypesResult(result);
     }
 }

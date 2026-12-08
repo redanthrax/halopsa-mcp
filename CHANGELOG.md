@@ -18,12 +18,14 @@ All notable changes to this project are documented here. Version numbers match [
 - `ITokenStore` is async end to end: the Redis backend no longer makes blocking calls on the request path, and active-session counts use one batched `MGET` instead of a blocking round-trip per session. CI runs the Redis store tests against a real Redis
 - `Program.cs` reduced to mode selection; HTTP and stdio hosts share one registration path (`Modules/Hosting`)
 - CI smoke-tests the built image in HTTP mode (`/health`, `/ready`, OAuth metadata, 401 on `/mcp`) and stdio mode (`tools/list`, stdout carries only JSON-RPC)
+- CI collects line coverage (coverlet; generated code excluded) and posts a per-area table to the job summary
 - `TreatWarningsAsErrors` is on (NuGet vulnerability warnings excepted; CI's package scan gates those)
 
 ### Documentation
 - README: the Helm chart is installed from a checkout of the release tag (it isn't published to a chart repository)
 
 ### Fixed
+- Flaky tests: classes that set the same environment variables (`MCP_HTTP_STATELESS`, the DCR settings) ran in parallel; all tests that change process-wide state now share one serial collection
 - Raw SQL text reached production logs: HTTP mode enables Debug for the HaloPSA namespace and the full query was logged at Debug. It's now logged at Trace; Information keeps only the length and hash
 - HTTP mode without stateless (the default for the file token backend) refused MCP clients on the 2026-07-28 protocol revision with `-32022`; it now gives initialize-handshake clients a session and serves newer clients statelessly (`HttpServerSessionMode.StatefulForInitializeClients`). `MCP_HTTP_IDLE_TIMEOUT_MINUTES` now only applies when set
 - `halopsa_update_ticket` with `user_id` always failed: it queried non-existent `FAULTS` columns and cast `JsonElement` values with `Convert.ToInt32`. It now reads the user's `client_id`/`site_id` from `/api/Users/{id}`

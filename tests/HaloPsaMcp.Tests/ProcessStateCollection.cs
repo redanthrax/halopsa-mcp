@@ -3,8 +3,9 @@ using Xunit;
 
 namespace HaloPsaMcp.Tests;
 
-[CollectionDefinition("TokenStoreRuntime", DisableParallelization = true)]
-public sealed class TokenStoreRuntimeCollection;
+// Tests that change process-wide state (environment variables, TokenStoreRuntime) must not run in parallel.
+[CollectionDefinition("ProcessState", DisableParallelization = true)]
+public sealed class ProcessStateCollection;
 
 internal static class TokenStoreRuntimeTestReset {
     internal sealed class Scope : IDisposable {

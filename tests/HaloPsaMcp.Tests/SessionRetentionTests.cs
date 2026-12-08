@@ -7,7 +7,7 @@ using Xunit;
 
 namespace HaloPsaMcp.Tests;
 
-[Collection("TokenStoreRuntime")]
+[Collection("ProcessState")]
 public class SessionRetentionTests {
     private static FileTokenStore CreateStore(string path) {
         var config = new AppConfig {

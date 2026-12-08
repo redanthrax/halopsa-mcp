@@ -89,7 +89,7 @@ Use the same image/binary for all three; only environment variables and surround
          "args": [
            "--distribution", "Ubuntu",
            "bash", "-c",
-           "cd /path/to/halopsa-mcp && exec ./bin/Debug/net10.0/HaloPsaMcp"
+           "cd /path/to/halopsa-mcp && exec ./bin/Debug/net11.0/HaloPsaMcp"
          ]
        }
      }
@@ -435,7 +435,7 @@ Use `halopsa_get_schema` to see example queries for joining these tables.
 
 ## Requirements
 
-- .NET 10.0 SDK (for local development)
+- .NET 11.0 SDK (for local development)
 - HaloPSA instance with OAuth client registered
 
 ## Contributing

@@ -128,6 +128,10 @@ jobs:
             cosign sign --yes "${tag}@${DIGEST}"
           done
 
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '11.0.x'
+
       - name: Generate CycloneDX SBOM
         run: |
           dotnet tool install --global CycloneDX --version 6.2.0

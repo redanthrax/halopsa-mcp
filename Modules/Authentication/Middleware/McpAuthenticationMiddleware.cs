@@ -78,14 +78,14 @@ internal class McpAuthenticationMiddleware {
             !string.IsNullOrWhiteSpace(entry.RefreshToken)) {
             try {
                 await tokenRefresher.EnsureFreshAsync(
-                    token,
-                    token,
+                    entry.SessionId,
+                    entry.SessionId,
                     entry.AccessToken,
                     entry.RefreshToken,
                     entry.ExpiresAt,
                     onRefreshed: null,
                     context.RequestAborted).ConfigureAwait(false);
-                entry = await tokenStorage.GetTokenAsync(token, context.RequestAborted).ConfigureAwait(false) ?? entry;
+                entry = await tokenStorage.GetSessionAsync(entry.SessionId, context.RequestAborted).ConfigureAwait(false) ?? entry;
             } catch (HttpRequestException ex) when (HaloPsaResponseSanitizer.IsTokenRefreshFailure(ex)) {
                 sw.Stop();
                 _logger.AuthRefreshFailed(hint, LogValue.Clean(context.Request.Path), sw.ElapsedMilliseconds);
@@ -97,7 +97,7 @@ internal class McpAuthenticationMiddleware {
         }
 
         authService.StoreSessionInContext(
-            context, token, entry.AccessToken, entry.RefreshToken, entry.ExpiresAt);
+            context, entry.SessionId, entry.AccessToken, entry.RefreshToken, entry.ExpiresAt);
 
         await _next(context).ConfigureAwait(false);
     }

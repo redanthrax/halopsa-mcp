@@ -56,7 +56,7 @@ public class HaloPsaTokenRefresherTests {
                 NullLogger<FileTokenStore>.Instance);
 
             var expiredAccess = DateTimeOffset.UtcNow.AddHours(-1).ToUnixTimeMilliseconds();
-            var (mcpToken, _) = await store.CreateSessionAsync("old_access", "halo_refresh", expiredAccess);
+            var issued = await store.CreateSessionAsync("old_access", "halo_refresh", expiredAccess);
 
             var baseConfig = new HaloPsaConfig {
                 Url = config.HaloPsa.Url,
@@ -70,8 +70,8 @@ public class HaloPsaTokenRefresherTests {
                 NullLogger<HaloPsaTokenRefresher>.Instance);
 
             var tasks = Enumerable.Range(0, 8).Select(_ => refresher.EnsureFreshAsync(
-                mcpToken,
-                mcpToken,
+                issued.SessionId,
+                issued.SessionId,
                 "old_access",
                 "halo_refresh",
                 expiredAccess,
@@ -83,7 +83,7 @@ public class HaloPsaTokenRefresherTests {
             Assert.All(results, r => Assert.Equal("new_access", r.AccessToken));
             Assert.All(results, r => Assert.Equal("new_refresh", r.RefreshToken));
 
-            var stored = await store.GetTokenAsync(mcpToken);
+            var stored = await store.GetTokenAsync(issued.AccessToken);
             Assert.NotNull(stored);
             Assert.Equal("new_access", stored.AccessToken);
             Assert.Equal("new_refresh", stored.RefreshToken);
@@ -134,9 +134,9 @@ public class HaloPsaTokenRefresherTests {
                 NullLogger<FileTokenStore>.Instance);
 
             var expiredAccess = DateTimeOffset.UtcNow.AddHours(-1).ToUnixTimeMilliseconds();
-            var (mcpToken, _) = await store.CreateSessionAsync("old_access", "halo_refresh", expiredAccess);
+            var issued = await store.CreateSessionAsync("old_access", "halo_refresh", expiredAccess);
             var freshExpiry = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds();
-            await store.UpdateSessionTokensAsync(mcpToken, "already_fresh", "still_valid_refresh", freshExpiry);
+            await store.UpdateSessionTokensAsync(issued.SessionId, "already_fresh", "still_valid_refresh", freshExpiry);
 
             var baseConfig = new HaloPsaConfig {
                 Url = config.HaloPsa.Url,
@@ -150,8 +150,8 @@ public class HaloPsaTokenRefresherTests {
                 NullLogger<HaloPsaTokenRefresher>.Instance);
 
             var result = await refresher.EnsureFreshAsync(
-                mcpToken,
-                mcpToken,
+                issued.SessionId,
+                issued.SessionId,
                 "old_access",
                 "halo_refresh",
                 expiredAccess,
@@ -201,7 +201,7 @@ public class HaloPsaTokenRefresherTests {
                 NullLogger<FileTokenStore>.Instance);
 
             var expiredAccess = DateTimeOffset.UtcNow.AddHours(-1).ToUnixTimeMilliseconds();
-            var (mcpToken, _) = await store.CreateSessionAsync("old_access", "halo_refresh", expiredAccess);
+            var issued = await store.CreateSessionAsync("old_access", "halo_refresh", expiredAccess);
 
             var baseConfig = new HaloPsaConfig {
                 Url = config.HaloPsa.Url,
@@ -216,16 +216,16 @@ public class HaloPsaTokenRefresherTests {
 
             var ex = await Assert.ThrowsAsync<HaloPsaApiException>(() =>
                 refresher.EnsureFreshAsync(
-                    mcpToken,
-                    mcpToken,
+                    issued.SessionId,
+                    issued.SessionId,
                     "old_access",
                     "halo_refresh",
                     expiredAccess,
                     onRefreshed: null));
 
             Assert.Contains("Token refresh failed (400)", ex.Message, StringComparison.Ordinal);
-            Assert.False(await store.IsValidSessionAsync(mcpToken));
-            Assert.Null(await store.GetTokenAsync(mcpToken));
+            Assert.False(await store.IsValidSessionAsync(issued.AccessToken));
+            Assert.Null(await store.GetTokenAsync(issued.AccessToken));
         } finally {
             try { Directory.Delete(tempDir, recursive: true); } catch { }
         }

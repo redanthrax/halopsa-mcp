@@ -1,0 +1,15 @@
+using System.Diagnostics.CodeAnalysis;
+
+[assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.Authentication.Models.UserTokenEntry", Justification = "Exposed by public Wolverine handler signatures.")]
+[assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.Authentication.Services.ITokenStore", Justification = "Exposed by public Wolverine handler signatures.")]
+[assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.Authentication.Services.McpAuthenticationService", Justification = "Exposed by public Wolverine handler signatures.")]
+[assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.HaloPsa.Models.AddActionRequest", Justification = "Exposed by public Wolverine handler signatures.")]
+[assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.HaloPsa.Models.CreateTicketRequest", Justification = "Exposed by public Wolverine handler signatures.")]
+[assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.HaloPsa.Models.HaloPsaConfig", Justification = "Exposed by public Wolverine handler signatures.")]
+[assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.HaloPsa.Models.TimesheetEventRequest", Justification = "Exposed by public Wolverine handler signatures.")]
+[assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.HaloPsa.Models.UpdateTicketRequest", Justification = "Exposed by public Wolverine handler signatures.")]
+[assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaClient", Justification = "Exposed by public Wolverine handler signatures.")]
+[assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaClientFactory", Justification = "Exposed by public Wolverine handler signatures.")]
+[assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaTokenRefresher", Justification = "Exposed by public Wolverine handler signatures.")]
+[assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.HaloPsa.Services.QueryResult", Justification = "Exposed by public Wolverine handler signatures.")]
+[assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.HaloPsa.Services.ReportColumn", Justification = "Exposed by public Wolverine handler signatures.")]

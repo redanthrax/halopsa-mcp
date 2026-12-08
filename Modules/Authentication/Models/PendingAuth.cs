@@ -5,7 +5,7 @@ namespace HaloPsaMcp.Modules.Authentication.Models;
 /// <summary>
 /// Tracks a pending OAuth authorization flow, including PKCE verifier and client redirect info.
 /// </summary>
-public class PendingAuth : IExpiring {
+internal class PendingAuth : IExpiring {
     public required string HaloPsaVerifier { get; init; }
     public required string ClientRedirectUri { get; init; }
     public string? ClientState { get; init; }

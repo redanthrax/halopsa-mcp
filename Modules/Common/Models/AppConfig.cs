@@ -6,7 +6,7 @@ namespace HaloPsaMcp.Modules.Common.Models;
 /// <summary>
 /// Application configuration loaded from environment variables
 /// </summary>
-public class AppConfig {
+internal class AppConfig {
     public HaloPsaSettings HaloPsa { get; set; } = new();
     public required string AuthBaseUrl { get; init; }
     /// <summary>

@@ -8,7 +8,7 @@ namespace HaloPsaMcp.Modules.Authentication.Services;
 /// Redis-backed <see cref="ITokenStore"/> for multi-replica HTTP/Kubernetes deployments.
 /// Session payloads are encrypted with DataProtection before write (TLS + network policy still required).
 /// </summary>
-public sealed class RedisTokenStore : ITokenStore {
+internal sealed class RedisTokenStore : ITokenStore {
     private const int MaxSessions = 5000;
     private const string SessionKeyPrefix = "halopsa:mcp:session:";
     private const string RefreshKeyPrefix = "halopsa:mcp:refresh:";

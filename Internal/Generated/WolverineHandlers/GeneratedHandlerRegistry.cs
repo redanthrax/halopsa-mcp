@@ -5,7 +5,7 @@ namespace Internal.Generated.WolverineHandlers
 {
     // START: GeneratedHandlerRegistry
     [global::System.CodeDom.Compiler.GeneratedCode("JasperFx", "1.0.0")]
-    internal sealed class GeneratedHandlerRegistry : Wolverine.Runtime.Handlers.HandlerRegistry
+    public sealed class GeneratedHandlerRegistry : Wolverine.Runtime.Handlers.HandlerRegistry
     {
         public override System.Type[] HandlerTypes()
         {
@@ -24,7 +24,7 @@ namespace Internal.Generated.WolverineHandlers
     // START: AotRoots
     // Native AOT rooting companion (jasperfx#743). Generated code is only ever reached reflectively, so without these roots ILC trims it and TypeLoadMode.Static finds nothing.
     [global::System.CodeDom.Compiler.GeneratedCode("JasperFx", "1.0.0")]
-    internal sealed class AotRoots
+    public sealed class AotRoots
     {
         [global::System.Runtime.CompilerServices.ModuleInitializer]
         [global::System.Diagnostics.CodeAnalysis.DynamicDependency(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All, typeof(global::Internal.Generated.WolverineHandlers.GeneratedHandlerRegistry))]

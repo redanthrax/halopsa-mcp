@@ -11,7 +11,7 @@ namespace HaloPsaMcp.Modules.Authentication.Services;
 /// File-backed JSON at {TokenStorePath dir}/clients.json, encrypted with DataProtection.
 /// Prunes idle clients and evicts oldest-unused before returning 503 at capacity.
 /// </summary>
-public sealed class ClientRegistrationStore : IDisposable {
+internal sealed class ClientRegistrationStore : IDisposable {
     private const int MaxClients = 1000;
     private static readonly TimeSpan IdleTtl = TimeSpan.FromDays(30);
 

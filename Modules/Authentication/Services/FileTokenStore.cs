@@ -12,7 +12,7 @@ namespace HaloPsaMcp.Modules.Authentication.Services;
 /// File-backed <see cref="ITokenStore"/> for single-instance deployments (stdio, Docker,
 /// single-replica Kubernetes). Encrypts tokens.json at rest via DataProtection.
 /// </summary>
-public sealed class FileTokenStore : ITokenStore {
+internal sealed class FileTokenStore : ITokenStore {
     private const int MaxSessions = 5000;
 
     private readonly string _tokenFilePath;

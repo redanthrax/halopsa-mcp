@@ -5,6 +5,9 @@ All notable changes to this project are documented here. Version numbers match [
 ## [Unreleased]
 
 ### Changed
+- **Security:** the release workflow scans the arm64 image too (only amd64 was scanned, though both were pushed), and installs and runs the CycloneDX tool before logging in to Docker Hub rather than after
+- **Security:** both Dockerfile base images are pinned by digest as well as tag (Dependabot keeps them current)
+- **Security:** the Helm NetworkPolicy no longer allows egress to the cloud metadata endpoint by default (`networkPolicy.allowImds`); it allows Redis egress when `halopsa.tokenStore.backend=redis`, and the ingress controller namespace is configurable (`networkPolicy.ingressNamespace`)
 - The Helm chart defaults `dcrAllowedRedirectUris` to the Claude callbacks and adds `dcrAllowAnyRedirect`
 - docker-compose defaults `MCP_ALLOW_OPEN_DCR` to 0 (1 silently overrode a configured initial access token) and publishes on 127.0.0.1 only
 - `scripts/local-mcp.sh` runs the working tree as a local stdio MCP server in Docker for testing against a real tenant (see CONTRIBUTING)

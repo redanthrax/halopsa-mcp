@@ -5,6 +5,7 @@ using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Tests.TestDoubles;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace HaloPsaMcp.Tests;
@@ -29,7 +30,7 @@ internal static class HaloPsaTestHelpers {
             Factory = factory;
         }
 
-        public static async Task<Fixture> CreateAsync(StubHttpHandler handler) {
+        public static async Task<Fixture> CreateAsync(StubHttpHandler handler, ILoggerFactory? loggerFactory = null) {
             var tempDir = Path.Combine(Path.GetTempPath(), "halopsa-mcp-tests-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tempDir);
             var tokenPath = Path.Combine(tempDir, "tokens.json");
@@ -73,7 +74,7 @@ internal static class HaloPsaTestHelpers {
                 tokenStorage,
                 new SingleHttpClientFactory(httpClient),
                 refresher,
-                NullLogger<HaloPsaClientFactory>.Instance);
+                loggerFactory ?? NullLoggerFactory.Instance);
 
             return new Fixture(tempDir, tokenStorage, handler, factory);
         }

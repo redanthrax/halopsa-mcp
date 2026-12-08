@@ -276,12 +276,12 @@ static void MapHealthEndpoints(WebApplication app, DateTime startedAt) {
 
 static int ProbePort(int preferred) {
     try {
-        var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, preferred);
+        using var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, preferred);
         probe.Start();
         probe.Stop();
         return preferred;
     } catch (System.Net.Sockets.SocketException) {
-        var fallback = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        using var fallback = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
         fallback.Start();
         var port = ((System.Net.IPEndPoint)fallback.LocalEndpoint).Port;
         fallback.Stop();

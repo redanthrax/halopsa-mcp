@@ -56,8 +56,8 @@ internal static class CallbackEndpoint {
         }
 
         try {
-            var response = await httpClient.PostAsync(
-                tokenUrl, new FormUrlEncodedContent(parameters)).ConfigureAwait(false);
+            using var form = new FormUrlEncodedContent(parameters);
+            using var response = await httpClient.PostAsync(tokenUrl, form).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode) {
                 var errorBytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
                 logger.LogError(

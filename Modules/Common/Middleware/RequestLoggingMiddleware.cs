@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using HaloPsaMcp.Modules.Common.Security;
 
 namespace HaloPsaMcp.Modules.Common.Middleware;
 
@@ -46,8 +47,8 @@ internal class RequestLoggingMiddleware {
 
             _logger.Log(level,
                 "HTTP {Method} {Path} → {StatusCode} | req={RequestBytes}B res={ResponseBytes}B elapsed={ElapsedMs}ms",
-                context.Request.Method,
-                context.Request.Path,
+                LogValue.Clean(context.Request.Method),
+                LogValue.Clean(context.Request.Path),
                 statusCode,
                 requestBytes,
                 responseBytes,

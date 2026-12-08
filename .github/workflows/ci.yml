@@ -95,6 +95,13 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Container smoke test
+        run: .github/scripts/container-smoke.sh halopsa-mcp:ci-scan
+
+      - name: Container log
+        if: failure()
+        run: cat container.log || true
+
       - name: Trivy image scan
         id: trivy
         continue-on-error: true

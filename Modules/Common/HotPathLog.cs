@@ -57,4 +57,7 @@ internal static partial class HotPathLog {
 
     [LoggerMessage(EventId = 1306, Level = LogLevel.Error, Message = "HaloPSA {Operation} failed | status={StatusCode} bodyBytes={BodyBytes} elapsed={ElapsedMs}ms")]
     public static partial void HaloPsaFailure(this ILogger logger, string operation, int statusCode, int bodyBytes, long elapsedMs);
+
+    [LoggerMessage(EventId = 1307, Level = LogLevel.Warning, Message = "HaloPSA {Operation} rejected | status={StatusCode} body={Body}")]
+    public static partial void HaloPsaFailureBody(this ILogger logger, string operation, int statusCode, string body);
 }

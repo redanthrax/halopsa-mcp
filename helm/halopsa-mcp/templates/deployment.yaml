@@ -70,8 +70,6 @@ spec:
         {{- end }}
         - name: HALOPSA_DPKEY_DIR
           value: {{ .Values.halopsa.dpKeyDir | quote }}
-        - name: HALOPSA_REDIRECT_URI
-          value: "{{ .Values.halopsa.authBaseUrl }}/callback"
         - name: LOG_FORMAT
           value: {{ .Values.logFormat | quote }}
         - name: MCP_READY_VERBOSE

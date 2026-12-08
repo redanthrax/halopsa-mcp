@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using HaloPsaMcp.Modules.Authentication.Models;
+using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Models;
-using HaloPsaMcp.Modules.Authentication.Services;
 
 namespace HaloPsaMcp.Modules.Authentication.Endpoints;
 

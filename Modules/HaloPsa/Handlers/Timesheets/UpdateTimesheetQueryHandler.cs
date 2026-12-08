@@ -19,12 +19,29 @@ public static class UpdateTimesheetQueryHandler {
 
         var doc = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(current.GetRawText()) ?? [];
 
-        if (query.StartTime != null) doc["start_time"] = JsonSerializer.Deserialize<JsonElement>($"\"{query.StartTime}\"");
-        if (query.EndTime != null) doc["end_time"] = JsonSerializer.Deserialize<JsonElement>($"\"{query.EndTime}\"");
-        if (query.SubmitApproval) doc["_submitapproval"] = JsonSerializer.Deserialize<JsonElement>("true");
-        if (query.Approve) doc["_approve"] = JsonSerializer.Deserialize<JsonElement>("true");
-        if (query.Reject) doc["_reject"] = JsonSerializer.Deserialize<JsonElement>("true");
-        if (query.RevertApproval) doc["_revertapproval"] = JsonSerializer.Deserialize<JsonElement>("true");
+        if (query.StartTime != null) {
+            doc["start_time"] = JsonSerializer.Deserialize<JsonElement>($"\"{query.StartTime}\"");
+        }
+
+        if (query.EndTime != null) {
+            doc["end_time"] = JsonSerializer.Deserialize<JsonElement>($"\"{query.EndTime}\"");
+        }
+
+        if (query.SubmitApproval) {
+            doc["_submitapproval"] = JsonSerializer.Deserialize<JsonElement>("true");
+        }
+
+        if (query.Approve) {
+            doc["_approve"] = JsonSerializer.Deserialize<JsonElement>("true");
+        }
+
+        if (query.Reject) {
+            doc["_reject"] = JsonSerializer.Deserialize<JsonElement>("true");
+        }
+
+        if (query.RevertApproval) {
+            doc["_revertapproval"] = JsonSerializer.Deserialize<JsonElement>("true");
+        }
 
         var payload = new[] { doc };
         var queryParams = new Dictionary<string, string> {

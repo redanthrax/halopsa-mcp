@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using HaloPsaMcp.Modules.HaloPsa.Queries.KnowledgeBase;
 using HaloPsaMcp.Modules.HaloPsa.Services;

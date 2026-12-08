@@ -13,8 +13,14 @@ public static class ListTimesheetEventsQueryHandler {
         var client = factory.CreateClientOrThrow(contextAccessor.HttpContext);
 
         var queryParams = new Dictionary<string, string>();
-        if (!string.IsNullOrEmpty(query.StartDate)) queryParams["start_date"] = query.StartDate;
-        if (!string.IsNullOrEmpty(query.EndDate)) queryParams["end_date"] = query.EndDate;
+        if (!string.IsNullOrEmpty(query.StartDate)) {
+            queryParams["start_date"] = query.StartDate;
+        }
+
+        if (!string.IsNullOrEmpty(query.EndDate)) {
+            queryParams["end_date"] = query.EndDate;
+        }
+
         if (query.AgentId.HasValue) {
             queryParams["agent_id"] = query.AgentId.Value.ToString(CultureInfo.InvariantCulture);
         }

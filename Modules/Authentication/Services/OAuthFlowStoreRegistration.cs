@@ -1,6 +1,5 @@
 using HaloPsaMcp.Modules.Common.Models;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 
 namespace HaloPsaMcp.Modules.Authentication.Services;

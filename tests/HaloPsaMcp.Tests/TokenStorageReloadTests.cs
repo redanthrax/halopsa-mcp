@@ -1,7 +1,6 @@
 using HaloPsaMcp.Modules.Authentication.Models;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
-using HaloPsaMcp.Modules.HaloPsa.Models;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -50,7 +49,9 @@ public class TokenStorageReloadTests
             {
                 await Task.Delay(100);
                 observed = a.GetDefaultToken();
-                if (observed is not null) break;
+                if (observed is not null) {
+                    break;
+                }
             }
 
             Assert.NotNull(observed);

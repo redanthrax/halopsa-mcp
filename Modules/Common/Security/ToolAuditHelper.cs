@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using HaloPsaMcp.Modules.Authentication.Services;
-using Microsoft.AspNetCore.Http;
 
 namespace HaloPsaMcp.Modules.Common.Security;
 

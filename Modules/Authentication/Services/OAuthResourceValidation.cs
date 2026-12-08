@@ -28,7 +28,7 @@ internal static class OAuthResourceValidation {
 
     internal static string NormalizeResourceUri(string resource) {
         var trimmed = resource.Trim();
-        return trimmed.EndsWith("/", StringComparison.Ordinal) && trimmed.Length > 1
+        return trimmed.EndsWith('/') && trimmed.Length > 1
             ? trimmed.TrimEnd('/')
             : trimmed;
     }

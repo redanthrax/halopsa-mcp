@@ -196,7 +196,7 @@ internal static class HaloPsaMcpConstants
 
         FOR PER-CLIENT BILLABLE HOURS / CONTRACT UTILISATION: do NOT hand-write SQL — call halopsa_get_contract_utilisation, which collapses the workflow into one tool call.
 
-        IMPORTANT: All datetimes are stored in UTC. The user is in Pacific Time (UTC-8 standard / UTC-7 DST). Always convert their local date references to a UTC range for WHERE clauses (e.g. user's 'today March 4' = UTC range 2026-03-04T08:00:00Z to 2026-03-05T07:59:59Z).
+        IMPORTANT: All datetimes are stored in UTC. Always convert the user's local date references to a UTC range for WHERE clauses (e.g. for a user at UTC-8, 'today March 4' = UTC range 2026-03-04T08:00:00Z to 2026-03-05T07:59:59Z). The server instructions name the organisation's time zone when one is configured.
 
         DEFAULT SCOPE: Unless the user specifies otherwise, scope queries to the current calendar month in UTC.
 
@@ -273,9 +273,9 @@ internal static class HaloPsaMcpConstants
     internal const string HalopsaCreateTimesheetDescription = $$"""
         Create a new HaloPSA timesheet day record for an agent. Use this when no timesheet record exists yet for a given date (i.e. halopsa_get_timesheet returns id=0).
 
-        agent_id is required. date must be the start of the day in UTC ISO 8601 (e.g. 2026-03-04T00:00:00Z). start_time and/or end_time are optional UTC ISO 8601 (e.g. 2026-03-04T15:30:00Z for 7:30 AM Pacific).
+        agent_id is required. date must be the start of the day in UTC ISO 8601 (e.g. 2026-03-04T00:00:00Z). start_time and/or end_time are optional UTC ISO 8601 (e.g. 2026-03-04T15:30:00Z).
 
-        Posts as [{"date":"2026-03-04T00:00:00.000Z","agent_id":5,"start_time":"2026-03-04T15:30:00.000Z"}] to POST /Timesheet?utcoffset=480. utcoffset is minutes from UTC (Pacific Standard=480, Pacific Daylight=420).
+        Posts as [{"date":"2026-03-04T00:00:00.000Z","agent_id":5,"start_time":"2026-03-04T15:30:00.000Z"}] to POST /Timesheet?utcoffset=<minutes>. utcoffset is minutes behind UTC (UTC-8 = 480, UTC+1 = -60); when omitted, the server uses its configured time zone for that date, or 0 (UTC).
 
         Returns the created timesheet object including the new ID.
 
@@ -287,7 +287,7 @@ internal static class HaloPsaMcpConstants
 
         IMPORTANT: The record must already exist. If you get error 'does not exist', use halopsa_create_timesheet first.
 
-        Fetches the current timesheet by ID, applies your changes, and posts it back. utcoffset is the user's timezone offset in minutes from UTC (Pacific Standard = 480, Pacific Daylight = 420). Set submit_approval=true to submit the timesheet for manager approval. start_time and end_time must be UTC ISO 8601 (e.g. 2026-03-02T15:30:00Z for 7:30 AM Pacific).
+        Fetches the current timesheet by ID, applies your changes, and posts it back. utcoffset is minutes behind UTC (UTC-8 = 480, UTC+1 = -60); when omitted, the server uses its configured time zone, or 0 (UTC). Set submit_approval=true to submit the timesheet for manager approval. start_time and end_time must be UTC ISO 8601 (e.g. 2026-03-02T15:30:00Z).
 
         {AuthNotice}
         """;
@@ -297,7 +297,7 @@ internal static class HaloPsaMcpConstants
 
         To create: omit id or set id=0. To update: provide the existing event id.
 
-        All datetimes must be in UTC ISO 8601 format (e.g. 2026-03-05T01:00:00Z). The user is in Pacific Time — convert their local times to UTC before calling. ticket_id links the entry to a ticket; timetaken is hours (e.g. 0.5 = 30 min).
+        All datetimes must be in UTC ISO 8601 format (e.g. 2026-03-05T01:00:00Z). Convert the user's local times to UTC before calling. ticket_id links the entry to a ticket; timetaken is hours (e.g. 0.5 = 30 min).
 
         {AuthNotice}
         """;
@@ -305,7 +305,7 @@ internal static class HaloPsaMcpConstants
     internal const string HalopsaListTimesheetEventsDescription = $"""
         List timesheet events (time entries) for a date range.
 
-        All datetimes in HaloPSA are UTC — convert Pacific Time to UTC before passing start_date/end_date.
+        All datetimes in HaloPSA are UTC — convert the user's local times to UTC before passing start_date/end_date.
 
         Returns event id, ticket_id, timetaken, start_date, end_date, note, and subject per entry. Use this to review logged time before creating or updating entries.
 

@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Security;
 using Wolverine;
+using HaloPsaMcp.Modules.Common;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Middleware;
 
@@ -17,12 +18,13 @@ public static class ToolAuditMiddleware {
         ITokenStore tokenStore,
         ILogger logger,
         CancellationToken cancellationToken) {
-        var messageType = envelope.Message?.GetType().Name ?? envelope.MessageType ?? "unknown";
-        var user = ToolAuditHelper.ResolveUserHint(httpAccessor?.HttpContext, tokenStore);
-        var traceId = Activity.Current?.TraceId.ToString() ?? "none";
-        logger.LogDebug(
-            "handler_audit user={User} handler={Handler} ts={Ts} traceId={TraceId} phase=start",
-            user, messageType, DateTimeOffset.UtcNow.ToString("O"), traceId);
+        if (logger.IsEnabled(LogLevel.Debug)) {
+            logger.HandlerAuditStart(
+                ToolAuditHelper.ResolveUserHint(httpAccessor?.HttpContext, tokenStore),
+                envelope.Message?.GetType().Name ?? envelope.MessageType ?? "unknown",
+                DateTimeOffset.UtcNow,
+                Activity.Current?.TraceId.ToString() ?? "none");
+        }
         await Task.CompletedTask.ConfigureAwait(false);
     }
 
@@ -31,11 +33,10 @@ public static class ToolAuditMiddleware {
         IHttpContextAccessor? httpAccessor,
         ITokenStore tokenStore,
         ILogger logger) {
-        var messageType = envelope.Message?.GetType().Name ?? envelope.MessageType ?? "unknown";
-        var user = ToolAuditHelper.ResolveUserHint(httpAccessor?.HttpContext, tokenStore);
-        var traceId = Activity.Current?.TraceId.ToString() ?? "none";
-        logger.LogInformation(
-            "handler_audit user={User} handler={Handler} ts={Ts} traceId={TraceId} status=ok",
-            user, messageType, DateTimeOffset.UtcNow.ToString("O"), traceId);
+        logger.HandlerAuditOk(
+            ToolAuditHelper.ResolveUserHint(httpAccessor?.HttpContext, tokenStore),
+            envelope.Message?.GetType().Name ?? envelope.MessageType ?? "unknown",
+            DateTimeOffset.UtcNow,
+            Activity.Current?.TraceId.ToString() ?? "none");
     }
 }

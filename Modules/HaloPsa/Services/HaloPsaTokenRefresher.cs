@@ -58,8 +58,9 @@ public sealed class HaloPsaTokenRefresher {
             return (accessToken, refreshToken, expiresAt);
         }
 
-        await using var distributedLock = await AcquireDistributedLockAsync(sessionLockKey, cancellationToken)
+        var distributedLock = await AcquireDistributedLockAsync(sessionLockKey, cancellationToken)
             .ConfigureAwait(false);
+        await using var _ = distributedLock.ConfigureAwait(false);
         var gate = _locks.GetOrAdd(sessionLockKey, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try {
@@ -174,11 +175,11 @@ public sealed class HaloPsaTokenRefresher {
             expiresAt);
     }
 
-    private async Task<IAsyncDisposable?> AcquireDistributedLockAsync(
+    private async Task<IAsyncDisposable> AcquireDistributedLockAsync(
         string sessionKey,
         CancellationToken cancellationToken) {
         if (_redis is null) {
-            return null;
+            return NoLock.Instance;
         }
 
         var db = _redis.GetDatabase();
@@ -196,7 +197,12 @@ public sealed class HaloPsaTokenRefresher {
         _logger.LogWarning(
             "Distributed refresh lock timeout; continuing with in-process lock | session={Hint}",
             SecretRedactor.Hint(sessionKey));
-        return null;
+        return NoLock.Instance;
+    }
+
+    private sealed class NoLock : IAsyncDisposable {
+        public static readonly NoLock Instance = new();
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private sealed class RedisRefreshLock(

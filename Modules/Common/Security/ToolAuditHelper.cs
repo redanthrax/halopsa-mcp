@@ -14,7 +14,7 @@ internal static class ToolAuditHelper {
             var json = JsonSerializer.Serialize(args);
             var hash = SHA256.HashData(Encoding.UTF8.GetBytes(json));
             return Convert.ToHexString(hash)[..16].ToLowerInvariant();
-        } catch {
+        } catch (Exception ex) when (ex is NotSupportedException or JsonException or InvalidOperationException) {
             return "unhashable";
         }
     }

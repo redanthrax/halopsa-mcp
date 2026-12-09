@@ -45,6 +45,7 @@ public sealed class WorkflowOptionsTests : IDisposable {
         WorkflowOptions.FromConfiguration(new ConfigurationBuilder().AddInMemoryCollection(values ?? []).Build());
 
     private Dictionary<string, string?> Configure(string rules) {
+        SetEnv(WorkflowOptions.EnabledEnv, "true");
         SetEnv(WorkflowOptions.ApiKeyEnv, "sk-test");
         SetEnv(WorkflowOptions.ClientSecretEnv, "secret");
         SetEnv("HALOPSA_WEBHOOK_SECRET", "hook");
@@ -57,7 +58,8 @@ public sealed class WorkflowOptionsTests : IDisposable {
     }
 
     [Fact]
-    public void Worker_is_off_without_an_api_key() {
+    public void Worker_is_off_without_the_opt_in() {
+        SetEnv(WorkflowOptions.EnabledEnv, null);
         SetEnv(WorkflowOptions.ApiKeyEnv, null);
         SetEnv(WorkflowOptions.ApiKeyEnv + "_FILE", null);
         McpRuntime.HostMode = McpHostMode.Http;
@@ -66,10 +68,38 @@ public sealed class WorkflowOptionsTests : IDisposable {
 
         Assert.False(options.Enabled);
         Assert.False(WorkflowOptions.WorkerConfigured);
+        Assert.False(WorkflowOptions.ApiKeyWithoutOptIn);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("false")]
+    public void A_stray_api_key_leaves_the_worker_off(string? enabled) {
+        SetEnv(WorkflowOptions.EnabledEnv, enabled);
+        SetEnv(WorkflowOptions.ApiKeyEnv, "sk-test");
+        SetEnv(WorkflowOptions.ClientSecretEnv, null);
+        McpRuntime.HostMode = McpHostMode.Http;
+
+        Assert.False(Load().Enabled);
+        Assert.False(WorkflowOptions.WorkerConfigured);
+        Assert.True(WorkflowOptions.ApiKeyWithoutOptIn);
+    }
+
+    [Fact]
+    public void Opting_in_without_a_key_fails_startup() {
+        SetEnv(WorkflowOptions.EnabledEnv, "TRUE");
+        SetEnv(WorkflowOptions.ApiKeyEnv, null);
+        SetEnv(WorkflowOptions.ApiKeyEnv + "_FILE", null);
+        McpRuntime.HostMode = McpHostMode.Http;
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Load());
+
+        Assert.Contains(WorkflowOptions.ApiKeyEnv, ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Worker_is_off_in_desktop_stdio_mode_even_with_a_key() {
+        SetEnv(WorkflowOptions.EnabledEnv, "true");
         SetEnv(WorkflowOptions.ApiKeyEnv, "sk-test");
         McpRuntime.HostMode = McpHostMode.DesktopStdio;
 
@@ -78,6 +108,7 @@ public sealed class WorkflowOptionsTests : IDisposable {
 
     [Fact]
     public void A_key_without_the_rest_fails_startup_listing_every_missing_setting() {
+        SetEnv(WorkflowOptions.EnabledEnv, "true");
         SetEnv(WorkflowOptions.ApiKeyEnv, "sk-test");
         SetEnv(WorkflowOptions.ClientSecretEnv, null);
         SetEnv("HALOPSA_WEBHOOK_SECRET", null);

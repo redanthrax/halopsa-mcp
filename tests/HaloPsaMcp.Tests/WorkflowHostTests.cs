@@ -48,6 +48,7 @@ public sealed class WorkflowHostTests : IAsyncLifetime {
         SetEnv("MCP_ENABLED_TOOLS", null);
         SetEnv("HALOPSA_READ_ONLY", null);
         SetEnv("HALOPSA_WEBHOOK_USERNAME", null);
+        SetEnv(WorkflowOptions.EnabledEnv, worker ? "true" : null);
         SetEnv(WorkflowOptions.ApiKeyEnv, worker ? "sk-test-not-used" : null);
         SetEnv(WorkflowOptions.ApiKeyEnv + "_FILE", null);
         SetEnv(WorkflowOptions.ClientIdEnv, "workflow-app");

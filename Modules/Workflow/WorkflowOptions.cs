@@ -8,6 +8,7 @@ namespace HaloPsaMcp.Modules.Workflow;
 
 internal sealed partial record WorkflowOptions {
     internal const string ApiKeyEnv = "ANTHROPIC_API_KEY";
+    internal const string EnabledEnv = "HALOPSA_WORKFLOW_ENABLED";
     internal const string ClientIdEnv = "HALOPSA_WORKFLOW_CLIENT_ID";
     internal const string ClientSecretEnv = "HALOPSA_WORKFLOW_CLIENT_SECRET";
     internal const string RulesFileEnv = "HALOPSA_WORKFLOW_RULES_FILE";
@@ -48,7 +49,12 @@ internal sealed partial record WorkflowOptions {
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromSeconds(10);
     public IReadOnlyList<WorkflowRule> Rules { get; init; } = [];
 
-    internal static bool WorkerConfigured => McpRuntime.HostMode == McpHostMode.Http && SecretEnv.IsSet(ApiKeyEnv);
+    internal static bool WorkerConfigured => McpRuntime.HostMode == McpHostMode.Http && OptedIn;
+
+    /// <summary>An Anthropic key is set but the worker wasn't turned on with <see cref="EnabledEnv"/>.</summary>
+    internal static bool ApiKeyWithoutOptIn => McpRuntime.HostMode == McpHostMode.Http && !OptedIn && SecretEnv.IsSet(ApiKeyEnv);
+
+    private static bool OptedIn => HttpStartupGuards.IsTruthy(Environment.GetEnvironmentVariable(EnabledEnv)?.Trim().ToLowerInvariant());
 
     internal static WorkflowOptions FromConfiguration(IConfiguration configuration) {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -65,6 +71,7 @@ internal sealed partial record WorkflowOptions {
             return value.Trim();
         }
 
+        var apiKey = Required(ApiKeyEnv, secret: true);
         var clientId = Required(ClientIdEnv);
         var clientSecret = Required(ClientSecretEnv, secret: true);
         var rulesFile = Required(RulesFileEnv);
@@ -86,7 +93,7 @@ internal sealed partial record WorkflowOptions {
 
         var options = new WorkflowOptions {
             Enabled = true,
-            ApiKey = SecretEnv.Get(ApiKeyEnv)!.Trim(),
+            ApiKey = apiKey,
             ClientId = clientId,
             ClientSecret = clientSecret,
             NoteOutcomeId = noteOutcome ?? 0,
@@ -105,7 +112,7 @@ internal sealed partial record WorkflowOptions {
         return problems.Count == 0
             ? options
             : throw new InvalidOperationException(
-                $"The workflow worker is on ({ApiKeyEnv} is set) but its configuration is invalid:\n- " + string.Join("\n- ", problems));
+                $"The workflow worker is on ({EnabledEnv}=true) but its configuration is invalid:\n- " + string.Join("\n- ", problems));
     }
 
     public override string ToString() => nameof(WorkflowOptions);

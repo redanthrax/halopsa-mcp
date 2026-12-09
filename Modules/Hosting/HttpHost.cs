@@ -4,6 +4,7 @@ using HaloPsaMcp.Modules.Common.Middleware;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.Common.Security;
 using HaloPsaMcp.Modules.Mcp;
+using HaloPsaMcp.Modules.Workflow;
 using Serilog;
 using HaloPsaMcp.Modules.HaloPsa.Endpoints;
 
@@ -18,6 +19,10 @@ internal static class HttpHost {
         Log.Information("MCP HTTP transport | sessionMode={SessionMode}", McpHttpTransportConfiguration.ResolveSessionMode());
         Log.Information("OAuth login: http://localhost:{Port}/login", appConfig.HttpPort);
         Log.Information("MCP endpoint: http://localhost:{Port}/mcp", appConfig.HttpPort);
+        if (WorkflowOptions.ApiKeyWithoutOptIn) {
+            Log.Information("{ApiKeyEnv} is set but {EnabledEnv} isn't true, so the workflow worker is off",
+                WorkflowOptions.ApiKeyEnv, WorkflowOptions.EnabledEnv);
+        }
 
         await app.RunAsync().ConfigureAwait(false);
         return 0;

@@ -16,7 +16,8 @@ COPY . ./
 
 # Build and publish the application
 ARG VERSION=0.0.0-dev
-RUN dotnet publish -c Release -o /app/publish --no-restore -p:Version="$VERSION"
+RUN v="$VERSION"; case "$v" in [0-9]*.[0-9]*.[0-9]*) ;; *) v=0.0.0-dev ;; esac; \
+    dotnet publish -c Release -o /app/publish --no-restore -p:Version="$v"
 
 # Runtime stage — alpine cuts ~100 MB vs the default debian image.
 # For .NET 11 Alpine, MCR publishes the rolling major.minor tag.

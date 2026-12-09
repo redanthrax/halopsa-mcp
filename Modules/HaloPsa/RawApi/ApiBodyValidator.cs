@@ -180,7 +180,7 @@ internal static class ApiBodyFlags {
             JsonObject obj => obj.Count > 0,
             _ => value.GetValueKind() switch {
                 JsonValueKind.True => true,
-                JsonValueKind.Number => !double.TryParse(value.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) || n != 0,
+                JsonValueKind.Number => !decimal.TryParse(value.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) || n != 0m,
                 JsonValueKind.String => value.GetValue<string>().Trim().ToLowerInvariant() is not ("" or "false" or "0" or "no"),
                 _ => false
             }

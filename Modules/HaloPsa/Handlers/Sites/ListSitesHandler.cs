@@ -1,8 +1,8 @@
 using System.Globalization;
-using System.Text.Json;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Sites;
 using HaloPsaMcp.Modules.HaloPsa.Services;
+using HaloPsaMcp.Modules.HaloPsa.Typed;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Handlers.Sites;
 
@@ -14,11 +14,13 @@ public static class ListSitesHandler {
         CancellationToken cancellationToken) {
         var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
         var queryParams = new Dictionary<string, string> {
-            ["client_id"] = query.ClientId.ToString(CultureInfo.InvariantCulture),
-            ["count"] = Math.Min(query.Count, 100).ToString(CultureInfo.InvariantCulture)
+            ["client_id"] = query.ClientId.ToString(CultureInfo.InvariantCulture)
         };
 
-        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, "/api/Site", queryParams, [HaloPsaCacheTags.Sites], cancellationToken).ConfigureAwait(false);
-        return new ListSitesResult(result);
+        var page = (await HaloPsaPaging.FetchAsync(
+                client, HaloPsaCacheTier.Reference, "/api/Site", queryParams, query.Count, [HaloPsaCacheTags.Sites], cancellationToken)
+            .ConfigureAwait(false))
+            .RecheckField("client_id", query.ClientId);
+        return new ListSitesResult(page.Rows, page.MoreAvailable, page.DroppedByRecheck);
     }
 }

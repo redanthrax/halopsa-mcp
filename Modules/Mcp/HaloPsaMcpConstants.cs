@@ -20,7 +20,6 @@ internal static class HaloPsaMcpConstants
     internal static readonly CompositeFormat AuthNetworkErrorFormat = CompositeFormat.Parse(AuthNetworkErrorTemplate);
     internal static readonly CompositeFormat AuthFailedFormat = CompositeFormat.Parse(AuthFailedTemplate);
     internal static readonly CompositeFormat ListLargeResponseWarningFormat = CompositeFormat.Parse(ListLargeResponseWarningTemplate);
-    internal static readonly CompositeFormat ActionsLargeResponseWarningFormat = CompositeFormat.Parse(ActionsLargeResponseWarningTemplate);
     internal static readonly string[] TicketSummaryFields = [
         "id", "faultid", "summary", "symptom", "details",
         "status_id", "status", "priority_id", "priority",
@@ -344,8 +343,6 @@ internal static class HaloPsaMcpConstants
                                                           "smaller TOP limits.";
     internal const string ListLargeResponseWarningTemplate = "WARNING: Large response ({0:F1}KB). " +
                                                               "Consider reducing count or adding filters.";
-    internal const string ActionsLargeResponseWarningTemplate = "WARNING: Large response ({0:F1}KB). " +
-                                                               "Consider reducing count or narrowing the ticket scope.";
     internal const string UnknownAgentName = "Unknown";
 
     // Auth status property names

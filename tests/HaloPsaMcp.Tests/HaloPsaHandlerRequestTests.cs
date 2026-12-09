@@ -1,8 +1,10 @@
 using System.Net;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using HaloPsaMcp.Modules.HaloPsa.Commands.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Commands.Timesheets;
+using HaloPsaMcp.Modules.HaloPsa.Handlers.Appointments;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Agents;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Appointments;
@@ -30,29 +32,29 @@ public class HaloPsaHandlerRequestTests {
     private sealed record Case(object Message, string Method, string Path, string[] Query, string[] Body, string Response = """[{"id":1}]""");
 
     private static readonly Dictionary<string, Case> Cases = new() {
-        ["agents"] = new(new ListAgentsQuery(5, "bob"), "GET", "/api/Agent", ["count=5", "search=bob"], []),
-        ["agents count cap"] = new(new ListAgentsQuery(500), "GET", "/api/Agent", ["count=100"], []),
+        ["agents"] = new(new ListAgentsQuery(5, "bob"), "GET", "/api/Agent", ["pageinate=true", "page_no=1", "page_size=5", "search=bob"], []),
+        ["agents page cap"] = new(new ListAgentsQuery(500), "GET", "/api/Agent", ["pageinate=true", "page_size=100"], []),
         ["appointments"] = new(new ListAppointmentsQuery(5, 7, "2026-01-01", "2026-01-02"), "GET", "/api/Appointment",
-            ["count=5", "agent_id=7", "start_date=2026-01-01", "end_date=2026-01-02"], []),
+            ["pageinate=true", "page_size=5", "agents=7", "start_date=2026-01-01", "end_date=2026-01-02"], []),
         ["asset"] = new(new GetAssetQuery(42), "GET", "/api/Asset/42", [], []),
         ["assets"] = new(new ListAssetsQuery(5, 9, "laptop"), "GET", "/api/Asset", ["pageinate=true", "page_no=1", "page_size=5", "client_id=9", "search=laptop"], []),
         ["client"] = new(new GetClientQuery(42), "GET", "/api/Client/42", [], []),
         ["clients"] = new(new ListClientsQuery(5, "acme"), "GET", "/api/Client", ["pageinate=true", "page_size=5", "search=acme"], []),
-        ["contracts"] = new(new ListContractsQuery(5, 9, "msa"), "GET", "/api/ClientContract", ["count=5", "client_id=9", "search=msa"], []),
+        ["contracts"] = new(new ListContractsQuery(5, 9, "msa"), "GET", "/api/ClientContract", ["pageinate=true", "page_size=5", "client_id=9", "search=msa"], []),
         ["kb article"] = new(new GetKbArticleQuery(42), "GET", "/api/KBArticle/42", [], []),
-        ["kb articles"] = new(new ListKbArticlesQuery(5, "vpn"), "GET", "/api/KBArticle", ["count=5", "search=vpn"], []),
+        ["kb articles"] = new(new ListKbArticlesQuery(5, "vpn"), "GET", "/api/KBArticle", ["pageinate=true", "page_size=5", "search=vpn"], []),
         ["opportunities"] = new(new ListOpportunitiesQuery(5, 9, "renewal"), "GET", "/api/Opportunities",
-            ["count=5", "client_id=9", "search=renewal"], []),
+            ["pageinate=true", "page_size=5", "client_id=9", "search=renewal"], []),
         ["report definition"] = new(new GetReportDefinitionQuery(42), "GET", "/api/Report/42", [], []),
-        ["reports"] = new(new ListReportsQuery(5), "GET", "/api/Report", ["count=5"], []),
+        ["reports"] = new(new ListReportsQuery(5, "sla"), "GET", "/api/Report", ["pageinate=true", "page_size=5", "search=sla"], []),
         ["surveys"] = new(new ListSurveysQuery(5, 11), "GET", "/api/Feedback", [], []),
         ["run report"] = new(new RunReportQuery(42, 10, "2026-01-01", "2026-01-31", null, 9), "GET", "/api/Report/42",
             ["loadreport=true", "reportingperiodstartdate=2026-01-01", "reportingperiodenddate=2026-01-31", "client_id=9"], [],
             Response: """{"id":42,"name":"Open tickets","report":{"loaded":true,"rows":[{"a":1}],"table_html":"<table/>"}}"""),
-        ["sites"] = new(new ListSitesQuery(9, 5), "GET", "/api/Site", ["client_id=9", "count=5"], []),
+        ["sites"] = new(new ListSitesQuery(9, 5), "GET", "/api/Site", ["client_id=9", "pageinate=true", "page_size=5"], []),
         ["users"] = new(new ListUsersQuery(5, 9, "ann"), "GET", "/api/Users", ["pageinate=true", "page_size=5", "client_id=9", "search=ann"], []),
         ["ticket"] = new(new GetTicketQuery(42), "GET", "/api/Tickets/42", [], []),
-        ["actions"] = new(new ListActionsQuery(11, 5), "GET", "/api/Actions", ["ticket_id=11", "count=5"], []),
+        ["actions"] = new(new ListActionsQuery(11, 5), "GET", "/api/Actions", ["ticket_id=11", "count=5", "pageinate=true", "page_size=5"], []),
         ["timesheet"] = new(new GetTimesheetQuery(42, 7, "2026-01-01"), "GET", "/api/Timesheet/42", ["agent_id=7", "date=2026-01-01"], []),
         ["timesheet events"] = new(new ListTimesheetEventsQuery("2026-01-01", "2026-01-02", 7), "GET", "/api/TimesheetEvent",
             ["start_date=2026-01-01", "end_date=2026-01-02", "agent_id=7"], []),
@@ -116,6 +118,35 @@ public class HaloPsaHandlerRequestTests {
         Assert.True(result.MoreAvailable);
         Assert.DoesNotContain("ticket_id", handler.LastRequest!.RequestUri!.Query, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Appointments_are_cut_to_the_limit_when_HaloPsa_ignores_paging_and_rechecked_by_agent() {
+        var rows = string.Join(',', Enumerable.Range(1, 30).Select(i => $$"""{"id":{{i}},"agent_id":{{(i == 2 ? 8 : 7)}}}"""));
+        var calls = 0;
+        var handler = new StubHttpHandler {
+            Responder = _ => {
+                calls++;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent($"[{rows}]", Encoding.UTF8, "application/json") };
+            }
+        };
+        await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
+
+        var result = (ListAppointmentsResult)(await InvokeHandlerAsync(new ListAppointmentsQuery(10, 7), fixture.Factory, fixture.ContextAccessor))!;
+
+        Assert.Equal(9, result.Rows.Count);
+        Assert.Equal(1, result.DroppedByRecheck);
+        Assert.True(result.MoreAvailable);
+        Assert.Equal(1, calls);
+    }
+
+    [Theory]
+    [InlineData("""{"id":1,"agent_id":7}""", true)]
+    [InlineData("""{"id":1,"agent_id":8}""", false)]
+    [InlineData("""{"id":1,"agent_id":8,"agents":[{"id":7}]}""", true)]
+    [InlineData("""{"id":1,"agent_id":8,"agents":[7]}""", true)]
+    [InlineData("""{"id":1}""", true)]
+    public void Appointment_agent_recheck_counts_attendees(string row, bool kept) =>
+        Assert.Equal(kept, ListAppointmentsHandler.ForAgent(JsonElement.Parse(row), 7));
 
     [Fact]
     public async Task Run_report_returns_the_rows_cut_to_the_limit_without_the_html() {

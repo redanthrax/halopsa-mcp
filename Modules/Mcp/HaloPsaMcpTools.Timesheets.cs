@@ -141,17 +141,17 @@ internal partial class HaloPsaMcpTools {
     public static Task<string> HalopsaListAppointments(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("Max appointments to return (1-100)")] int count = 25,
+        [Description("Most appointments to return (1-500, default 25)")] int limit = 25,
         [Description("Agent ID")] int? agent_id = null,
         [Description("Start datetime in UTC ISO 8601 (optional)")] string? start_date = null,
         [Description("End datetime in UTC ISO 8601 (optional)")] string? end_date = null,
         CancellationToken cancellationToken = default) =>
-        InvokeJson<ListAppointmentsQuery, ListAppointmentsResult>(
+        Invoke<ListAppointmentsResult>(
             bus, appConfig,
             new ListAppointmentsQuery(
-                Math.Clamp(count, 1, 100),
+                limit,
                 agent_id is > 0 ? agent_id : null,
                 string.IsNullOrEmpty(start_date) ? null : start_date,
                 string.IsNullOrEmpty(end_date) ? null : end_date),
-            r => r.Data, cancellationToken);
+            r => RenderRows("appointments", r, null), cancellationToken);
 }

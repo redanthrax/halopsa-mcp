@@ -1,8 +1,7 @@
-using System.Globalization;
-using System.Text.Json;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Agents;
 using HaloPsaMcp.Modules.HaloPsa.Services;
+using HaloPsaMcp.Modules.HaloPsa.Typed;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Handlers.Agents;
 
@@ -15,17 +14,16 @@ public static class ListAgentsQueryHandler
         CancellationToken cancellationToken)
     {
         var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
-        var queryParams = new Dictionary<string, string>
-        {
-            ["count"] = Math.Min(query.Count, 100).ToString(CultureInfo.InvariantCulture)
-        };
+        var queryParams = new Dictionary<string, string>();
 
         if (!string.IsNullOrEmpty(query.Search))
         {
             queryParams["search"] = query.Search;
         }
 
-        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, "/api/Agent", queryParams, [HaloPsaCacheTags.Collection("Agent")], cancellationToken).ConfigureAwait(false);
-        return new ListAgentsResult(result);
+        var page = await HaloPsaPaging.FetchAsync(
+            client, HaloPsaCacheTier.Reference, "/api/Agent", queryParams, query.Count, [HaloPsaCacheTags.Collection("Agent")], cancellationToken)
+            .ConfigureAwait(false);
+        return new ListAgentsResult(page.Rows, page.MoreAvailable, page.DroppedByRecheck);
     }
 }

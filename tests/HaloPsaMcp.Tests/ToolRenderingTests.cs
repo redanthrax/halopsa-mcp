@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using HaloPsaMcp.Modules.Mcp;
 using Xunit;
@@ -6,8 +5,6 @@ using Xunit;
 namespace HaloPsaMcp.Tests;
 
 public class ToolRenderingTests {
-    private static readonly CompositeFormat Warning = CompositeFormat.Parse("big ({0:F1}KB)");
-
     [Fact]
     public void TrimmedJson_unwraps_the_collection_and_keeps_only_allowed_fields() {
         var payload = JsonElement.Parse("""{"record_count":2,"tickets":[{"id":1,"summary":"a","secret":"x"},{"id":2,"summary":"b"}]}""");
@@ -19,19 +16,6 @@ public class ToolRenderingTests {
         Assert.Equal(2, rows.GetArrayLength());
         Assert.False(rows[0].TryGetProperty("secret", out _));
         Assert.Equal("a", rows[0].GetProperty("summary").GetString());
-    }
-
-    [Fact]
-    public void WithSizeWarning_leaves_small_responses_alone() =>
-        Assert.Equal("[]", HaloPsaMcpTools.WithSizeWarning("[]", Warning));
-
-    [Fact]
-    public void WithSizeWarning_appends_the_warning_past_the_threshold() {
-        var json = new string('x', 2048);
-
-        var result = HaloPsaMcpTools.WithSizeWarning(json, Warning, thresholdKb: 1);
-
-        Assert.Equal(json + "\n\nbig (2.0KB)", result);
     }
 
     [Theory]

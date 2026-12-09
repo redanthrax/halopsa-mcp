@@ -44,10 +44,10 @@ public class ListProjectsSqlTests {
     }
 
     [Theory]
-    [InlineData(0, 1)]
-    [InlineData(500, 100)]
-    [InlineData(25, 25)]
-    public void Count_is_clamped_1_to_100(int requested, int expected) {
+    [InlineData(0, 2)]
+    [InlineData(600, 501)]
+    [InlineData(25, 26)]
+    public void Limit_is_clamped_1_to_500_and_one_more_row_is_read_to_detect_more(int requested, int expected) {
         var sql = ListProjectsHandler.BuildSql(new ListProjectsQuery(Count: requested));
         Assert.Contains($"SELECT TOP {expected} ", sql, StringComparison.Ordinal);
     }

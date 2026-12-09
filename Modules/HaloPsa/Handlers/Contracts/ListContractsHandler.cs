@@ -1,8 +1,8 @@
 using System.Globalization;
-using System.Text.Json;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Contracts;
 using HaloPsaMcp.Modules.HaloPsa.Services;
+using HaloPsaMcp.Modules.HaloPsa.Typed;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Handlers.Contracts;
 
@@ -13,9 +13,7 @@ public static class ListContractsHandler {
         IHttpContextAccessor contextAccessor,
         CancellationToken cancellationToken) {
         var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
-        var queryParams = new Dictionary<string, string> {
-            ["count"] = Math.Min(query.Count, 100).ToString(CultureInfo.InvariantCulture)
-        };
+        var queryParams = new Dictionary<string, string>();
 
         if (query.ClientId.HasValue) {
             queryParams["client_id"] = query.ClientId.Value.ToString(CultureInfo.InvariantCulture);
@@ -25,7 +23,10 @@ public static class ListContractsHandler {
             queryParams["search"] = query.Search;
         }
 
-        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.List, "/api/ClientContract", queryParams, [HaloPsaCacheTags.Collection("ClientContract")], cancellationToken).ConfigureAwait(false);
-        return new ListContractsResult(result);
+        var page = (await HaloPsaPaging.FetchAsync(
+                client, HaloPsaCacheTier.List, "/api/ClientContract", queryParams, query.Count, [HaloPsaCacheTags.Collection("ClientContract")], cancellationToken)
+            .ConfigureAwait(false))
+            .RecheckField("client_id", query.ClientId);
+        return new ListContractsResult(page.Rows, page.MoreAvailable, page.DroppedByRecheck);
     }
 }

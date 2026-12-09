@@ -12,13 +12,16 @@ internal static class AppConfigRuntime {
     /// <summary>True when stdio mode bound an ephemeral port because the configured port was taken.</summary>
     public static bool PortFallbackActive { get; set; }
 
-    public static string ResolvePublicBaseUrl(AppConfig config) {
-        var url = EffectivePublicBaseUrl ?? config.PublicBaseUrl;
-        return url.TrimEnd('/');
-    }
+    public static string ResolvePublicBaseUrl(AppConfig config) =>
+        HasSeparatePublicBaseUrl(config) ? config.PublicBaseUrl.TrimEnd('/') : ResolveAuthBaseUrl(config);
 
     /// <summary>OAuth issuer and callback base URL (matches the listening port in stdio mode).</summary>
-    public static string ResolveAuthBaseUrl(AppConfig config) => ResolvePublicBaseUrl(config);
+    public static string ResolveAuthBaseUrl(AppConfig config) =>
+        (EffectivePublicBaseUrl ?? config.AuthBaseUrl).TrimEnd('/');
+
+    public static bool HasSeparatePublicBaseUrl(AppConfig config) =>
+        !string.IsNullOrWhiteSpace(config.PublicBaseUrl)
+        && !string.Equals(config.PublicBaseUrl.TrimEnd('/'), config.AuthBaseUrl.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
 
     public static string OAuthCallbackUrl(AppConfig config) =>
         $"{ResolveAuthBaseUrl(config)}/callback";

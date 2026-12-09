@@ -16,6 +16,9 @@ internal static class OAuthDiscovery {
     public static string ResolveMcpResourceUrl(AppConfig config) =>
         $"{AppConfigRuntime.ResolveAuthBaseUrl(config)}{McpEndpointPath}";
 
+    public static string ResolvePublicMcpResourceUrl(AppConfig config) =>
+        $"{AppConfigRuntime.ResolvePublicBaseUrl(config)}{McpEndpointPath}";
+
     public static string ProtectedResourceMetadataUrl(AppConfig config, bool pathSuffixed) {
         var baseUrl = AppConfigRuntime.ResolveAuthBaseUrl(config);
         return pathSuffixed

@@ -95,6 +95,18 @@ public sealed class CacheWebhookSetupTests : IAsyncLifetime {
     }
 
     [Fact]
+    public async Task Preview_targets_the_public_url_when_it_differs_from_the_auth_base_url() {
+        var client = await ClientAsync();
+        _halo = new FakeHaloWebhooks().Respond;
+        var split = new AppConfig { AuthBaseUrl = "http://localhost:3000", PublicBaseUrl = PublicUrl };
+
+        var preview = Serialize(await CacheWebhookSetup.SetupAsync(client, split, confirm: false, default));
+
+        Assert.Contains(WebhookUrl, preview, StringComparison.Ordinal);
+        Assert.DoesNotContain("localhost", preview, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Repairs_an_existing_webhook_and_adds_only_missing_events() {
         var client = await ClientAsync();
         var halo = new FakeHaloWebhooks();

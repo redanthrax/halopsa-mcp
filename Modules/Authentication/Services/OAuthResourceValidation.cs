@@ -12,10 +12,15 @@ internal static class OAuthResourceValidation {
             return true;
         }
 
-        return string.Equals(
-            NormalizeResourceUri(resource),
-            NormalizeResourceUri(ExpectedResource(config)),
-            StringComparison.OrdinalIgnoreCase);
+        var requested = NormalizeResourceUri(resource);
+        return AcceptedResources(config).Any(accepted => string.Equals(requested, accepted, StringComparison.OrdinalIgnoreCase));
+    }
+
+    internal static IReadOnlyList<string> AcceptedResources(AppConfig config) {
+        var canonical = NormalizeResourceUri(ExpectedResource(config));
+        return AppConfigRuntime.HasSeparatePublicBaseUrl(config)
+            ? [canonical, NormalizeResourceUri(OAuthDiscovery.ResolvePublicMcpResourceUrl(config))]
+            : [canonical];
     }
 
     internal static string BindResource(AppConfig config, string? requestedResource) {

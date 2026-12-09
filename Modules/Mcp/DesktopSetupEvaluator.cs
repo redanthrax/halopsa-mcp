@@ -26,7 +26,7 @@ internal static class DesktopSetupEvaluator {
             new("oauth_listener", !AppConfigRuntime.PortFallbackActive,
                 AppConfigRuntime.PortFallbackActive
                     ? $"Port {config.HttpPort} was busy — using {AppConfigRuntime.EffectivePublicBaseUrl}. Set AUTH_BASE_URL to match or free the port and restart."
-                    : $"OAuth server on {AppConfigRuntime.ResolvePublicBaseUrl(config)}"),
+                    : $"OAuth server on {AppConfigRuntime.ResolveAuthBaseUrl(config)}"),
             new("session", authenticated,
                 authenticated ? "active HaloPSA session found" : "no session — browser login required")
         };

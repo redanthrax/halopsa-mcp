@@ -20,7 +20,7 @@ internal static class CacheGeneration {
 
     // Must outlive every entry: an expired stamp reverts to Initial and could revive older entries.
     internal static TimeSpan Lifetime(HaloPsaCacheOptions options) {
-        var longest = options.Ttls.Values.DefaultIfEmpty(TimeSpan.Zero).Max();
+        var longest = options.Ttls.Values.Append(options.WebhookTtl).Max();
         var lifetime = longest + TimeSpan.FromMinutes(1);
         return lifetime > TimeSpan.FromHours(24) ? lifetime : TimeSpan.FromHours(24);
     }

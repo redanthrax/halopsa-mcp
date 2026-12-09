@@ -88,6 +88,8 @@ spec:
           value: {{ .Values.halopsa.cache.maxEntryBytes | int | quote }}
         - name: HALOPSA_CACHE_MEMORY_LIMIT_MB
           value: {{ .Values.halopsa.cache.memoryLimitMb | int | quote }}
+        - name: HALOPSA_CACHE_WEBHOOK_TTL_SECONDS
+          value: {{ .Values.halopsa.cache.webhookTtlSeconds | int | quote }}
         - name: HALOPSA_DPKEY_DIR
           value: {{ .Values.halopsa.dpKeyDir | quote }}
         - name: LOG_FORMAT

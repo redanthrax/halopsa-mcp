@@ -224,6 +224,7 @@ Production checklist:
 | `halopsa.cache.ttlSeconds.*` | `900` / `60` / `30` / `60` | TTL per tier (`reference`, `entity`, `list`, `sql`). `0` turns a tier off. |
 | `halopsa.cache.maxEntryBytes` | `1048576` | Responses larger than this aren't cached. |
 | `halopsa.cache.memoryLimitMb` | `64` | Size limit of the in-process cache per pod. |
+| `halopsa.cache.webhookTtlSeconds` | `900` | TTL for webhook-covered reads in `redis` mode when the webhook is enabled. `0` stops caching them beyond `tiers`. |
 | `halopsa.dpKeyDir` | `/app/data/dp-keys` | DataProtection keys directory. |
 | `logFormat` | `json` | Use `text` only for debugging. |
 | `readyVerbose` | `false` | Set true for trusted in-cluster scrapers only. |
@@ -250,6 +251,7 @@ Production checklist:
 | `HALOPSA_CACHE_REFERENCE_TTL_SECONDS` | `900` | TTL for reference data. Likewise `HALOPSA_CACHE_ENTITY_TTL_SECONDS` (`60`), `HALOPSA_CACHE_LIST_TTL_SECONDS` (`30`) and `HALOPSA_CACHE_SQL_TTL_SECONDS` (`60`). `0` turns the tier off |
 | `HALOPSA_CACHE_MAX_ENTRY_BYTES` | `1048576` | Responses larger than this aren't cached |
 | `HALOPSA_CACHE_MEMORY_LIMIT_MB` | `64` | Size limit of the in-process cache |
+| `HALOPSA_CACHE_WEBHOOK_TTL_SECONDS` | `900` | TTL for webhook-covered reads in `redis` mode when `HALOPSA_WEBHOOK_SECRET` is set (memory mode keeps tier TTLs). `0` stops caching covered reads beyond `HALOPSA_CACHE_TIERS`. See [Caching](#caching) |
 | `HALOPSA_CLIENT_SECRET_FILE` | _(unset)_ | Read client secret from mounted file instead of env |
 | `MCP_DCR_INITIAL_ACCESS_TOKEN_FILE` | _(unset)_ | Read DCR initial access token from mounted file |
 | `MCP_ENABLED_TOOLS` | _(all tools)_ | Comma-separated allowlist, e.g. `halopsa_query,halopsa_list_tickets,halopsa_list_agents` |
@@ -291,6 +293,22 @@ Models often repeat the same lookups (statuses, outcomes, agents) in one convers
 | `list` | `halopsa_list_tickets`, `halopsa_list_clients`, `halopsa_list_users`, `halopsa_list_assets`, `halopsa_list_contracts`, `halopsa_list_kb_articles`, `halopsa_list_opportunities`, `halopsa_list_appointments`, `halopsa_list_projects`, `halopsa_list_reports`, `halopsa_list_surveys`, `halopsa_list_timesheet_events`, `halopsa_run_report` | 30 s | Yes |
 | `sql` | `halopsa_query` (and the SQL half of `halopsa_get_contract_utilisation`), keyed by the SHA-256 of the SQL with whitespace outside literals collapsed | 60 s | Yes, by any write |
 
+**Webhook-covered reads.** HaloPSA webhooks report changes to tickets, clients, sites, end users, assets and ticket types, so reads of those records can be evicted the moment they change. When `HALOPSA_WEBHOOK_SECRET` is set (and `HALOPSA_CACHE` isn't `off`), these reads are cached even if their tier isn't in `HALOPSA_CACHE_TIERS`:
+
+| Read | Evicted by webhook events for |
+|------|-------------------------------|
+| `halopsa_get_ticket`, `halopsa_list_actions` | that ticket |
+| `halopsa_list_tickets`, `halopsa_list_opportunities`, `halopsa_list_projects` | any ticket (opportunities and projects are tickets in HaloPSA) |
+| `halopsa_get_client` / `halopsa_list_clients` | that client / any client |
+| `halopsa_get_asset` / `halopsa_list_assets` | that asset / any asset |
+| `halopsa_list_users` | any end user |
+| `halopsa_list_sites` | any site |
+| `halopsa_list_request_types` | any ticket type |
+
+In `redis` mode covered reads live for `HALOPSA_CACHE_WEBHOOK_TTL_SECONDS` (15 min by default): every replica reads the same generation stamps, so one delivery evicts everywhere. In `memory` mode a delivery reaches only one replica, so covered reads keep their tier TTL (60 s single records, 30 s lists, 15 min reference) to bound how stale the other replicas can be. `HALOPSA_CACHE_WEBHOOK_TTL_SECONDS=0` turns this off, leaving only the tiers in `HALOPSA_CACHE_TIERS`.
+
+Everything else is uncovered, because HaloPSA has no change events for it: contracts, KB articles, appointments, timesheets, reports, surveys, agents, statuses and outcomes. Uncovered reads are cached only when their tier is in `HALOPSA_CACHE_TIERS`, with the tier TTL.
+
 Never cached: writes, `halopsa_api_call` (any method), `halopsa_auth_status`, `halopsa_whoami`, `halopsa_capabilities`, `halopsa_setup`, and the read-before-write lookups inside update commands.
 
 **Isolation.** HaloPSA applies permissions per agent, so every cache key includes the tenant (HaloPSA URL) and the caller's sign-in session (the MCP session id from the token store; in desktop stdio, the local session). One user's cached response is never served to another, and two sessions of the same agent don't share entries either. Keying by session needs no extra HaloPSA call to learn who the caller is; the cost is a lower hit rate across sessions.
@@ -305,9 +323,9 @@ Never cached: writes, `halopsa_api_call` (any method), `halopsa_auth_status`, `h
 2. Sign in and call `halopsa_setup_cache_webhook`. It previews the webhook for this server, then creates or repairs it when called with `confirm=true`. This needs the `admin:webhooks` permission on the HaloPSA API application (sign in again after enabling it) and an agent allowed to manage webhooks. `halopsa_auth_status` reports the webhook's state, or why it can't be set up, under `cache_webhook`.
 
    To set it up by hand instead: in HaloPSA, go to Configuration → Integrations → Webhooks → New. Set the payload URL to `https://<server>/webhooks/halopsa`, method Post, content type `application/json`, and authentication Basic with that username and secret.
-   Under Payload, choose a custom payload with Request → ID as `ticket_id`. Choose one delivery per occurrence, and the ticket events you care about (updated by agent or user, status changed, closed, action added).
+   Under Payload, choose a custom payload with Request → ID as `ticket_id`. Choose one delivery per occurrence. Add the events: for tickets New Logged, Updated by User, Closed, Changed, Status Changed, Action Added by Agent, Updated by Agent and Deleted; and Created, Updated and Deleted for clients, sites, users, assets and ticket types. Missing events leave those reads to expire by TTL.
 
-A delivery with a `ticket_id` evicts that ticket, its actions, ticket lists and SQL results. A delivery without one evicts every `entity`, `list` and `sql` entry for the tenant. Reference data still expires by TTL. With several replicas this needs `redis` mode, so one delivery reaches every replica's cache.
+The server reads the record type from the delivery's `event` name, accepting the tenant's renamed terms ("request" for ticket, "customer" for client, "device" or "configuration item" for asset) and ignoring the actor ("updated by user" is a ticket event). A ticket event evicts that ticket (`content.ticket_id`, else `object_id`), its actions and ticket lists; a client or asset event evicts that record (`object_id`) and its list; a site, user or ticket type event evicts that list. Every delivery also evicts SQL results. A delivery it can't classify, or one without the id it needs, evicts every `entity`, `list` and `sql` entry for the tenant. With several replicas this needs `redis` mode, so one delivery reaches every replica's cache.
 
 **Replicas.** In `redis` mode, entry keys include per-tag generation stamps stored in Redis and read on each cached call, so a write on one replica evicts the entry on every replica at once, including their in-process copies. In `memory` mode each replica has its own cache: a write evicts only on the replica that handled it, so other replicas can serve the old value until its TTL ends, and `halopsa_clear_cache` clears one replica. Use `redis` before enabling the `entity`, `list` or `sql` tiers with more than one replica. If Redis is unreachable, reads skip the cache.
 

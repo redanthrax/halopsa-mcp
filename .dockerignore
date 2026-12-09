@@ -21,6 +21,7 @@ data/
 !packages.lock.json
 !*.csproj
 !schema/catalog.json
+!Modules/HaloPsa/Catalog/api-overlay.json
 *.key
 *.pem
 *.pfx

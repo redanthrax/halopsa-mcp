@@ -11,7 +11,13 @@ using Xunit;
 namespace HaloPsaMcp.Tests;
 
 [Collection("ProcessState")]
-public class WolverineStartupTests {
+public sealed class WolverineStartupTests : IDisposable {
+    private readonly string? _priorApiCatalog = Environment.GetEnvironmentVariable("HALOPSA_API_CATALOG");
+
+    public WolverineStartupTests() => Environment.SetEnvironmentVariable("HALOPSA_API_CATALOG", "off");
+
+    public void Dispose() => Environment.SetEnvironmentVariable("HALOPSA_API_CATALOG", _priorApiCatalog);
+
     [Fact]
     public async Task Pre_generated_handlers_dispatch_in_static_mode() {
         using var _ = TokenStoreRuntimeTestReset.Scope.WithDefaultFallbackDisabled();

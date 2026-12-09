@@ -117,6 +117,8 @@ data/
 !package-lock.json
 !packages.lock.json
 !schema/catalog.json
+!Modules/HaloPsa/Catalog/api-overlay.json
+!tests/HaloPsaMcp.Tests/Fixtures/openapi-fixture.json
 
 # Secrets (never commit these)
 *.key

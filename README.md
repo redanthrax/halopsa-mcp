@@ -281,6 +281,8 @@ Production checklist:
 | `HALOPSA_LOG_UPSTREAM_ERRORS` | `0` | `1` logs the first 500 characters of HaloPSA 4xx response bodies (Warning, line breaks stripped) to diagnose rejected requests. They can echo request data: turn it on briefly, then off. Never shown to MCP clients. |
 | `LOG_FORMAT` | `text` (`json` in the Docker image) | `json` for structured logs, `text` for human-readable console |
 | `HALOPSA_SCHEMA_PATH` | `schema/catalog.json` beside the binary | Path to the schema catalog file |
+| `HALOPSA_SPEC_FILE` | _(unset)_ | Local copy of the HaloPSA OpenAPI spec for the [API operation catalog](#api-operation-catalog); used instead of fetching it from the instance |
+| `HALOPSA_API_CATALOG` | `on` | `off` stops the server fetching the OpenAPI spec and building the API operation catalog |
 
 ## Caching
 
@@ -332,6 +334,18 @@ The server reads the record type from the delivery's `event` name, accepting the
 **Storage.** Redis keys are SHA-256 hashes (`halopsa:cache:v:*` for entries, `halopsa:cache:g:*` for generation stamps); no SQL, search terms, ids or tenant URL appear in clear text. Entry values are encrypted with DataProtection (purpose `HaloPsaMcp.ReadCache.v1`), so replicas must share the DataProtection key ring, as the Redis token store already requires. Generation values are random stamps. Responses over `HALOPSA_CACHE_MAX_ENTRY_BYTES` aren't cached, and the in-process cache is capped at `HALOPSA_CACHE_MEMORY_LIMIT_MB`.
 
 **Metrics.** `/metrics` reports `halopsa_mcp_cache_hits_total{tier}`, `halopsa_mcp_cache_misses_total{tier}`, `halopsa_mcp_cache_evictions_total` (tags evicted), `halopsa_mcp_cache_oversize_total` and `halopsa_mcp_cache_bypassed_total` (reads that skipped the cache because Redis was unreachable). Counters are per process.
+
+## API Operation Catalog
+
+At startup, in the background, the server builds a catalog of every HaloPSA API operation from the instance's own OpenAPI spec (`{HALOPSA_URL}/api/swagger/v2/swagger.json`, public, about 5 MB). The spec isn't shipped in this repo, so the catalog always matches the instance's version. `HALOPSA_SPEC_FILE` reads a local copy instead.
+
+Each operation is keyed `METHOD /path` (for example `GET /Tickets/{id}`) and records its area (HaloPSA tags are database table names, so `Faults` becomes `Tickets`, `Area` becomes `Client`, `Device` becomes `Asset`), parameters, body (none, object or array of objects, with a flattened field list), paging style (`pageinate`, `paginate` or `page`), the list wrapper key (`tickets`, `clients`, ...) and a risk tier: `read`, `read-sensitive` (GETs on secrets and configuration such as `/Control`, mailboxes and integration `*Details`), `write`, `side-effect` (POSTs that void, process, approve, send, import or run something), `admin` (POSTs to configuration areas), `destructive` (DELETEs) and `blocked` (login tokens, impersonation, key vault, credentials, internal test endpoints, `POST /Report*`). Tiers are heuristics for now.
+
+A small overlay embedded in the server (`Modules/HaloPsa/Catalog/api-overlay.json`) fills gaps in the spec: tag aliases and search synonyms, paging and filter parameters the spec leaves out of common list endpoints, wrapper keys, tier rules, the block list, and endpoints the spec omits (`GET /CustomerSatisfaction`, `POST /Report/run`).
+
+**Caching.** The built catalog, not the spec, is cached gzip-compressed and keyed by the spec's SHA-256: in Redis (`halopsa:api-catalog:*`, kept 7 days) when a Redis connection is configured, otherwise in an `api-catalog` folder next to the token store. A catalog fetched less than 24 hours ago is reused on restart, and by other replicas, without fetching the spec. After 24 hours the spec is fetched again and the catalog is rebuilt only if its hash changed. Nothing persisted or logged holds the spec's `servers` or the instance URL.
+
+**Failure.** If the spec can't be fetched or parsed, the server logs one warning, retries hourly and keeps serving everything else; a catalog loaded earlier stays in use. The state (`loaded`, `loading`, `unavailable` or `disabled`), operation count, source, spec hash, API version and load time appear under `checks.api_catalog` in `/ready` when `MCP_READY_VERBOSE=1`, and in the startup log.
 
 ## Modes
 

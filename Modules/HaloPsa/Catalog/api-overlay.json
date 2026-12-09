@@ -1,0 +1,180 @@
+{
+  "tag_aliases": {
+    "Faults": "Tickets",
+    "Area": "Client",
+    "Uname": "Agent",
+    "Device": "Asset",
+    "Opps": "Opportunities",
+    "OrderHead": "SalesOrder",
+    "SectionDetail": "Team",
+    "TStatus": "Status",
+    "EscMsg": "Notifications",
+    "Autoassign": "TicketRules",
+    "Company": "Supplier",
+    "ContractTemplateHeader": "BillingTemplate"
+  },
+  "area_synonyms": {
+    "Tickets": ["ticket", "fault", "request", "incident", "problem", "change"],
+    "Actions": ["action", "note", "update", "reply"],
+    "Client": ["customer", "organisation", "organization", "account"],
+    "Users": ["user", "contact", "end user", "requester"],
+    "Agent": ["agent", "technician", "staff", "uname"],
+    "Asset": ["device", "configuration item", "ci", "hardware"],
+    "Site": ["site", "location", "branch"],
+    "Opportunities": ["opportunity", "opp", "deal", "lead"],
+    "SalesOrder": ["sales order", "order"],
+    "Team": ["team", "section"],
+    "Status": ["status", "state"],
+    "Notifications": ["notification", "escalation"],
+    "TicketRules": ["ticket rule", "auto assign", "routing"],
+    "Supplier": ["supplier", "vendor", "company"],
+    "BillingTemplate": ["billing template", "contract template"],
+    "KBArticle": ["kb", "knowledge base", "article"],
+    "Invoice": ["invoice", "bill"],
+    "ClientContract": ["contract", "agreement", "recurring contract"],
+    "Report": ["report", "analyzer"]
+  },
+  "sensitive": {
+    "areas": ["Control", "Mailbox", "Application", "SingleSignOnApplication", "LDAPConnection", "Nhserverconfig",
+      "IntegrationConfiguration", "CustomIntegration", "SecureSecretLink", "AuthInfo", "Certificate", "SalesMailbox",
+      "azureadconnection", "Webhook", "Tenant", "Instance", "SecurityQuestion"],
+    "paths": ["/*Details", "/*Details/*", "/Control*", "/Mailbox*", "/Application*"]
+  },
+  "admin": {
+    "areas": ["Agent", "Roles", "UserRoles", "Webhook", "WebhookEvent", "Workflow", "workflowstep", "WorkflowTarget",
+      "Field", "FieldGroup", "FieldInfo", "TicketTypeField", "Control", "Tabs", "SetupTab", "SetupTabGroup",
+      "CustomIntegration", "CustomIntegrationMethod", "IntegrationConfiguration", "LDAPConnection", "Nhserverconfig",
+      "Mailbox", "Application", "SingleSignOnApplication", "TicketRules", "TicketType", "Status", "SLA", "EmailRule",
+      "EmailTemplate", "CustomTable", "Lookup", "Features", "ApprovalProcess", "ApprovalProcessRule", "Team",
+      "IntegrationFieldMapping", "IntegrationSiteMapping", "IntegratorSchedule"],
+    "paths": ["/*Details", "/*Details/*"]
+  },
+  "side_effect_keywords": ["void", "process", "approval", "pdf", "print", "send", "email", "mail", "sms", "import",
+    "export", "run", "script", "automation", "booking"],
+  "tier_overrides": [
+    { "pattern": "POST /Automation", "tier": "admin" },
+    { "pattern": "GET /Users/me", "tier": "read" },
+    { "pattern": "GET /Agent/me", "tier": "read" },
+    { "pattern": "POST /ServiceRequestDetails*", "tier": "write" }
+  ],
+  "blocked": [
+    { "pattern": "POST /Application*", "reason": "API application management" },
+    { "pattern": "DELETE /Application*", "reason": "API application management" },
+    { "pattern": "* /LoginToken*", "reason": "login tokens" },
+    { "pattern": "* /ImpersonationRequest*", "reason": "impersonation" },
+    { "pattern": "* /KeyVault*", "reason": "key vault" },
+    { "pattern": "* /MailboxCredential*", "reason": "mailbox credentials" },
+    { "pattern": "* /PasswordField*", "reason": "password fields" },
+    { "pattern": "* /LicenseInfo/password", "reason": "password" },
+    { "pattern": "* /Control/UpdateEnc", "reason": "encryption settings" },
+    { "pattern": "* /SecurityCheck*", "reason": "encryption and security checks" },
+    { "pattern": "* /Test1*", "reason": "internal test endpoint" },
+    { "pattern": "* /Test3*", "reason": "internal test endpoint" },
+    { "pattern": "* /Test4*", "reason": "internal test endpoint" },
+    { "pattern": "* /TestError*", "reason": "internal test endpoint" },
+    { "pattern": "* /mcp", "reason": "internal endpoint" },
+    { "pattern": "* /mcp/*", "reason": "internal endpoint" },
+    { "pattern": "* /MO/b", "reason": "internal tracking endpoint" },
+    { "pattern": "* /MO/r", "reason": "internal tracking endpoint" },
+    { "pattern": "POST /Report*", "reason": "use halopsa_query or halopsa_run_report" }
+  ],
+  "extra_parameters": [
+    {
+      "ops": ["GET /Tickets", "GET /Actions", "GET /Client", "GET /Users", "GET /Site", "GET /Asset"],
+      "parameters": [
+        { "name": "pageinate", "type": "boolean", "description": "Return one page with page_no and page_size." },
+        { "name": "page_no", "type": "integer", "description": "Page number, from 1, when pageinate is true." },
+        { "name": "page_size", "type": "integer", "description": "Records per page when pageinate is true." },
+        { "name": "count", "type": "integer", "description": "Maximum records to return without paging." },
+        { "name": "search", "type": "string", "description": "Free-text search." },
+        { "name": "order", "type": "string", "description": "Field to sort by." },
+        { "name": "orderdesc", "type": "boolean", "description": "Sort descending." }
+      ]
+    },
+    {
+      "ops": ["GET /Tickets"],
+      "parameters": [
+        { "name": "client_id", "type": "integer", "description": "Filter by client." },
+        { "name": "site_id", "type": "integer", "description": "Filter by site." },
+        { "name": "user_id", "type": "integer", "description": "Filter by end user." },
+        { "name": "agent_id", "type": "integer", "description": "Filter by assigned agent." },
+        { "name": "status_id", "type": "integer", "description": "Filter by status." },
+        { "name": "requesttype_id", "type": "integer", "description": "Filter by ticket type." },
+        { "name": "open_only", "type": "boolean", "description": "Only open tickets." }
+      ]
+    },
+    {
+      "ops": ["GET /Actions"],
+      "parameters": [
+        { "name": "ticket_id", "type": "integer", "description": "Actions on this ticket." },
+        { "name": "excludesys", "type": "boolean", "description": "Exclude system actions." },
+        { "name": "agentonly", "type": "boolean", "description": "Only actions by agents." }
+      ]
+    },
+    {
+      "ops": ["GET /Client"],
+      "parameters": [
+        { "name": "includeinactive", "type": "boolean", "description": "Include inactive clients." }
+      ]
+    },
+    {
+      "ops": ["GET /Users", "GET /Site"],
+      "parameters": [
+        { "name": "client_id", "type": "integer", "description": "Filter by client." },
+        { "name": "includeinactive", "type": "boolean", "description": "Include inactive records." }
+      ]
+    },
+    {
+      "ops": ["GET /Users", "GET /Asset"],
+      "parameters": [
+        { "name": "site_id", "type": "integer", "description": "Filter by site." }
+      ]
+    },
+    {
+      "ops": ["GET /Asset"],
+      "parameters": [
+        { "name": "client_id", "type": "integer", "description": "Filter by client." },
+        { "name": "assettype_id", "type": "integer", "description": "Filter by asset type." },
+        { "name": "includeinactive", "type": "boolean", "description": "Include inactive assets." }
+      ]
+    }
+  ],
+  "wrapper_keys": {
+    "GET /Tickets": "tickets",
+    "GET /Actions": "actions",
+    "GET /Client": "clients",
+    "GET /Users": "users",
+    "GET /Site": "sites",
+    "GET /Asset": "assets",
+    "GET /KBArticle": "articles",
+    "GET /Opportunities": "tickets",
+    "GET /Projects": "tickets",
+    "GET /ClientContract": "contracts",
+    "GET /Invoice": "invoices",
+    "GET /Report": "reports"
+  },
+  "common_fields": ["id", "name", "summary", "details", "note", "client_id", "client_name", "site_id", "site_name",
+    "user_id", "user_name", "agent_id", "team", "status_id", "tickettype_id", "priority_id", "category_1", "impact",
+    "urgency", "ticket_id", "outcome", "outcome_id", "timetaken", "inactive", "email", "phonenumber", "type", "_isnew"],
+  "off_spec": [
+    {
+      "method": "GET",
+      "path": "/CustomerSatisfaction",
+      "area": "CustomerSatisfaction",
+      "summary": "List customer satisfaction survey responses",
+      "parameters": [
+        { "name": "pageinate", "type": "boolean" },
+        { "name": "page_no", "type": "integer" },
+        { "name": "page_size", "type": "integer" }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/Report/run",
+      "area": "Report",
+      "summary": "Run a report query",
+      "body": "object",
+      "note": "Use halopsa_query or halopsa_run_report."
+    }
+  ]
+}

@@ -43,6 +43,7 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         SetEnv("HALOPSA_DPKEY_DIR", Path.Combine(_tempDir, "dp-keys"));
         SetEnv("HALOPSA_WEBHOOK_SECRET", WebhookSecret);
         SetEnv("HALOPSA_WEBHOOK_USERNAME", null);
+        SetEnv("HALOPSA_API_CATALOG", "off");
 
         var halo = new StubHttpHandler { Responder = RespondAsHaloPsa };
         var config = new AppConfig {

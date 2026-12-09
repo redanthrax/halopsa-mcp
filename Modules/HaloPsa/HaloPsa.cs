@@ -1,6 +1,7 @@
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
+using HaloPsaMcp.Modules.HaloPsa.Catalog;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -44,5 +45,41 @@ internal class HaloPsaModuleRegistrar : IModuleRegistrar {
             sp.GetService<TimeProvider>()));
         services.AddScoped<HaloPsaClientFactory>();
         services.AddSingleton<SchemaCatalogService>();
+        AddApiCatalog(services);
+    }
+
+    private static void AddApiCatalog(IServiceCollection services) {
+        services.AddSingleton(_ => ApiCatalogOptions.FromEnvironment());
+        services.AddSingleton(_ => ApiCatalogOverlay.LoadEmbedded());
+        services.AddSingleton<ApiCatalogService>();
+        services.AddSingleton(sp => {
+            var appConfig = sp.GetRequiredService<AppConfig>();
+            return new ApiCatalogLoader(
+                sp.GetRequiredService<ApiCatalogService>(),
+                sp.GetRequiredService<ApiCatalogOverlay>(),
+                () => CreateApiCatalogCache(sp, appConfig),
+                sp.GetRequiredService<IHttpClientFactory>(),
+                appConfig.HaloPsa.Url,
+                sp.GetRequiredService<ApiCatalogOptions>(),
+                sp.GetRequiredService<ILogger<ApiCatalogLoader>>(),
+                sp.GetService<TimeProvider>());
+        });
+        services.AddHostedService(sp => new ApiCatalogHostedService(
+            sp.GetRequiredService<ApiCatalogLoader>(),
+            sp.GetRequiredService<ApiCatalogService>(),
+            sp.GetRequiredService<ApiCatalogOptions>(),
+            sp.GetService<TimeProvider>()));
+    }
+
+    private static IApiCatalogCache CreateApiCatalogCache(IServiceProvider sp, AppConfig appConfig) {
+        var redis = sp.GetService<StackExchange.Redis.IConnectionMultiplexer>();
+        if (redis is not null) {
+            return new RedisApiCatalogCache(redis);
+        }
+        var tokenStorePath = string.IsNullOrWhiteSpace(appConfig.HaloPsa.TokenStorePath)
+            ? "./data/tokens.json"
+            : appConfig.HaloPsa.TokenStorePath;
+        var directory = Path.GetDirectoryName(Path.GetFullPath(tokenStorePath)) ?? "./data";
+        return new FileApiCatalogCache(Path.Join(directory, "api-catalog"));
     }
 }

@@ -83,18 +83,31 @@ internal static class CacheWebhookSetup {
             ? null
             : await client.GetAsync<JsonElement>($"/api/Webhook/{Uri.EscapeDataString(status.WebhookId)}", cancellationToken: cancellationToken).ConfigureAwait(false);
         var body = Desired(WebhookUrl(config)!, existing);
+        var subscribed = existing is { } current ? EventNumbers(current) : [];
+        var missingEvents = Events.Where(e => !subscribed.Contains(e.Number)).ToList();
         if (!confirm) {
             return new {
                 state = status.State,
                 action = status.WebhookId is null ? "create" : "update",
                 message = $"Preview only; nothing was changed. Call {SetupToolName} with confirm=true to apply.",
                 problems = status.Problems,
-                webhook = Preview(body)
+                webhook = Preview(body),
+                events_to_add = missingEvents.Select(e => e.Name)
             };
         }
 
         body["basic_password"] = SecretEnv.Get(HaloPsaWebhookEndpoint.WebhookSecretEnv);
-        await client.PostAsync<JsonElement>("/api/Webhook", new JsonArray(body), cancellationToken: cancellationToken).ConfigureAwait(false);
+        var saved = await client.PostAsync<JsonElement>("/api/Webhook", new JsonArray(body), cancellationToken: cancellationToken).ConfigureAwait(false);
+        var webhookId = status.WebhookId ?? SavedId(saved)
+            ?? throw new InvalidOperationException("HaloPSA didn't return the new webhook's id.");
+        if (missingEvents.Count > 0) {
+            // HaloPSA ignores events inside the webhook body; they're notification records linked by webhook_id.
+            var events = new JsonArray([.. missingEvents.Select(e => (JsonNode)new JsonObject {
+                ["eventno"] = e.Number, ["name"] = e.Name, ["type"] = -2, ["filter_type"] = 2, ["delivery_method"] = 6,
+                ["webhook_id"] = webhookId
+            })]);
+            await client.PostAsync<JsonElement>("/api/Notification", events, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
         var after = await CheckAsync(client, config, cancellationToken).ConfigureAwait(false);
         return new {
             applied = status.WebhookId is null ? "created" : "updated",
@@ -144,22 +157,17 @@ internal static class CacheWebhookSetup {
         return problems;
     }
 
+    private static string? SavedId(JsonElement saved) {
+        var item = saved.ValueKind == JsonValueKind.Array && saved.GetArrayLength() > 0 ? saved[0] : saved;
+        return item.ValueKind == JsonValueKind.Object ? Text(item, "id") : null;
+    }
+
     private static JsonObject Desired(string url, JsonElement? existing) {
-        var events = new JsonArray();
         var mappings = new JsonArray();
         if (existing is { } current) {
-            foreach (var e in Array(current, "events")) {
-                events.Add(JsonNode.Parse(e.GetRawText()));
-            }
             foreach (var m in Array(current, "mappings")) {
                 mappings.Add(JsonNode.Parse(m.GetRawText()));
             }
-        }
-        var subscribed = existing is { } c ? EventNumbers(c) : [];
-        foreach (var (number, name) in Events.Where(e => !subscribed.Contains(e.Number))) {
-            events.Add(new JsonObject {
-                ["eventno"] = number, ["name"] = name, ["type"] = -2, ["filter_type"] = 2, ["delivery_method"] = 6
-            });
         }
         if (existing is not { } withMappings || !HasTicketIdMapping(withMappings)) {
             mappings.Add(new JsonObject {
@@ -179,7 +187,6 @@ internal static class CacheWebhookSetup {
             ["batch_method"] = 0,
             ["active"] = true,
             ["use_lightweight_logs"] = true,
-            ["events"] = events,
             ["mappings"] = mappings
         };
         if (existing is { } withId) {

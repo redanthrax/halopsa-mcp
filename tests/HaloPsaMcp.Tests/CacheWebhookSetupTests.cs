@@ -66,14 +66,10 @@ public sealed class CacheWebhookSetupTests : IAsyncLifetime {
     }
 
     [Fact]
-    public async Task Previews_then_creates_the_webhook_when_it_is_missing() {
+    public async Task Previews_then_creates_the_webhook_and_its_events_when_missing() {
         var client = await ClientAsync();
-        JsonNode? created = null;
-        _halo = r => r.Method == HttpMethod.Post
-            ? Created(out created, r)
-            : r.RequestUri!.AbsolutePath == "/api/Webhook"
-                ? Json(created is null ? "[]" : $$"""[{"id":"new-id","name":"HaloPSA MCP cache invalidation","url":"{{WebhookUrl}}"}]""")
-                : Json(created!.ToJsonString());
+        var halo = new FakeHaloWebhooks();
+        _halo = halo.Respond;
 
         Assert.Equal("missing", (await CacheWebhookSetup.CheckAsync(client, _config, default)).State);
 
@@ -83,30 +79,25 @@ public sealed class CacheWebhookSetupTests : IAsyncLifetime {
         Assert.Contains(WebhookUrl, preview, StringComparison.Ordinal);
 
         var applied = Serialize(await CacheWebhookSetup.SetupAsync(client, _config, confirm: true, default));
-        var post = Assert.Single(_requests, r => r.Method == HttpMethod.Post);
-        var body = JsonNode.Parse(post.Body!)![0]!;
-        Assert.Equal("s3cret", (string?)body["basic_password"]);
-        Assert.Equal("halopsa-mcp", (string?)body["basic_username"]);
-        Assert.Equal(WebhookUrl, (string?)body["url"]);
-        Assert.Equal([39, 76, 1032, 19], body["events"]!.AsArray().Select(e => (int)e!["eventno"]!).ToArray());
-        Assert.Equal("ticket_id", (string?)body["mappings"]![0]!["key"]);
-        Assert.Null(body["id"]);
+        var webhookPost = JsonNode.Parse(Assert.Single(_requests, r => r.Path == "/api/Webhook" && r.Method == HttpMethod.Post).Body!)![0]!;
+        Assert.Equal("s3cret", (string?)webhookPost["basic_password"]);
+        Assert.Equal("halopsa-mcp", (string?)webhookPost["basic_username"]);
+        Assert.Equal(WebhookUrl, (string?)webhookPost["url"]);
+        Assert.Equal("ticket_id", (string?)webhookPost["mappings"]![0]!["key"]);
+        Assert.Null(webhookPost["id"]);
+        var events = JsonNode.Parse(Assert.Single(_requests, r => r.Path == "/api/Notification").Body!)!.AsArray();
+        Assert.Equal([39, 76, 1032, 19], events.Select(e => (int)e!["eventno"]!).ToArray());
+        Assert.All(events, e => Assert.Equal(FakeHaloWebhooks.NewId, (string?)e!["webhook_id"]));
         Assert.Contains("\"created\"", applied, StringComparison.Ordinal);
         Assert.Contains("\"active\"", applied, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Repairs_an_existing_webhook_and_keeps_its_events() {
+    public async Task Repairs_an_existing_webhook_and_adds_only_missing_events() {
         var client = await ClientAsync();
-        var existing = $$"""
-            {"id":"hook-1","name":"HaloPSA MCP cache invalidation","url":"{{WebhookUrl}}","active":false,
-             "authentication_type":1,"basic_username":"halopsa-mcp","payload_type":1,
-             "mappings":[{"id":5,"fiusage":1,"finame":"ID","key":"ticket_id","send_value":true}],
-             "events":[{"id":63,"eventno":76,"name":"Ticket Status Changed"}]}
-            """;
-        _halo = r => r.RequestUri!.AbsolutePath == "/api/Webhook" && r.Method == HttpMethod.Get
-            ? Json($$"""[{"id":"hook-1","name":"HaloPSA MCP cache invalidation","url":"{{WebhookUrl}}"}]""")
-            : Json(existing);
+        var halo = new FakeHaloWebhooks();
+        halo.Seed("hook-1", WebhookUrl, active: false, events: [76]);
+        _halo = halo.Respond;
 
         var status = await CacheWebhookSetup.CheckAsync(client, _config, default);
         Assert.Equal("needs_update", status.State);
@@ -114,25 +105,59 @@ public sealed class CacheWebhookSetupTests : IAsyncLifetime {
         Assert.Contains("missing event: Closed", status.Problems!);
 
         await CacheWebhookSetup.SetupAsync(client, _config, confirm: true, default);
-        var body = JsonNode.Parse(Assert.Single(_requests, r => r.Method == HttpMethod.Post).Body!)![0]!;
+        var body = JsonNode.Parse(Assert.Single(_requests, r => r.Path == "/api/Webhook" && r.Method == HttpMethod.Post).Body!)![0]!;
         Assert.Equal("hook-1", (string?)body["id"]);
         Assert.True((bool)body["active"]!);
-        var events = body["events"]!.AsArray();
-        Assert.Equal(63, (int)events[0]!["id"]!);
-        Assert.Equal(4, events.Count);
         Assert.Single(body["mappings"]!.AsArray());
+        var added = JsonNode.Parse(Assert.Single(_requests, r => r.Path == "/api/Notification").Body!)!.AsArray();
+        Assert.Equal([39, 1032, 19], added.Select(e => (int)e!["eventno"]!).ToArray());
+        Assert.Equal("active", (await CacheWebhookSetup.CheckAsync(client, _config, default)).State);
+    }
+
+    // Behaves like HaloPSA: events inside a webhook body are ignored; they're notifications linked by webhook_id.
+    private sealed class FakeHaloWebhooks {
+        internal const string NewId = "new-id";
+        private readonly Dictionary<string, JsonObject> _webhooks = [];
+
+        internal void Seed(string id, string url, bool active, int[] events) =>
+            _webhooks[id] = new JsonObject {
+                ["id"] = id, ["name"] = CacheWebhookSetup.WebhookName, ["url"] = url, ["active"] = active,
+                ["authentication_type"] = 1, ["basic_username"] = "halopsa-mcp", ["payload_type"] = 1,
+                ["mappings"] = new JsonArray(new JsonObject { ["id"] = 5, ["fiusage"] = 1, ["finame"] = "ID", ["key"] = "ticket_id" }),
+                ["events"] = new JsonArray([.. events.Select(n => (JsonNode)new JsonObject { ["eventno"] = n })])
+            };
+
+        internal HttpResponseMessage Respond(HttpRequestMessage request) {
+            var path = request.RequestUri!.AbsolutePath;
+            if (request.Method == HttpMethod.Post) {
+                var items = JsonNode.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult())!.AsArray();
+                if (path == "/api/Notification") {
+                    foreach (var e in items) {
+                        ((JsonArray)_webhooks[(string)e!["webhook_id"]!]["events"]!).Add(new JsonObject { ["eventno"] = (int)e["eventno"]! });
+                    }
+                    return Json("{}");
+                }
+                var hook = (JsonObject)items[0]!.DeepClone();
+                var id = (string?)hook["id"] ?? NewId;
+                var events = _webhooks.TryGetValue(id, out var prior) ? prior["events"]!.DeepClone() : new JsonArray();
+                hook["id"] = id;
+                hook.Remove("basic_password");
+                hook["events"] = events;
+                _webhooks[id] = hook;
+                return Json(hook.ToJsonString());
+            }
+            if (path == "/api/Webhook") {
+                return Json(new JsonArray([.. _webhooks.Values.Select(w => (JsonNode)new JsonObject {
+                    ["id"] = w["id"]!.DeepClone(), ["name"] = w["name"]!.DeepClone(), ["url"] = w["url"]!.DeepClone()
+                })]).ToJsonString());
+            }
+            return Json(_webhooks[path["/api/Webhook/".Length..]].ToJsonString());
+        }
     }
 
     private async Task<HaloPsaClient> ClientAsync() {
         var context = await _fixture.SignInAsync("halo-access");
         return (await _fixture.Factory.CreateClientAsync(context))!;
-    }
-
-    private static HttpResponseMessage Created(out JsonNode? created, HttpRequestMessage request) {
-        var body = JsonNode.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult())![0]!.DeepClone();
-        body["id"] = "new-id";
-        created = body;
-        return Json("{}");
     }
 
     private static string Serialize(object value) => JsonSerializer.Serialize(value);

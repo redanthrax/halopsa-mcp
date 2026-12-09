@@ -620,7 +620,7 @@ Both need an OAuth bearer on `/mcp`; without one the server answers `401` with a
 
 **Limits.** MCP clients cap how much a tool may return and how long it may run, so the server keeps every call inside both:
 
-- **Result size.** Every tool result's text stays under about 150,000 characters. JSON results keep whole records and add a `truncated` note (lists keep their first records, then long text values are cut); other text is cut with a note. Ask for a smaller page or narrower filters when you see one.
+- **Result size.** Every tool result's text, notices such as the cache line included, stays under 150,000 characters, and trimmed JSON is still valid JSON. A JSON object keeps whole records of its largest list and gets a `truncated` field (`Showing 87 of 500 records …`); a top-level JSON array, alone or after a heading line such as `Query returned 500 rows:`, keeps its first items and is followed by a `[truncated: showing 120 of 500 items …]` line; when one record is still too big, long text values are cut to 2,000 characters. Other text is cut with a `[truncated: …]` note. Ask for a smaller page or narrower filters when you see one.
 - **Call time.** A tool call still running after `MCP_TOOL_TIMEOUT_SECONDS` (default 200, at most 230) is stopped with "HaloPSA didn't answer within N s", before clients give up at about 240 seconds. Each HaloPSA request, attachment download included, has its own 60-second timeout with the same kind of message; `halopsa_query` gives up after 30 seconds.
 
 ## Configuration reference
@@ -928,7 +928,7 @@ The tool's toolset isn't enabled or `MCP_ENABLED_TOOLS` leaves it out. See [Tool
 HaloPSA was too slow for one request (60 s) or the whole call (`MCP_TOOL_TIMEOUT_SECONDS`). Ask for a smaller page, a narrower filter or a smaller `TOP N`.
 
 **A result says `truncated`**
-It would have been over about 150,000 characters. Ask for fewer rows or fields; lists keep their first records.
+It would have been over 150,000 characters. Ask for fewer rows or fields; lists keep their first records, and the JSON before the note is complete and valid.
 
 **A status change reports `status.applied=false`**
 HaloPSA's ticket workflow didn't allow that status from the current step. Use the outcome the workflow expects for that change; see [Write semantics](#write-semantics).

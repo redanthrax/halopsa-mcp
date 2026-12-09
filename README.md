@@ -289,8 +289,10 @@ Never cached: writes, `halopsa_api_call` (any method), `halopsa_auth_status`, `h
 **Changes made in HaloPSA.** Point a HaloPSA webhook at the server and changes made outside it evict the cache within seconds instead of waiting for a TTL (HTTP mode only):
 
 1. Set `HALOPSA_WEBHOOK_SECRET` (or `_FILE`; Helm `halopsa.webhook.secret`). That maps `POST /webhooks/halopsa`. The Basic-auth username is `HALOPSA_WEBHOOK_USERNAME`, default `halopsa-mcp`.
-2. In HaloPSA, go to Configuration → Integrations → Webhooks → New. Set the payload URL to `https://<server>/webhooks/halopsa`, method Post, content type `application/json`, and authentication Basic with that username and secret.
-3. Under Payload, choose a custom payload with Request → ID as `ticket_id`. Choose one delivery per occurrence, and the ticket events you care about (updated by agent or user, status changed, closed, action added).
+2. Sign in and call `halopsa_setup_cache_webhook`. It previews the webhook for this server, then creates or repairs it when called with `confirm=true`. This needs the `admin:webhooks` permission on the HaloPSA API application (sign in again after enabling it) and an agent allowed to manage webhooks. `halopsa_auth_status` reports the webhook's state, or why it can't be set up, under `cache_webhook`.
+
+   To set it up by hand instead: in HaloPSA, go to Configuration → Integrations → Webhooks → New. Set the payload URL to `https://<server>/webhooks/halopsa`, method Post, content type `application/json`, and authentication Basic with that username and secret.
+   Under Payload, choose a custom payload with Request → ID as `ticket_id`. Choose one delivery per occurrence, and the ticket events you care about (updated by agent or user, status changed, closed, action added).
 
 A delivery with a `ticket_id` evicts that ticket, its actions, ticket lists and SQL results. A delivery without one evicts every `entity`, `list` and `sql` entry for the tenant. Reference data still expires by TTL. With several replicas this needs `redis` mode, so one delivery reaches every replica's cache.
 
@@ -379,6 +381,7 @@ cosign verify redanthrax/halopsa-mcp:<version> --certificate-identity-regexp='.*
 | `halopsa_get_contract_utilisation` | Agreement hours charged per client and contract for a UTC date range (default: current month), with entitlement and overage. Optional `clientId`, `limit`. |
 | `halopsa_get_login_url` | Return this server instance's login URL (it differs between local, staging and production). |
 | `halopsa_clear_cache` | Clear the caller's cached HaloPSA reads so the next calls fetch fresh data. Not listed when `HALOPSA_CACHE=off`. |
+| `halopsa_setup_cache_webhook` | Check, create or repair the HaloPSA webhook that evicts the read cache. Previews unless `confirm=true`. |
 
 ### Tickets
 

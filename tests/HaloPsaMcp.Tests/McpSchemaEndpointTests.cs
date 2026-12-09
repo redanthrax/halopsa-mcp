@@ -34,10 +34,10 @@ public class McpSchemaEndpointTests {
         Assert.True(tool.ValueKind == JsonValueKind.Object, "Expected halopsa_list_tickets in schema.");
         Assert.True(tool.TryGetProperty("inputSchema", out var inputSchema));
         Assert.True(inputSchema.TryGetProperty("properties", out var properties));
-        Assert.True(properties.TryGetProperty("count", out _));
-        Assert.True(properties.TryGetProperty("status", out _));
-        Assert.True(properties.TryGetProperty("clientId", out _));
-        Assert.True(properties.TryGetProperty("agentId", out _));
+        Assert.True(properties.TryGetProperty("limit", out _));
+        Assert.True(properties.TryGetProperty("status_id", out _));
+        Assert.True(properties.TryGetProperty("client_id", out _));
+        Assert.True(properties.TryGetProperty("agent_id", out _));
         Assert.True(properties.TryGetProperty("search", out _));
     }
 }

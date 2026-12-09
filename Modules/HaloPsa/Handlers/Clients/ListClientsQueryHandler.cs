@@ -1,8 +1,7 @@
-using System.Globalization;
-using System.Text.Json;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Clients;
 using HaloPsaMcp.Modules.HaloPsa.Services;
+using HaloPsaMcp.Modules.HaloPsa.Typed;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Handlers.Clients;
 
@@ -15,17 +14,21 @@ public static class ListClientsQueryHandler
         CancellationToken cancellationToken)
     {
         var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
-        var queryParams = new Dictionary<string, string>
-        {
-            ["count"] = Math.Min(query.Count, 100).ToString(CultureInfo.InvariantCulture)
-        };
+        var queryParams = new Dictionary<string, string>();
 
         if (!string.IsNullOrEmpty(query.Search))
         {
             queryParams["search"] = query.Search;
         }
 
-        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.List, "/api/Client", queryParams, [HaloPsaCacheTags.Clients], cancellationToken).ConfigureAwait(false);
-        return new ListClientsResult(result);
+        if (query.IncludeInactive)
+        {
+            queryParams["includeinactive"] = "true";
+        }
+
+        var page = await HaloPsaPaging.FetchAsync(
+            client, HaloPsaCacheTier.List, "/api/Client", queryParams, query.Count, [HaloPsaCacheTags.Clients], cancellationToken)
+            .ConfigureAwait(false);
+        return new ListClientsResult(page.Rows, page.MoreAvailable, page.DroppedByRecheck);
     }
 }

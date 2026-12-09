@@ -10,7 +10,6 @@ using HaloPsaMcp.Modules.HaloPsa.Queries.Assets;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Clients;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Contracts;
 using HaloPsaMcp.Modules.HaloPsa.Queries.KnowledgeBase;
-using HaloPsaMcp.Modules.HaloPsa.Queries.Outcomes;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Projects;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Reports;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Sites;
@@ -35,13 +34,12 @@ public class HaloPsaHandlerRequestTests {
         ["appointments"] = new(new ListAppointmentsQuery(5, 7, "2026-01-01", "2026-01-02"), "GET", "/api/Appointment",
             ["count=5", "agent_id=7", "start_date=2026-01-01", "end_date=2026-01-02"], []),
         ["asset"] = new(new GetAssetQuery(42), "GET", "/api/Asset/42", [], []),
-        ["assets"] = new(new ListAssetsQuery(5, 9, "laptop"), "GET", "/api/Asset", ["count=5", "client_id=9", "search=laptop"], []),
+        ["assets"] = new(new ListAssetsQuery(5, 9, "laptop"), "GET", "/api/Asset", ["pageinate=true", "page_no=1", "page_size=5", "client_id=9", "search=laptop"], []),
         ["client"] = new(new GetClientQuery(42), "GET", "/api/Client/42", [], []),
-        ["clients"] = new(new ListClientsQuery(5, "acme"), "GET", "/api/Client", ["count=5", "search=acme"], []),
+        ["clients"] = new(new ListClientsQuery(5, "acme"), "GET", "/api/Client", ["pageinate=true", "page_size=5", "search=acme"], []),
         ["contracts"] = new(new ListContractsQuery(5, 9, "msa"), "GET", "/api/ClientContract", ["count=5", "client_id=9", "search=msa"], []),
         ["kb article"] = new(new GetKbArticleQuery(42), "GET", "/api/KBArticle/42", [], []),
         ["kb articles"] = new(new ListKbArticlesQuery(5, "vpn"), "GET", "/api/KBArticle", ["count=5", "search=vpn"], []),
-        ["outcomes"] = new(new GetOutcomesQuery(), "GET", "/api/Outcome", [], []),
         ["opportunities"] = new(new ListOpportunitiesQuery(5, 9, "renewal"), "GET", "/api/Opportunities",
             ["count=5", "client_id=9", "search=renewal"], []),
         ["report definition"] = new(new GetReportDefinitionQuery(42), "GET", "/api/Report/42", [], []),
@@ -49,19 +47,15 @@ public class HaloPsaHandlerRequestTests {
         ["surveys"] = new(new ListSurveysQuery(5, 11), "GET", "/api/CustomerSatisfaction", ["count=5", "ticket_id=11"], []),
         ["run report"] = new(new RunReportQuery(42), "POST", "/api/Report/run", [], ["\"id\":42"]),
         ["sites"] = new(new ListSitesQuery(9, 5), "GET", "/api/Site", ["client_id=9", "count=5"], []),
-        ["users"] = new(new ListUsersQuery(5, 9, "ann"), "GET", "/api/Users", ["count=5", "client_id=9", "search=ann"], []),
+        ["users"] = new(new ListUsersQuery(5, 9, "ann"), "GET", "/api/Users", ["pageinate=true", "page_size=5", "client_id=9", "search=ann"], []),
         ["ticket"] = new(new GetTicketQuery(42), "GET", "/api/Tickets/42", [], []),
         ["actions"] = new(new ListActionsQuery(11, 5), "GET", "/api/Actions", ["ticket_id=11", "count=5"], []),
-        ["request types"] = new(new ListRequestTypesQuery(VisibleOnly: true), "GET", "/api/RequestType", ["visible_only=true"], []),
-        ["statuses"] = new(new ListStatusesQuery(1), "GET", "/api/Status", ["type=1"], []),
         ["timesheet"] = new(new GetTimesheetQuery(42, 7, "2026-01-01"), "GET", "/api/Timesheet/42", ["agent_id=7", "date=2026-01-01"], []),
         ["timesheet events"] = new(new ListTimesheetEventsQuery("2026-01-01", "2026-01-02", 7), "GET", "/api/TimesheetEvent",
             ["start_date=2026-01-01", "end_date=2026-01-02", "agent_id=7"], []),
         ["delete timesheet event"] = new(new DeleteTimesheetEventCommand(42), "DELETE", "/api/TimesheetEvent/42", [], []),
         ["create ticket"] = new(new CreateTicketCommand(new CreateTicketRequest { Summary = "Printer down", ClientId = 9, Category = "Hardware", Impact = 3 }),
-            "POST", "/api/Tickets", [], ["[{", "\"Summary\":\"Printer down\"", "\"client_id\":9", "\"category_1\":\"Hardware\"", "\"impact\":3"]),
-        ["add action"] = new(new AddActionCommand(new AddActionRequest(TicketId: 11, OutcomeId: 3, Note: "done")),
-            "POST", "/api/Actions", [], ["\"ticket_id\":11", "\"outcome_id\":3", "\"note_html\":\"done\""]),
+            "POST", "/api/Tickets", [], ["[{", "\"summary\":\"Printer down\"", "\"client_id\":9", "\"category_1\":\"Hardware\"", "\"impact\":3", "\"sendack\":false"]),
         ["create timesheet"] = new(new CreateTimesheetCommand(7, "2026-01-01", null, null, 480),
             "POST", "/api/Timesheet", ["utcoffset=480"], ["\"agent_id\":7", "\"date\":\"2026-01-01\""]),
         ["upsert timesheet event"] = new(new UpsertTimesheetEventCommand(new TimesheetEventRequest(TicketId: 11, TimeTaken: 0.5)),
@@ -103,7 +97,7 @@ public class HaloPsaHandlerRequestTests {
 
     [Fact]
     public void Every_HaloPsa_handler_is_covered_here_or_by_its_own_tests() {
-        string[] testedElsewhere = ["ListTicketsQuery", "ExecuteQueryQuery", "UpdateTicketCommand", "ListProjectsQuery"];
+        string[] testedElsewhere = ["ListTicketsQuery", "ExecuteQueryQuery", "UpdateTicketCommand", "ListProjectsQuery", "AddActionCommand"];
         var covered = Cases.Values.Select(c => c.Message.GetType().Name).Concat(testedElsewhere).ToHashSet();
 
         var handled = HandlerMethods().Select(m => m.GetParameters()[0].ParameterType.Name);

@@ -260,10 +260,10 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         var accessToken = tokens.GetProperty("access_token").GetString()!;
         var refreshToken = tokens.GetProperty("refresh_token").GetString()!;
 
-        using var unauthenticated = await CallToolAsync(null, "halopsa_list_statuses");
+        using var unauthenticated = await CallToolAsync(null, "halopsa_list_lookups", new { kind = "status" });
         Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
 
-        using var toolResponse = await CallToolAsync(accessToken, "halopsa_list_statuses");
+        using var toolResponse = await CallToolAsync(accessToken, "halopsa_list_lookups", new { kind = "status" });
         Assert.Equal(HttpStatusCode.OK, toolResponse.StatusCode);
         Assert.Contains("\"New\"", await ToolTextAsync(toolResponse), StringComparison.Ordinal);
         var statusCall = Assert.Single(_haloRequests, r => r.RequestUri!.AbsolutePath == "/api/Status");
@@ -321,7 +321,7 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         var result = await ToolResultAsync(response);
         Assert.True(result.GetProperty("isError").GetBoolean());
         var text = result.GetProperty("content")[0].GetProperty("text").GetString()!;
-        Assert.Equal("HaloPSA error: POST /api/Tickets failed (400).", text);
+        Assert.StartsWith("HaloPSA error: POST /api/Tickets failed (400).", text, StringComparison.Ordinal);
         Assert.DoesNotContain("secret upstream detail", text, StringComparison.Ordinal);
     }
 
@@ -332,7 +332,7 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         Assert.Equal(1, _haloTokenCalls);
 
         _clock.Advance(TimeSpan.FromMinutes(61));
-        using var response = await CallToolAsync(bearer, "halopsa_list_statuses");
+        using var response = await CallToolAsync(bearer, "halopsa_list_lookups", new { kind = "status" });
 
         AssertInvalidToken(response);
         Assert.Equal(1, _haloTokenCalls);
@@ -354,16 +354,16 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         Assert.NotEqual(oldRefresh, rotated.GetProperty("refresh_token").GetString());
         Assert.Equal(3600, rotated.GetProperty("expires_in").GetInt32());
 
-        using (var old = await CallToolAsync(oldAccess, "halopsa_list_statuses")) {
+        using (var old = await CallToolAsync(oldAccess, "halopsa_list_lookups", new { kind = "status" })) {
             AssertInvalidToken(old);
         }
-        using (var current = await CallToolAsync(newAccess, "halopsa_list_statuses")) {
+        using (var current = await CallToolAsync(newAccess, "halopsa_list_lookups", new { kind = "status" })) {
             Assert.Equal(HttpStatusCode.OK, current.StatusCode);
         }
 
         using var replay = await RefreshAsync(oldRefresh);
         await AssertInvalidGrantAsync(replay);
-        using var afterRevoke = await CallToolAsync(newAccess, "halopsa_list_statuses");
+        using var afterRevoke = await CallToolAsync(newAccess, "halopsa_list_lookups", new { kind = "status" });
         AssertInvalidToken(afterRevoke);
     }
 

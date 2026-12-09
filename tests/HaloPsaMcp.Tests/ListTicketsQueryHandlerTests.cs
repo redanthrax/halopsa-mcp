@@ -33,8 +33,10 @@ public class ListTicketsQueryHandlerTests {
         Assert.NotNull(handler.LastRequest);
         var query = QueryHelpers.ParseQuery(handler.LastRequest!.RequestUri!.Query);
 
-        Assert.Equal("100", query["count"].ToString());
-        Assert.Equal("3", query["status"].ToString());
+        Assert.Equal("true", query["pageinate"].ToString());
+        Assert.Equal("1", query["page_no"].ToString());
+        Assert.Equal("100", query["page_size"].ToString());
+        Assert.Equal("3", query["status_id"].ToString());
         Assert.Equal("42", query["client_id"].ToString());
         Assert.Equal("7", query["agent_id"].ToString());
         Assert.Equal("printer", query["search"].ToString());

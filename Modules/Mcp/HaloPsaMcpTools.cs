@@ -1,7 +1,11 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using HaloPsaMcp.Modules.Common.Models;
+using HaloPsaMcp.Modules.HaloPsa.Queries;
+using HaloPsaMcp.Modules.HaloPsa.RawApi;
+using HaloPsaMcp.Modules.HaloPsa.Services;
 using Wolverine;
 
 namespace HaloPsaMcp.Modules.Mcp;
@@ -35,6 +39,40 @@ internal partial class HaloPsaMcpTools {
         Invoke<TResult>(bus, appConfig, query, r => ToJson(select(r)), cancellationToken);
 
     private static string ToJson(object value) => JsonSerializer.Serialize(value, IndentedJsonOptions);
+
+    private static async Task<string> WithClient(
+        HaloPsaClientFactory clientFactory, IHttpContextAccessor? httpContextAccessor, AppConfig appConfig,
+        Func<HaloPsaClient, Task<string>> run, CancellationToken cancellationToken) {
+        var client = await clientFactory.CreateClientAsync(GetContext(httpContextAccessor), cancellationToken).ConfigureAwait(false);
+        return client is null ? HaloPsaMcpConstants.AuthRequiredMessage(appConfig) : await run(client).ConfigureAwait(false);
+    }
+
+    internal static string RenderRows(string key, PagedListResult page, string[] fields) {
+        var envelope = new JsonObject { ["count"] = page.Rows.Count, ["more_available"] = page.MoreAvailable };
+        if (page.DroppedByRecheck > 0) {
+            envelope["dropped_by_recheck"] = page.DroppedByRecheck;
+            envelope["recheck_note"] = "HaloPSA returned rows that didn't match a filter; they were left out.";
+        }
+        if (page.Note is { } note) {
+            envelope["note"] = note;
+        }
+        if (page.MoreAvailable) {
+            envelope["hint"] = "More rows match: raise limit (up to 500) or narrow the filters.";
+        }
+        envelope[key] = Trimmed(new JsonArray([.. page.Rows.Select(r => JsonSerializer.SerializeToNode(TrimFields(r, fields)))]));
+        return ApiOutputLimiter.Render(envelope, key);
+    }
+
+    internal static string RenderData(JsonElement data, string[]? fields = null, JsonObject? extra = null) {
+        var envelope = extra ?? [];
+        envelope["data"] = Trimmed(JsonSerializer.SerializeToNode(fields is null ? data : TrimFields(data, fields)));
+        return ApiOutputLimiter.Render(envelope, "data");
+    }
+
+    private static JsonNode? Trimmed(JsonNode? node) {
+        ApiRedactor.Redact(node);
+        return node;
+    }
 
     internal static string TrimmedJson(JsonElement payload, string[] collectionKeys, string[] fields) =>
         ToJson(TrimFields(UnwrapCollectionPayload(payload, collectionKeys), fields));

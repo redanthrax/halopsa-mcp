@@ -4,6 +4,7 @@ using System.Text.Json;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
+using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using ModelContextProtocol.Server;
 
@@ -21,7 +22,7 @@ internal partial class HaloPsaMcpTools {
         _   => $"http {status}"
     };
 
-    [McpServerTool]
+    [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Desktop stdio setup helper. Returns whether .env and OAuth are configured, if a HaloPSA session exists, the login URL, and next steps for the user. Call this when the user is installing or troubleshooting local MCP setup.")]
     public static async Task<string> HalopsaSetup(
         AppConfig appConfig, ITokenStore tokenStore, CancellationToken cancellationToken = default) {
@@ -38,16 +39,7 @@ internal partial class HaloPsaMcpTools {
         }, IndentedJsonOptions);
     }
 
-    [McpServerTool]
-    [Description("Returns the public login URL for this HaloPSA MCP server instance. This is the URL users click in their browser to authenticate. The URL is server-specific (differs between local dev, staging, and production); call this rather than recalling a URL from a previous session.")]
-    public static string HalopsaGetLoginUrl(AppConfig appConfig) {
-        var url = HaloPsaMcpConstants.GetLoginUrl(appConfig);
-        return JsonSerializer.Serialize(new {
-            login_url = url,
-        }, IndentedJsonOptions);
-    }
-
-    [McpServerTool]
+    [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaAuthStatusDescription)]
     public static async Task<string> HalopsaAuthStatus(
         HaloPsaClientFactory clientFactory,
@@ -106,7 +98,7 @@ internal partial class HaloPsaMcpTools {
         }
     }
 
-    [McpServerTool(Name = CacheWebhookSetup.SetupToolName)]
+    [McpServerTool(Name = CacheWebhookSetup.SetupToolName, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = true)]
     [Description("Check, create or repair the HaloPSA webhook that evicts this server's read cache when data changes in HaloPSA. " +
                  "Without confirm it only previews what it would create or change. With confirm=true it applies it. " +
                  "Needs the admin:webhooks permission on the server's HaloPSA API application and an agent allowed to manage webhooks; " +
@@ -115,8 +107,12 @@ internal partial class HaloPsaMcpTools {
         HaloPsaClientFactory clientFactory,
         IHttpContextAccessor? httpContextAccessor,
         AppConfig appConfig,
+        ApiPolicy policy,
         [Description("Apply the change. Omit or false to preview only.")] bool confirm = false,
         CancellationToken cancellationToken = default) {
+        if (confirm && policy.Options.ReadOnly) {
+            throw new ToolInputException($"the server is read-only ({ApiPolicyOptions.ReadOnlyEnv}=true), so the webhook can only be previewed.");
+        }
         var client = await clientFactory.CreateClientAsync(GetContext(httpContextAccessor), cancellationToken).ConfigureAwait(false);
         if (client == null) {
             return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
@@ -125,7 +121,7 @@ internal partial class HaloPsaMcpTools {
             await CacheWebhookSetup.SetupAsync(client, appConfig, confirm, cancellationToken).ConfigureAwait(false), IndentedJsonOptions);
     }
 
-    [McpServerTool(Name = HaloPsaCacheObservation.ClearCacheToolName)]
+    [McpServerTool(Name = HaloPsaCacheObservation.ClearCacheToolName, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Clear this session's cached HaloPSA reads so the next calls fetch fresh data. Use when a result says it was served from cache and you need current values.")]
     public static async Task<string> HalopsaClearCache(
         HaloPsaClientFactory clientFactory,
@@ -145,13 +141,33 @@ internal partial class HaloPsaMcpTools {
         }, IndentedJsonOptions);
     }
 
-    [McpServerTool]
-    [Description("Decode the current HaloPSA access token and return granted scopes/permissions and identity claims (agent_id, role, etc). Use this right after authenticating to verify what the MCP server is allowed to do on your behalf.")]
+    [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
+    [Description("Show who the server acts as and what it may do: the access token's identity claims and granted scopes. " +
+                 "With probe_permissions=true it also tries read endpoints (and the reporting SQL gate) and reports allow/deny per capability, " +
+                 "for opaque tokens whose scopes can't be read.")]
     public static async Task<string> HalopsaWhoami(
         AppConfig appConfig,
         IHttpContextAccessor? httpContextAccessor,
         ITokenStore? tokenStorage,
+        HaloPsaClientFactory clientFactory,
+        [Description("Also probe HaloPSA endpoints to see which permissions the token really has")] bool probe_permissions = false,
         CancellationToken cancellationToken = default) {
+        var identity = await TokenIdentityAsync(appConfig, httpContextAccessor, tokenStorage, cancellationToken).ConfigureAwait(false);
+        if (!probe_permissions || identity is null) {
+            return identity ?? HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
+        }
+        var probes = await ProbePermissionsAsync(clientFactory, httpContextAccessor, appConfig, cancellationToken).ConfigureAwait(false);
+        return JsonSerializer.Serialize(new {
+            identity = JsonElement.Parse(identity),
+            permissions = JsonElement.Parse(probes)
+        }, IndentedJsonOptions);
+    }
+
+    private static async Task<string?> TokenIdentityAsync(
+        AppConfig appConfig,
+        IHttpContextAccessor? httpContextAccessor,
+        ITokenStore? tokenStorage,
+        CancellationToken cancellationToken) {
         string? haloAccess = null;
         long? expiresAt = null;
 
@@ -179,7 +195,7 @@ internal partial class HaloPsaMcpTools {
         }
 
         if (string.IsNullOrEmpty(haloAccess)) {
-            return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
+            return null;
         }
 
         var claims = JwtClaimsReader.TryReadClaims(haloAccess);
@@ -215,13 +231,11 @@ internal partial class HaloPsaMcpTools {
         }, IndentedJsonOptions);
     }
 
-    [McpServerTool]
-    [Description("Probe HaloPSA endpoints to discover which permissions/scopes the current access token actually has. Returns a per-capability allow/deny map (200=allowed, 401=auth, 403=forbidden, 404=not found, 408=timeout). Use when the JWT is opaque and scopes can't be read from claims, or to verify what the user can do before attempting work.")]
-    public static async Task<string> HalopsaCapabilities(
+    private static async Task<string> ProbePermissionsAsync(
         HaloPsaClientFactory clientFactory,
         IHttpContextAccessor? httpContextAccessor,
         AppConfig appConfig,
-        CancellationToken cancellationToken = default) {
+        CancellationToken cancellationToken) {
         var client = await clientFactory.CreateClientAsync(GetContext(httpContextAccessor), cancellationToken).ConfigureAwait(false);
         if (client == null) {
             return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);

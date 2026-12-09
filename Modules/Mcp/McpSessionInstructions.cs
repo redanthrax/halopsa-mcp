@@ -8,13 +8,10 @@ internal static class McpSessionInstructions {
     private static readonly System.Text.CompositeFormat DesktopUnauthenticatedFormat = System.Text.CompositeFormat.Parse(DesktopUnauthenticatedTemplate);
     private static readonly System.Text.CompositeFormat AuthenticatedFormat = System.Text.CompositeFormat.Parse(AuthenticatedTemplate);
 
-    internal static string Build(AppConfig config, bool authenticated, McpHostMode mode) {
+    internal static string Build(AppConfig config, bool authenticated, McpHostMode mode, bool readOnly = false) {
         var loginUrl = HaloPsaMcpConstants.GetLoginUrl(config);
         if (authenticated) {
-            return string.Format(
-                System.Globalization.CultureInfo.InvariantCulture,
-                AuthenticatedFormat,
-                config.HaloPsa.Url) + TimeZoneNote();
+            return Authenticated(config, readOnly);
         }
 
         return mode == McpHostMode.DesktopStdio
@@ -23,16 +20,13 @@ internal static class McpSessionInstructions {
     }
 
     internal static async Task<string> BuildForHttpSessionAsync(
-        HttpContext context, AppConfig config, ITokenStore tokenStore, CancellationToken cancellationToken) {
+        HttpContext context, AppConfig config, ITokenStore tokenStore, bool readOnly, CancellationToken cancellationToken) {
         if (await IsBearerSessionValidAsync(context, tokenStore, cancellationToken).ConfigureAwait(false)) {
-            return string.Format(
-                System.Globalization.CultureInfo.InvariantCulture,
-                AuthenticatedFormat,
-                config.HaloPsa.Url) + TimeZoneNote();
+            return Authenticated(config, readOnly);
         }
 
         var authenticated = await tokenStore.HasValidTokensAsync(cancellationToken).ConfigureAwait(false);
-        return Build(config, authenticated, McpHostMode.Http);
+        return Build(config, authenticated, McpHostMode.Http, readOnly);
     }
 
     internal static async Task<bool> IsBearerSessionValidAsync(
@@ -47,6 +41,11 @@ internal static class McpSessionInstructions {
         return await tokenStore.IsValidSessionAsync(token, cancellationToken).ConfigureAwait(false);
     }
 
+    private static string Authenticated(AppConfig config, bool readOnly) =>
+        string.Format(System.Globalization.CultureInfo.InvariantCulture, AuthenticatedFormat, config.HaloPsa.Url)
+        + (readOnly ? ReadOnlyNote : WriteNote)
+        + TimeZoneNote();
+
     private static string TimeZoneNote() =>
         OrgTimeZone.Configured is { } zone
             ? $"\nThe organisation's time zone is {zone.Id}. HaloPSA stores datetimes in UTC: convert users' local times to UTC."
@@ -55,6 +54,16 @@ internal static class McpSessionInstructions {
     private const string AuthenticatedTemplate = """
         HaloPSA MCP session is active for {0}.
         Call halopsa_auth_status to confirm identity before sensitive operations.
+        """;
+
+    private const string WriteNote = """
+
+        Ticket writes: halopsa_create_ticket and halopsa_add_action send no email unless you pass send_email (or email_to on an action). halopsa_add_action keeps the ticket's current status unless you pass new_status_id (an outcome's default status never applies on its own), so a note never reopens a closed ticket by accident. Status changes are read back: when HaloPSA's workflow keeps the old status, the result says so instead of claiming success. Use halopsa_list_lookups for status, outcome, category, priority, impact and urgency values, and halopsa_get_ticket_type for a type's mandatory fields.
+        """;
+
+    private const string ReadOnlyNote = """
+
+        This server is read-only (HALOPSA_READ_ONLY=true): tools that change HaloPSA refuse.
         """;
 
     private const string DesktopUnauthenticatedTemplate = """

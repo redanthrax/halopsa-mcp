@@ -132,8 +132,8 @@ public sealed class HaloPsaReadCacheRedisTests : IAsyncLifetime {
             fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
         var afterWrite = await GetTicket(fixture, factoryB, 42);
 
-        Assert.Equal(3, halo.Calls);
-        Assert.Equal(3, afterWrite.Data.GetProperty("call").GetInt32());
+        Assert.Equal(4, halo.Calls);
+        Assert.Equal(4, afterWrite.Data.GetProperty("call").GetInt32());
     }
 
     [RedisFact]

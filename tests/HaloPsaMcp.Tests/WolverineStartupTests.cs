@@ -2,7 +2,7 @@ using HaloPsaMcp.Modules;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
-using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
+using HaloPsaMcp.Modules.HaloPsa.Queries.Agents;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Wolverine;
@@ -45,7 +45,7 @@ public sealed class WolverineStartupTests : IDisposable {
                 var bus = host.Services.GetRequiredService<IMessageBus>();
 
                 await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-                    bus.InvokeAsync<ListStatusesResult>(new ListStatusesQuery()));
+                    bus.InvokeAsync<ListAgentsResult>(new ListAgentsQuery()));
             } finally {
                 await host.StopAsync();
             }
@@ -84,9 +84,9 @@ public sealed class WolverineStartupTests : IDisposable {
                 var bus = host.Services.GetRequiredService<IMessageBus>();
                 using var observation = HaloPsaCacheObservation.Begin();
 
-                await bus.InvokeAsync<ListStatusesResult>(new ListStatusesQuery(0));
+                await bus.InvokeAsync<ListAgentsResult>(new ListAgentsQuery());
                 Assert.Null(observation.OldestHit);
-                await bus.InvokeAsync<ListStatusesResult>(new ListStatusesQuery(0));
+                await bus.InvokeAsync<ListAgentsResult>(new ListAgentsQuery());
 
                 Assert.Equal(1, halo.Calls);
                 Assert.NotNull(observation.OldestHit);

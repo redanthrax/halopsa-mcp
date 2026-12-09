@@ -18,7 +18,8 @@ See [CHANGELOG.md](CHANGELOG.md) for release history. Docker images are publishe
 - Live schema with status IDs, agent IDs, and query examples
 - Automatic token refresh
 - Response trimming to minimize context usage
-- Full ticket lifecycle: create, read, update, add actions
+- Full ticket lifecycle: create, read, update, add actions, attachments, with HaloPSA's write quirks handled (no surprise emails, explicit statuses read back, data-URI attachments)
+- Toolsets (`MCP_TOOLSETS`) to offer only what a deployment needs, with opt-in read-only sales and billing tools
 - Timesheet management: day records, time entries, submit/approve workflows
 
 ## HaloPSA Setup
@@ -254,7 +255,8 @@ Production checklist:
 | `HALOPSA_CACHE_WEBHOOK_TTL_SECONDS` | `900` | TTL for webhook-covered reads in `redis` mode when `HALOPSA_WEBHOOK_SECRET` is set (memory mode keeps tier TTLs). `0` stops caching covered reads beyond `HALOPSA_CACHE_TIERS`. See [Caching](#caching) |
 | `HALOPSA_CLIENT_SECRET_FILE` | _(unset)_ | Read client secret from mounted file instead of env |
 | `MCP_DCR_INITIAL_ACCESS_TOKEN_FILE` | _(unset)_ | Read DCR initial access token from mounted file |
-| `MCP_ENABLED_TOOLS` | _(all tools)_ | Comma-separated allowlist, e.g. `halopsa_query,halopsa_list_tickets,halopsa_list_agents` |
+| `MCP_TOOLSETS` | `core,api,tickets,crm,assets,time,kb,reporting` | Toolsets to offer: `core`, `api`, `tickets`, `crm`, `assets`, `time`, `kb`, `reporting`, and opt-in `sales` and `billing`; `default` adds the defaults and `all` every one (e.g. `default,billing`). An unknown name stops the server at startup. See [Available Tools](#available-tools) |
+| `MCP_ENABLED_TOOLS` | _(every tool in the enabled toolsets)_ | Comma-separated allowlist within the enabled toolsets, e.g. `halopsa_query,halopsa_list_tickets,halopsa_list_agents`. A name that isn't a tool, or whose toolset isn't enabled, stops the server at startup |
 | `MCP_METRICS_ENABLED` | `0` | Set `1` to expose gated `/metrics` (Prometheus text format) |
 | `MCP_METRICS_TOKEN` | _(unset)_ | Bearer token required for `/metrics`; without it `/metrics` isn't served |
 | `MCP_HTTP_STATELESS` | auto | `1`/`0`/`auto` — stateless Streamable HTTP (no `Mcp-Session-Id` affinity). **Auto: enabled when `HALOPSA_TOKEN_STORE_BACKEND=redis`.** Required for multi-replica + server-to-server MCP callers (Claude.ai org connector). When off, clients using the initialize handshake get a session and clients on the 2026-07-28 protocol revision or later are served statelessly on the same endpoint. |
@@ -283,47 +285,49 @@ Production checklist:
 | `HALOPSA_SCHEMA_PATH` | `schema/catalog.json` beside the binary | Path to the schema catalog file |
 | `HALOPSA_SPEC_FILE` | _(unset)_ | Local copy of the HaloPSA OpenAPI spec for the [API operation catalog](#api-operation-catalog); used instead of fetching it from the instance |
 | `HALOPSA_API_CATALOG` | `on` | `off` stops the server fetching the OpenAPI spec and building the API operation catalog (the raw API tools then refuse every call) |
-| `HALOPSA_READ_ONLY` | `false` | `true` allows only GETs through the raw API tools. See [Raw API access and the write policy](#raw-api-access-and-the-write-policy) |
+| `HALOPSA_READ_ONLY` | `false` | `true` refuses every write: the typed write tools, POST and DELETE through `halopsa_api_invoke`, and applying `halopsa_setup_cache_webhook`. See [Raw API access and the write policy](#raw-api-access-and-the-write-policy) |
 | `HALOPSA_API_MAX_TIER` | `write` | Highest risk tier the raw API tools run without confirmation: `read`, `read-sensitive`, `write`, `side-effect`, `admin` or `destructive` |
 | `HALOPSA_API_ALLOW_ADMIN` | `false` | `true` lets `halopsa_api_invoke` run `admin` operations (with confirmation unless `HALOPSA_API_MAX_TIER` is `admin` or higher) |
 | `HALOPSA_API_ALLOW_DELETE` | `false` | `true` lets `halopsa_api_invoke` run DELETEs (with confirmation unless `HALOPSA_API_MAX_TIER` is `destructive`) |
 | `HALOPSA_API_ALLOW` | _(unset)_ | Comma-separated path globs (`/Tickets*`, `POST /Actions`); when set, only matching operations are reachable. A pattern whose first segment has no `*` also unblocks `blocked` operations it matches |
 | `HALOPSA_API_DENY` | _(unset)_ | Comma-separated path globs refused outright; deny wins over allow |
+| `HALOPSA_ATTACHMENT_HOSTS` | `*.haloservicedesk.com` | Hosts `halopsa_download_attachment` may fetch HaloPSA's download links from, besides the HaloPSA host: host names or `*.domain` patterns, HTTPS on the default port only. Set it when your instance stores files elsewhere |
+| `HALOPSA_ATTACHMENT_MAX_BYTES` | `10485760` | Largest attachment `halopsa_download_attachment` fetches or `halopsa_upload_attachment` (and attachments on tickets and actions) sends |
 
 ## Caching
 
-Models often repeat the same lookups (statuses, outcomes, agents) in one conversation. The server caches HaloPSA read responses in process and, with `HALOPSA_CACHE=redis`, in Redis so replicas share them. By default (`memory`, reference tier only) only reference data is cached. `HALOPSA_CACHE=off` sends every read to HaloPSA, as before caching existed.
+Models often repeat the same lookups (statuses, outcomes, ticket types, agents) in one conversation. The server caches HaloPSA read responses in process and, with `HALOPSA_CACHE=redis`, in Redis so replicas share them. By default (`memory`, reference tier only) only reference data is cached. `HALOPSA_CACHE=off` sends every read to HaloPSA, as before caching existed.
 
 | Tier | Tools | Default TTL | Evicted by writes |
 |------|-------|-------------|-------------------|
-| `reference` (on by default) | `halopsa_list_statuses`, `halopsa_get_outcomes`, `halopsa_list_request_types`, `halopsa_list_agents`, `halopsa_list_sites`, and the status and agent lists in `halopsa_get_schema` | 15 min | No |
-| `entity` | `halopsa_get_ticket`, `halopsa_list_actions`, `halopsa_get_client`, `halopsa_get_asset`, `halopsa_get_kb_article`, `halopsa_get_report_definition`, `halopsa_get_timesheet` | 60 s | Yes |
-| `list` | `halopsa_list_tickets`, `halopsa_list_clients`, `halopsa_list_users`, `halopsa_list_assets`, `halopsa_list_contracts`, `halopsa_list_kb_articles`, `halopsa_list_opportunities`, `halopsa_list_appointments`, `halopsa_list_projects`, `halopsa_list_reports`, `halopsa_list_surveys`, `halopsa_list_timesheet_events`, `halopsa_run_report` | 30 s | Yes |
+| `reference` (on by default) | `halopsa_list_lookups`, `halopsa_get_ticket_type`, `halopsa_list_agents`, `halopsa_list_sites`, and the status and agent lists in `halopsa_get_schema` | 15 min | No |
+| `entity` | `halopsa_get_ticket`, `halopsa_list_actions`, `halopsa_list_attachments`, `halopsa_get_client`, `halopsa_get_user`, `halopsa_get_asset`, `halopsa_get_kb_article`, `halopsa_get_report_definition`, `halopsa_get_timesheet`, `halopsa_get_invoice`, `halopsa_get_quote` | 60 s | Yes |
+| `list` | `halopsa_list_tickets`, `halopsa_list_clients`, `halopsa_list_users`, `halopsa_list_assets`, `halopsa_list_contracts`, `halopsa_list_kb_articles`, `halopsa_list_opportunities`, `halopsa_list_appointments`, `halopsa_list_projects`, `halopsa_list_reports`, `halopsa_list_surveys`, `halopsa_list_timesheet_events`, `halopsa_list_invoices`, `halopsa_list_items`, `halopsa_list_quotes`, `halopsa_run_report` (each page of a paged list is its own entry) | 30 s | Yes |
 | `sql` | `halopsa_query` (and the SQL half of `halopsa_get_contract_utilisation`), keyed by the SHA-256 of the SQL with whitespace outside literals collapsed | 60 s | Yes, by any write |
 
 **Webhook-covered reads.** HaloPSA webhooks report changes to tickets, clients, sites, end users, assets and ticket types, so reads of those records can be evicted the moment they change. When `HALOPSA_WEBHOOK_SECRET` is set (and `HALOPSA_CACHE` isn't `off`), these reads are cached even if their tier isn't in `HALOPSA_CACHE_TIERS`:
 
 | Read | Evicted by webhook events for |
 |------|-------------------------------|
-| `halopsa_get_ticket`, `halopsa_list_actions` | that ticket |
+| `halopsa_get_ticket`, `halopsa_list_actions`, `halopsa_list_attachments` | that ticket |
 | `halopsa_list_tickets`, `halopsa_list_opportunities`, `halopsa_list_projects` | any ticket (opportunities and projects are tickets in HaloPSA) |
 | `halopsa_get_client` / `halopsa_list_clients` | that client / any client |
 | `halopsa_get_asset` / `halopsa_list_assets` | that asset / any asset |
-| `halopsa_list_users` | any end user |
+| `halopsa_list_users`, `halopsa_get_user` | any end user |
 | `halopsa_list_sites` | any site |
-| `halopsa_list_request_types` | any ticket type |
+| `halopsa_list_lookups` (`kind=ticket_type`), `halopsa_get_ticket_type` | any ticket type |
 
 In `redis` mode covered reads live for `HALOPSA_CACHE_WEBHOOK_TTL_SECONDS` (15 min by default): every replica reads the same generation stamps, so one delivery evicts everywhere. In `memory` mode a delivery reaches only one replica, so covered reads keep their tier TTL (60 s single records, 30 s lists, 15 min reference) to bound how stale the other replicas can be. `HALOPSA_CACHE_WEBHOOK_TTL_SECONDS=0` turns this off, leaving only the tiers in `HALOPSA_CACHE_TIERS`.
 
-Everything else is uncovered, because HaloPSA has no change events for it: contracts, KB articles, appointments, timesheets, reports, surveys, agents, statuses and outcomes. Uncovered reads are cached only when their tier is in `HALOPSA_CACHE_TIERS`, with the tier TTL.
+Everything else is uncovered, because HaloPSA has no change events for it: contracts, KB articles, appointments, timesheets, reports, surveys, agents, invoices, items, quotes, and lookups other than ticket types. Uncovered reads are cached only when their tier is in `HALOPSA_CACHE_TIERS`, with the tier TTL.
 
 `halopsa_api_get` reads are cached by path: the `reference` tier for lookup areas such as statuses, ticket types and priorities, `entity` for paths with an id, `list` for collections. Its `read-sensitive` reads, and `blocked` reads an operator has unlocked, are never cached.
 
-Never cached: writes, `halopsa_api_invoke`, `halopsa_auth_status`, `halopsa_whoami`, `halopsa_capabilities`, `halopsa_setup`, and the read-before-write lookups inside update commands.
+Never cached: writes, `halopsa_api_invoke`, `halopsa_auth_status`, `halopsa_whoami`, `halopsa_setup`, `halopsa_download_attachment`, and the reads before and after writes (the ticket status around `halopsa_add_action`, the read-back after `halopsa_update_ticket`, the user checks in `halopsa_create_user`).
 
 **Isolation.** HaloPSA applies permissions per agent, so every cache key includes the tenant (HaloPSA URL) and the caller's sign-in session (the MCP session id from the token store; in desktop stdio, the local session). One user's cached response is never served to another, and two sessions of the same agent don't share entries either. Keying by session needs no extra HaloPSA call to learn who the caller is; the cost is a lower hit rate across sessions.
 
-**Invalidation.** Writes evict by tag, for every user: `halopsa_update_ticket` evicts that ticket, its actions and ticket lists; `halopsa_add_action` also evicts timesheet reads; `halopsa_create_ticket` evicts ticket lists; timesheet and timesheet event writes evict timesheet reads (and the linked ticket); every write evicts cached SQL and report runs. A write through `halopsa_api_invoke` can change anything, so it evicts every `entity`, `list` and `sql` entry for the tenant plus all of the caller's cached reads. Reference data isn't evicted by writes; it expires after its TTL.
+**Invalidation.** Writes evict by tag, for every user: `halopsa_update_ticket` evicts that ticket, its actions and ticket lists; `halopsa_add_action` also evicts timesheet reads; `halopsa_create_ticket` evicts ticket lists; `halopsa_upload_attachment` evicts that ticket's reads; `halopsa_create_user` evicts end-user reads; timesheet and timesheet event writes evict timesheet reads (and the linked ticket); every write evicts cached SQL and report runs. A write through `halopsa_api_invoke` can change anything, so it evicts every `entity`, `list` and `sql` entry for the tenant plus all of the caller's cached reads. Reference data isn't evicted by writes; it expires after its TTL.
 
 **Staleness.** A cached result can be up to one TTL old for changes made outside this server (in the HaloPSA UI, by automations, or through another server). Results served from the cache end with a `[cache] Served from cache: cached_at=… (age …s)` line. `halopsa_clear_cache` clears the caller's cached reads so the next call fetches fresh data.
 
@@ -410,7 +414,8 @@ Both GET and invoke match the path to a catalog operation, refuse anything outsi
 - Cached HaloPSA reads are keyed per tenant and sign-in session; in Redis, keys are hashed and values encrypted
 - OAuth/DCR state shared across replicas via Redis (or file + watcher for best-effort HA)
 - Structured `tool_audit` log line per MCP tool call (`user`, `tool`, `args_hash`, `traceId`, `status`)
-- Per-deployment tool allowlist via `MCP_ENABLED_TOOLS`
+- Per-deployment toolsets (`MCP_TOOLSETS`) and tool allowlist (`MCP_ENABLED_TOOLS`); `HALOPSA_READ_ONLY=true` refuses every write
+- Attachment downloads send no credentials and follow no redirects, only from HTTPS on the HaloPSA host or `HALOPSA_ATTACHMENT_HOSTS`, with a size limit
 - Raw API writes follow a risk-tier policy: side-effect, admin and DELETE operations need a single-use, session-bound confirmation token, admin and DELETE are off by default, and credential endpoints are blocked
 - Gated `/metrics` endpoint when `MCP_METRICS_ENABLED=1`
 - HaloPSA error response bodies redacted from logs
@@ -431,7 +436,7 @@ This server is designed for **operator-controlled deployments** where the organi
 
 - **OAuth user consent is the primary gate.** Any MCP client that completes Dynamic Client Registration and drives a user through HaloPSA login receives a session scoped to that user's HaloPSA permissions. DCR is rate-limited and must be gated with `MCP_DCR_INITIAL_ACCESS_TOKEN` or restricted with `MCP_DCR_ALLOWED_REDIRECT_URIS`, or `--http` won't start.
 - **The MCP server inherits HaloPSA authorization.** Tools call HaloPSA as the authenticated user. Provision a dedicated low-privilege OAuth application for shared-team or org-wide connectors rather than reusing a super-admin app.
-- **SqlGuard enforces read-only SQL by design.** `halopsa_query` accepts only `SELECT` / `WITH … SELECT` against the reporting database — no DDL, DML, comments, or multi-statement batches. Other tools use typed REST endpoints, or the API catalog under the [write policy](#raw-api-access-and-the-write-policy); restrict surface area with `MCP_ENABLED_TOOLS`, `HALOPSA_READ_ONLY` and `HALOPSA_API_ALLOW`/`HALOPSA_API_DENY`.
+- **SqlGuard enforces read-only SQL by design.** `halopsa_query` accepts only `SELECT` / `WITH … SELECT` against the reporting database — no DDL, DML, comments, or multi-statement batches. Other tools use typed REST endpoints, or the API catalog under the [write policy](#raw-api-access-and-the-write-policy); restrict surface area with `MCP_TOOLSETS`, `MCP_ENABLED_TOOLS`, `HALOPSA_READ_ONLY` and `HALOPSA_API_ALLOW`/`HALOPSA_API_DENY`.
 - **Secrets should use `*_FILE` mounts in production.** Prefer `HALOPSA_REDIS_CONNECTION_FILE` and `MCP_DCR_INITIAL_ACCESS_TOKEN_FILE` over plain env vars so values never appear in `/proc/<pid>/environ` or `kubectl describe`.
 - **Redirect URIs are normalized at registration** (lowercase host, default port stripped, trailing slash removed) so `/cb` and `/cb/` match consistently. Optionally enforce a strict callback allowlist with `MCP_DCR_ALLOWED_REDIRECT_URIS`.
 
@@ -458,113 +463,132 @@ cosign verify redanthrax/halopsa-mcp:<version> --certificate-identity-regexp='.*
 
 ## Available Tools
 
-### Core
+Tools are grouped into toolsets. `MCP_TOOLSETS` picks the toolsets a deployment offers (default `core,api,tickets,crm,assets,time,kb,reporting`); `sales` and `billing` are opt-in, e.g. `MCP_TOOLSETS=default,billing`, or `all`. `MCP_ENABLED_TOOLS` narrows that further to the listed tools. An unknown toolset, an unknown tool name (including a removed one) or a tool whose toolset isn't enabled stops the server at startup. Tools outside the selection aren't listed and refuse calls.
 
-| Tool | Description |
-|------|-------------|
-| `halopsa_query` | **Primary tool.** SQL SELECT against reporting database. Best for counts, aggregation, date filtering, and satisfaction survey analysis. All datetimes are UTC — convert local times before querying. |
-| `halopsa_get_schema` | Returns table/column names, live status IDs, agent IDs, and example queries. Call before writing SQL. |
-| `halopsa_setup` | **Desktop stdio.** Check local setup, session status, login URL, and troubleshooting steps. Call when installing or if login fails. |
-| `halopsa_auth_status` | Check current authentication status. Call first for any HaloPSA request. |
-| `halopsa_whoami` | Decode the access token and return granted scopes plus identity claims (`agent_id`, `role`, `client_id`, etc). Useful right after login. |
-| `halopsa_capabilities` | Probe HaloPSA endpoints to discover which permissions/scopes the active token actually has. Returns an allow/deny map per capability. |
-| `halopsa_list_contracts` | List `/api/ClientContract` records (budget/usage hours). Filter by `clientId` or `search`. Use when the reporting DB is unavailable. |
-| `halopsa_get_contract_utilisation` | Agreement hours charged per client and contract for a UTC date range (default: current month), with entitlement and overage. Optional `clientId`, `limit`. |
-| `halopsa_get_login_url` | Return this server instance's login URL (it differs between local, staging and production). |
-| `halopsa_clear_cache` | Clear the caller's cached HaloPSA reads so the next calls fetch fresh data. Not listed when `HALOPSA_CACHE=off`. |
-| `halopsa_setup_cache_webhook` | Check, create or repair the HaloPSA webhook that evicts the read cache. Previews unless `confirm=true`. |
+Parameters are snake_case. Annotations: **R** read-only, **W** writes to HaloPSA, **D** destructive, **I** idempotent.
 
-### Tickets
+### Write semantics
 
-| Tool | Description |
-|------|-------------|
-| `halopsa_list_tickets` | Search tickets by keyword or filters (`count`, `status`, `clientId`, `agentId`, `search`). Returns summary fields. |
-| `halopsa_get_ticket` | Get full details for a specific ticket by ID. |
-| `halopsa_create_ticket` | Create a new ticket (`summary`, `details`, `clientId`, `agentId`, `statusId`, `priorityId`, `ticketTypeId`, `siteId`). Use 0 for optional fields to use defaults. |
-| `halopsa_update_ticket` | Update an existing ticket by ID. Use 0 for optional fields to leave unchanged. |
+The ticket tools build in how HaloPSA really behaves:
 
-### Actions
+- **No email unless asked.** `halopsa_add_action` always sends `sendemail:false` unless you pass `send_email=true` or `email_to`; `hiddenfromuser` alone doesn't stop an outcome's email. `halopsa_create_ticket` sends `sendack:false` unless `send_email=true`.
+- **Tenant rules run.** `dont_do_rules` is never sent, so the tenant's rules apply to every write.
+- **Status is always explicit.** `halopsa_add_action` always sends `new_status`: the ticket's current status unless you pass `new_status_id`. An outcome's default status (such as a waiting status that pauses the SLA and auto-closes the ticket) never applies on its own, and a note on a closed ticket keeps it closed.
+- **Status changes are read back.** Close or reopen with the closing or reopening outcome plus `new_status_id`. HaloPSA silently drops a status the ticket's workflow step doesn't allow, so the ticket is read back and the result reports `status.applied=false` instead of success. `halopsa_update_ticket` reads the ticket back too and lists fields HaloPSA saved differently (`not_applied`); `halopsa_create_ticket` does the same with the saved ticket it returns.
+- **Attachments are data URIs.** Files go to HaloPSA as `data:<type>;base64,…`; plain base64, which HaloPSA silently drops, is converted first.
+- **Paging and filters.** Lists page with `pageinate=true`, `page_no` and `page_size` (at most 100), stop at the first short page, and drop rows that don't match a filter HaloPSA ignored (`dropped_by_recheck`). HaloPSA ignores `user_id` on assets, so `halopsa_list_assets` narrows by the user's name and checks each asset's users.
+- **No blind retries.** Writes are never retried. HaloPSA can create a user while answering with an error, so `halopsa_create_user` reads the client's users back and reports what exists.
+- **Read-only mode.** With `HALOPSA_READ_ONLY=true` every tool marked W refuses, as do `halopsa_api_invoke` and `halopsa_setup_cache_webhook` with `confirm=true`.
 
-| Tool | Description |
-|------|-------------|
-| `halopsa_list_actions` | List notes/updates for a specific ticket (`ticketId`, `count`). Returns summary fields. |
-| `halopsa_add_action` | Add a note/action to a ticket. Requires `ticketId`, `outcomeId` (get from `halopsa_get_outcomes`), optional `note`, `timeTaken`, `newStatus`, `hiddenFromUser`. |
-| `halopsa_get_outcomes` | Get valid outcome IDs for use with `halopsa_add_action`. |
+### core
 
-### Timesheets
+| Tool | | Description |
+|------|---|-------------|
+| `halopsa_setup` | R I | **Desktop stdio.** Local setup checks, session status, login URL and next steps. |
+| `halopsa_auth_status` | R I | Authentication status, the signed-in agent, this server's login URL and the cache webhook's state. Call first. |
+| `halopsa_whoami` | R I | The access token's identity claims and scopes; `probe_permissions=true` also probes endpoints and reports allow/deny per capability. |
+| `halopsa_clear_cache` | I | Clear the caller's cached reads. Not listed when `HALOPSA_CACHE=off`. |
+| `halopsa_setup_cache_webhook` | W I | Check, create or repair the HaloPSA webhook that evicts the read cache. Previews unless `confirm=true`. |
 
-| Tool | Description |
-|------|-------------|
-| `halopsa_get_timesheet` | Get a timesheet day record by ID, including all time entries. Returns id=0 if no record exists for that date — create one with `halopsa_create_timesheet`. |
-| `halopsa_create_timesheet` | Create a new timesheet day record for an agent (`agentId`, `date`, optional `startTime`, `endTime`, `utcOffset`). |
-| `halopsa_update_timesheet` | Update shift times or submit/approve a timesheet day record. Fetches current state and applies changes. Supports `startTime`, `endTime`, `submitApproval`, `approve`, `reject`, `revertApproval`. |
-| `halopsa_list_timesheet_events` | List time entries for a date range (`startDate`, `endDate`, optional `agentId`). All datetimes must be UTC. |
-| `halopsa_upsert_timesheet_event` | Create or update a time entry. Set `id=0` to create. Fields: `ticketId`, `agentId`, `startDate`, `endDate`, `timeTaken` (hours), `note`, `subject`, `clientId`, `siteId`. |
-| `halopsa_delete_timesheet_event` | Delete a time entry by ID. Use `halopsa_list_timesheet_events` to find IDs first. |
-
-### Catalog
-
-| Tool | Description |
-|------|-------------|
-| `halopsa_list_clients` | List clients (companies). Filter by `search`. |
-| `halopsa_get_client` | Get a single client by ID. |
-| `halopsa_list_sites` | List sites for a `clientId`. |
-| `halopsa_list_agents` | List internal agents. Filter by `search`. |
-| `halopsa_list_users` | List end users (customer contacts). Filter by `clientId` or `search`. |
-
-### Assets & Knowledge
-
-| Tool | Description |
-|------|-------------|
-| `halopsa_list_assets` | List managed assets. Filter by `clientId` or `search`. |
-| `halopsa_get_asset` | Get a single asset by ID. |
-| `halopsa_list_kb_articles` | List knowledge base articles. Filter by `search`. |
-| `halopsa_get_kb_article` | Get a single KB article by ID. |
-
-### Reports & Surveys
-
-| Tool | Description |
-|------|-------------|
-| `halopsa_list_reports` | List saved report definitions. |
-| `halopsa_get_report_definition` | Get the parameters/SQL/layout of a report by ID. |
-| `halopsa_run_report` | Run a saved report; pass `parameters` as a JSON object. |
-| `halopsa_list_surveys` | List satisfaction survey responses. Filter by `ticketId`. |
-| `halopsa_list_statuses` | List ticket statuses. Optional `type` filter. |
-| `halopsa_list_request_types` | List request types (categories). |
-
-### Projects & Scheduling
-
-| Tool | Description |
-|------|-------------|
-| `halopsa_list_projects` | List projects. Filter by `clientId` or `search`. |
-| `halopsa_list_opportunities` | List sales opportunities. Filter by `clientId` or `search`. |
-| `halopsa_list_appointments` | List appointments. Filter by `agentId` and a UTC date range. |
-
-### Database Catalog
-
-The MCP server ships with an offline dump of the HaloPSA reporting database schema in `schema/catalog.json` (845 tables, 15 domains). These tools let the MCP client browse it cheaply when planning SQL — drill domains → tables → columns rather than dumping 3 MB into context.
-
-| Tool | Description |
-|------|-------------|
-| `halopsa_db_domains` | List the 15 database domains with table counts and one-line descriptions. Call this first when planning a query. |
-| `halopsa_db_tables` | List tables (filterable by `domain` and substring `search`) with row counts, primary keys, and FK targets. |
-| `halopsa_db_columns` | Full column + FK detail for one table. Pass `columnSearch` to narrow on wide tables (FAULTS has 625 cols). |
-| `halopsa_db_search` | Find tables/columns whose name contains a term. Use when you don't know which table holds a concept. |
-| `halopsa_db_reference` | Return the reference guide (`schema/reference.md`): key entities, common joins, per-domain notes. Call before complex joins. |
-| `halopsa_db_erd` | Return the Mermaid ERD for one domain (`schema/erd/<domain>.md`). |
-
-The schema folder is auto-copied next to the binary at build/publish. Point `HALOPSA_SCHEMA_PATH` at a `catalog.json` file if you keep it elsewhere.
-
-### Raw API
+### api
 
 For endpoints the typed tools don't cover. See [Raw API access and the write policy](#raw-api-access-and-the-write-policy).
 
-| Tool | Description |
-|------|-------------|
-| `halopsa_api_search` | Search the API operation catalog (`query`, optional `area`, `method`, `tier`); each hit shows its risk tier and whether the policy allows it. |
-| `halopsa_api_describe` | Parameters, paging, wrapper key and body fields of one operation (`op`, optional `fields` substring filter). |
-| `halopsa_api_get` | GET any catalog endpoint (`endpoint`, optional `query`, `page`, `page_size`). Read-only, cached, secrets redacted. |
-| `halopsa_api_invoke` | POST or DELETE (`endpoint`, `method`, `body`, `confirm`, `confirmation_token`). Body checked against the catalog; side-effect, admin and destructive operations need a confirmed second call. |
+| Tool | | Description |
+|------|---|-------------|
+| `halopsa_api_search` | R I | Search the API operation catalog (`query`, optional `area`, `method`, `tier`); each hit shows its risk tier and whether the policy allows it. |
+| `halopsa_api_describe` | R I | Parameters, paging, wrapper key and body fields of one operation (`op`, optional `fields` substring filter). |
+| `halopsa_api_get` | R I | GET any catalog endpoint (`endpoint`, optional `query`, `page`, `page_size`). Cached, secrets redacted. |
+| `halopsa_api_invoke` | W D | POST or DELETE (`endpoint`, `method`, `body`, `confirm`, `confirmation_token`). Body checked against the catalog; side-effect, admin and destructive operations need a confirmed second call. |
+
+### tickets
+
+| Tool | | Description |
+|------|---|-------------|
+| `halopsa_list_tickets` | R I | Tickets by `status_id`, `client_id`, `site_id`, `agent_id`, `user_id`, `ticket_type_id`, `open_only` or `search`; `limit` up to 500. |
+| `halopsa_get_ticket` | R I | One ticket's details. |
+| `halopsa_create_ticket` | W | Create a ticket: `summary`, `details`, client/site/user, agent/team, `ticket_type_id`, priority, `category_1`..`category_4` (text), `impact`, `urgency`, `custom_fields`, `attachments`, `send_email`. |
+| `halopsa_update_ticket` | W I | Change the fields you pass; reads the ticket back. Status changes go through `halopsa_add_action`. |
+| `halopsa_list_actions` | R I | A ticket's actions, with each one's old and new status. |
+| `halopsa_add_action` | W | Note, time, status change, email or files on a ticket: `ticket_id`, `outcome_id`, `note`, `time_taken`, `new_status_id`, `hidden_from_user`, `send_email`, `email_to`, `attachments`. |
+| `halopsa_list_lookups` | R I | Values by `kind`: `status` (with auto-close and SLA-hold settings), `ticket_type`/`request_type`, `outcome` (with default status and email), `category` (`list` 1-4), `priority` (per SLA), `impact`, `urgency`, `team`, or `lookup` by `lookup_id`. |
+| `halopsa_get_ticket_type` | R I | A ticket type's agent form: fields, which are mandatory, the `halopsa_create_ticket` parameter for each, choice values, expanded field groups and category restrictions. |
+| `halopsa_list_attachments` | R I | A ticket's attachments; rows for other tickets are dropped. |
+| `halopsa_upload_attachment` | W | Attach a file (base64 or data URI) to a ticket; hidden from the end user unless `visible_to_user=true`. |
+| `halopsa_download_attachment` | R I | Download an attachment through HaloPSA's short-lived link (no credentials, HTTPS on the HaloPSA host or `HALOPSA_ATTACHMENT_HOSTS`, no redirects, `HALOPSA_ATTACHMENT_MAX_BYTES`). Images return as images, text as text, other files as embedded resources. |
+
+### crm
+
+| Tool | | Description |
+|------|---|-------------|
+| `halopsa_list_clients` | R I | Clients; `search`, `include_inactive`, `limit`. |
+| `halopsa_get_client` | R I | One client. |
+| `halopsa_list_sites` | R I | A client's sites. |
+| `halopsa_list_users` | R I | End users by `client_id`, `site_id` or `search`. |
+| `halopsa_get_user` | R I | One end user with roles; without `id`, the signed-in user's own record (`/Users/me`) with its claims. |
+| `halopsa_create_user` | W | Create an end user for a client; refuses a duplicate email and confirms by reading back. |
+| `halopsa_list_agents` | R I | Agents; `search`. |
+| `halopsa_list_contracts` | R I | Client contracts with budget and usage hours. |
+
+### assets
+
+| Tool | | Description |
+|------|---|-------------|
+| `halopsa_list_assets` | R I | Assets by `client_id`, `site_id`, `user_id` or `search`. |
+| `halopsa_get_asset` | R I | One asset. |
+
+### time
+
+| Tool | | Description |
+|------|---|-------------|
+| `halopsa_get_timesheet` | R I | A timesheet day with its entries; id=0 means none exists for that date. |
+| `halopsa_create_timesheet` | W | Create a timesheet day for an agent (`agent_id`, `date`, optional `start_time`, `end_time`, `utc_offset`). |
+| `halopsa_update_timesheet` | W I | Shift times, or submit, approve, reject or revert a timesheet. |
+| `halopsa_list_timesheet_events` | R I | Time entries for a UTC date range (`start_date`, `end_date`, optional `agent_id`). |
+| `halopsa_upsert_timesheet_event` | W | Create (`id=0`) or update a time entry (`ticket_id`, `agent_id`, `start_date`, `end_date`, `time_taken`, `note`, `subject`, `client_id`, `site_id`). |
+| `halopsa_delete_timesheet_event` | W D I | Delete a time entry. |
+| `halopsa_list_appointments` | R I | Appointments by `agent_id` and a UTC date range. |
+
+### kb
+
+| Tool | | Description |
+|------|---|-------------|
+| `halopsa_list_kb_articles` | R I | Knowledge base articles; `search`. |
+| `halopsa_get_kb_article` | R I | One article. |
+
+### reporting
+
+The server ships an offline dump of the reporting database schema in `schema/catalog.json` (845 tables, 15 domains) for planning SQL cheaply: drill domains → tables → columns rather than dumping 3 MB into context. The schema folder is auto-copied next to the binary at build/publish. Point `HALOPSA_SCHEMA_PATH` at a `catalog.json` file if you keep it elsewhere.
+
+| Tool | | Description |
+|------|---|-------------|
+| `halopsa_query` | R I | **Primary analysis tool.** SQL SELECT against the reporting database, for counts, aggregation, date filtering and survey analysis. All datetimes are UTC. |
+| `halopsa_get_schema` | R I | Schema cheat sheet with live status and agent IDs and example queries. Call before writing SQL. |
+| `halopsa_db_catalog` | R I | Browse the schema catalog: domains (no arguments), tables (`domain`, `search`), one table's columns and foreign keys (`table`, `column_search`), or tables and columns matching `search`. |
+| `halopsa_db_reference` | R I | The reference guide (`schema/reference.md`), or with `domain` that domain's Mermaid ERD. |
+| `halopsa_get_contract_utilisation` | R I | Agreement hours charged per client and contract for a UTC date range, with entitlement and overage. |
+| `halopsa_list_reports` | R I | Saved report definitions. |
+| `halopsa_get_report_definition` | R I | A report's parameters, SQL and layout. |
+| `halopsa_run_report` | R I | Run a saved report; `parameters` as a JSON object. |
+| `halopsa_list_surveys` | R I | Satisfaction survey responses; optional `ticket_id`. |
+
+### sales (opt-in)
+
+| Tool | | Description |
+|------|---|-------------|
+| `halopsa_list_projects` | R I | Projects from the reporting database (`client_id`, `search`, `open_only`). |
+| `halopsa_list_opportunities` | R I | Sales opportunities. |
+| `halopsa_list_quotes` | R I | Quotes by `client_id`, `ticket_id`, `open_only` or `search` (also in `billing`). |
+| `halopsa_get_quote` | R I | One quote with its lines (also in `billing`). |
+
+### billing (opt-in, read-only)
+
+| Tool | | Description |
+|------|---|-------------|
+| `halopsa_list_invoices` | R I | Invoices by `client_id`, `ticket_id`, invoice date range or `search`. |
+| `halopsa_get_invoice` | R I | One invoice with its lines. |
+| `halopsa_list_items` | R I | Item catalogue with prices; `search`, `recurring_only`. |
+| `halopsa_list_quotes`, `halopsa_get_quote` | R I | As in `sales`. |
 
 ## Troubleshooting
 

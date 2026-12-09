@@ -52,7 +52,7 @@ public class McpSessionInstructionsTests {
         var context = new DefaultHttpContext();
         context.Request.Headers.Authorization = "Bearer mcp_test_token";
 
-        var text = await McpSessionInstructions.BuildForHttpSessionAsync(context, MakeConfig(), store, CancellationToken.None);
+        var text = await McpSessionInstructions.BuildForHttpSessionAsync(context, MakeConfig(), store, readOnly: false, CancellationToken.None);
 
         Assert.DoesNotContain("AUTHENTICATION REQUIRED", text, StringComparison.Ordinal);
     }

@@ -28,10 +28,29 @@ internal partial class HaloPsaMcpTools {
                     "or set HALOPSA_SCHEMA_PATH to its absolute path."
         }, HaloPsaMcpConstants.IndentedJsonOptions);
 
-    [McpServerTool]
-    [Description("List the 15 HaloPSA database domains and their table counts. " +
-                 "Use this FIRST when planning a SQL query — pick a domain, then call halopsa_db_tables to drill in.")]
-    public static string HalopsaDbDomains(SchemaCatalogService catalog) {
+    [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Browse the offline HaloPSA reporting-database catalog before writing SQL. " +
+                 "No arguments: the 15 domains with table counts. domain and/or search: tables (name, row count, primary key, FK targets), " +
+                 "or with search alone also matching columns. table: one table's columns and foreign keys (column_search narrows wide tables; FAULTS has 625 columns).")]
+    public static string HalopsaDbCatalog(
+        SchemaCatalogService catalog,
+        [Description("Domain: tickets, crm, billing, contracts, kb, projects, comms, email, auth, workflow, audit, integrations, system, assets, other")] string? domain = null,
+        [Description("Substring of a table name, or with no domain also of a column name, e.g. satisfaction")] string? search = null,
+        [Description("Table name for its column and FK detail, e.g. FAULTS")] string? table = null,
+        [Description("With table: substring of column names")] string? column_search = null,
+        [Description("Most results (default 25 tables, 30 search hits, 80 columns)")] int? limit = null) {
+        if (!string.IsNullOrWhiteSpace(table)) {
+            return DbColumns(catalog, table, column_search, limit ?? DefaultColumnLimit);
+        }
+        if (!string.IsNullOrWhiteSpace(search) && string.IsNullOrWhiteSpace(domain)) {
+            return DbSearch(catalog, search, limit ?? DefaultSearchLimit);
+        }
+        return string.IsNullOrWhiteSpace(domain) && string.IsNullOrWhiteSpace(search)
+            ? DbDomains(catalog)
+            : DbTables(catalog, domain, search, limit ?? DefaultTableLimit);
+    }
+
+    private static string DbDomains(SchemaCatalogService catalog) {
         if (!catalog.IsLoaded) {
             return SchemaUnavailable();
         }
@@ -44,16 +63,7 @@ internal partial class HaloPsaMcpTools {
         }, HaloPsaMcpConstants.IndentedJsonOptions);
     }
 
-    [McpServerTool]
-    [Description("List tables in a HaloPSA database domain. " +
-                 "Returns name, row_count, primary key, column_count and the table's domain. " +
-                 "Filter with `domain` (e.g. \"tickets\") and/or `search` (substring match on table name). " +
-                 "Sorted by row_count descending. Use halopsa_db_columns next when you've picked tables.")]
-    public static string HalopsaDbTables(
-        SchemaCatalogService catalog,
-        [Description("Optional domain filter (tickets, crm, billing, contracts, kb, projects, comms, email, auth, workflow, audit, integrations, system, assets, other)")] string? domain = null,
-        [Description("Optional substring match on table name")] string? search = null,
-        [Description("Max tables to return (default 25, max 200)")] int limit = DefaultTableLimit) {
+    private static string DbTables(SchemaCatalogService catalog, string? domain, string? search, int limit) {
         if (!catalog.IsLoaded) {
             return SchemaUnavailable();
         }
@@ -76,15 +86,7 @@ internal partial class HaloPsaMcpTools {
         }, HaloPsaMcpConstants.IndentedJsonOptions);
     }
 
-    [McpServerTool]
-    [Description("Get full column and foreign-key detail for one HaloPSA table. " +
-                 "Returns each column's name, SQL type, nullable, identity, default — plus all FK relations and the table's domain/row_count. " +
-                 "Wide tables (FAULTS has 625 cols) get the first N columns; pass `columnSearch` to narrow.")]
-    public static string HalopsaDbColumns(
-        SchemaCatalogService catalog,
-        [Description("Table name (case-insensitive, e.g. FAULTS)")] string table,
-        [Description("Optional substring match on column name")] string? columnSearch = null,
-        [Description("Max columns to return (default 80, max 1000)")] int limit = DefaultColumnLimit) {
+    private static string DbColumns(SchemaCatalogService catalog, string table, string? columnSearch, int limit) {
         if (!catalog.IsLoaded) {
             return SchemaUnavailable();
         }
@@ -93,7 +95,7 @@ internal partial class HaloPsaMcpTools {
         if (t == null) {
             return JsonSerializer.Serialize(new {
                 found = false,
-                error = $"Table '{table}' not found in catalog. Use halopsa_db_search to locate it."
+                error = $"Table '{table}' not found in catalog. Use halopsa_db_catalog with search to locate it."
             }, HaloPsaMcpConstants.IndentedJsonOptions);
         }
 
@@ -129,14 +131,7 @@ internal partial class HaloPsaMcpTools {
         }, HaloPsaMcpConstants.IndentedJsonOptions);
     }
 
-    [McpServerTool]
-    [Description("Search the HaloPSA database catalog for tables and columns whose name contains `term`. " +
-                 "Use this when you don't know which table holds a concept (e.g. term=\"satisfaction\" finds the FEEDBACK table). " +
-                 "Returns up to `limit` hits, ranked by table row_count.")]
-    public static string HalopsaDbSearch(
-        SchemaCatalogService catalog,
-        [Description("Substring to search for in table and column names (case-insensitive)")] string term,
-        [Description("Max hits to return (default 30, max 200)")] int limit = DefaultSearchLimit) {
+    private static string DbSearch(SchemaCatalogService catalog, string term, int limit) {
         if (!catalog.IsLoaded) {
             return SchemaUnavailable();
         }
@@ -178,11 +173,14 @@ internal partial class HaloPsaMcpTools {
         return candidates.FirstOrDefault(File.Exists);
     }
 
-    [McpServerTool]
-    [Description("Read the canonical HaloPSA reference doc (schema/reference.md). " +
-                 "Returns key entity descriptions, common joins, and per-domain table notes — the authoritative high-level guide. " +
-                 "Call this BEFORE writing complex SQL involving joins across clients/sites/agents/tickets, or when halopsa_get_schema's cheat sheet leaves a question open.")]
-    public static string HalopsaDbReference() {
+    [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Read the canonical HaloPSA reference doc (schema/reference.md): key entities, common joins and per-domain table notes. " +
+                 "Call this BEFORE writing complex SQL joining clients/sites/agents/tickets. With domain, returns that domain's Mermaid ERD (schema/erd/<domain>.md) instead.")]
+    public static string HalopsaDbReference(
+        [Description("Optional domain for its ERD: tickets, crm, assets, billing, contracts, kb, projects, comms, email, auth, workflow, audit, integrations, system, other")] string? domain = null) {
+        if (!string.IsNullOrWhiteSpace(domain)) {
+            return DbErd(domain);
+        }
         var path = ResolveSchemaFile("reference.md");
         if (path == null) {
             return JsonSerializer.Serialize(new {
@@ -199,12 +197,7 @@ internal partial class HaloPsaMcpTools {
         }, HaloPsaMcpConstants.IndentedJsonOptions);
     }
 
-    [McpServerTool]
-    [Description("Read a HaloPSA Mermaid ERD for a domain (schema/erd/<domain>.md). " +
-                 "Use to get a visual map of tables and their FK relationships within a domain before joining across many tables. " +
-                 "Valid domains: tickets, crm, assets, billing, contracts, kb, projects, comms, email, auth, workflow, audit, integrations, system, other.")]
-    public static string HalopsaDbErd(
-        [Description("Domain name (lowercase) — see description for valid values")] string domain) {
+    private static string DbErd(string domain) {
         var d = (domain ?? "").Trim().ToLowerInvariant();
         if (!s_validErdDomains.Contains(d)) {
             return JsonSerializer.Serialize(new {
@@ -229,7 +222,7 @@ internal partial class HaloPsaMcpTools {
         }, HaloPsaMcpConstants.IndentedJsonOptions);
     }
 
-    [McpServerTool]
+    [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
     [Description("Per-client contract/agreement hours utilisation for a UTC date range. " +
                  "Aggregates ACTIONS.ActionChargeHours (the hours actually charged against an agreement) " +
                  "joined to FAULTS->AREA for client identity. Filters ActionContractID < 0 (HaloPSA stores the " +
@@ -242,18 +235,21 @@ internal partial class HaloPsaMcpTools {
     public static async Task<string> HalopsaGetContractUtilisation(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("UTC ISO 8601 start (inclusive). Defaults to first of current UTC month.")] string? startDate = null,
-        [Description("UTC ISO 8601 end (exclusive). Defaults to first of next UTC month.")] string? endDate = null,
-        [Description("Optional client_id filter (0 = all clients with activity)")] int clientId = 0,
+        [Description("UTC ISO 8601 start (inclusive). Defaults to first of current UTC month.")] string? start_date = null,
+        [Description("UTC ISO 8601 end (exclusive). Defaults to first of next UTC month.")] string? end_date = null,
+        [Description("Optional client ID (omit for all clients with activity)")] int? client_id = null,
         [Description("Max client rows to return (1-500)")] int limit = 100,
         CancellationToken cancellationToken = default) {
+        var startDate = start_date;
+        var endDate = end_date;
+        var clientId = client_id ?? 0;
         try {
             var nowUtc = DateTime.UtcNow;
             var defaultStart = new DateTime(nowUtc.Year, nowUtc.Month, 1, 0, 0, 0, DateTimeKind.Utc);
             var defaultEnd = defaultStart.AddMonths(1);
             if (!TryParseUtc(startDate, defaultStart, out var startUtc) || !TryParseUtc(endDate, defaultEnd, out var endUtc)) {
                 return JsonSerializer.Serialize(new {
-                    error = "startDate and endDate must be ISO 8601 dates, e.g. 2026-11-01 or 2026-11-01T00:00:00Z."
+                    error = "start_date and end_date must be ISO 8601 dates, e.g. 2026-11-01 or 2026-11-01T00:00:00Z."
                 }, HaloPsaMcpConstants.IndentedJsonOptions);
             }
             var start = startUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);

@@ -13,6 +13,7 @@ internal class McpModuleRegistrar : IModuleRegistrar {
     public int Priority => 4;
 
     public void Register(IServiceCollection services, IConfiguration configuration) {
+        services.AddSingleton(McpToolsets.FromConfiguration(configuration));
         var backend = configuration["HALOPSA_TOKEN_STORE_BACKEND"] ?? "file";
         var stateless = McpHttpTransportConfiguration.ResolveStateless();
         if (!stateless &&

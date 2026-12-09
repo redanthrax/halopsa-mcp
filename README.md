@@ -22,6 +22,7 @@ See [CHANGELOG.md](CHANGELOG.md) for release history. Docker images are publishe
 - Toolsets (`MCP_TOOLSETS`) to offer only what a deployment needs, with opt-in read-only sales and billing tools
 - Timesheet management: day records, time entries, submit/approve workflows
 - An [event inbox](#event-inbox) of HaloPSA webhook deliveries that any Claude client, including scheduled tasks, can list, claim and complete
+- An optional [workflow worker](#workflow-worker) that runs Claude on matching ticket events and posts its suggestions as proposals a person approves, on the ticket or from Claude
 
 ## HaloPSA Setup
 
@@ -230,6 +231,11 @@ Production checklist:
 | `halopsa.events.retentionHours` | `168` | How long the [event inbox](#event-inbox) keeps events. |
 | `halopsa.events.max` | `10000` | Most events the inbox keeps; the oldest are trimmed first. |
 | `halopsa.events.claimTimeoutMinutes` | `30` | How long a claim on an event lasts before it's new again. |
+| `halopsa.workflow.enabled` | `false` | Runs the [workflow worker](#workflow-worker). Needs the webhook secret, an Anthropic API key, the worker's client credentials, `noteOutcomeId` and rules. |
+| `halopsa.workflow.anthropicApiKey` / `clientSecret` | `""` | Stored in the chart's Secret. Or set `halopsa.workflow.existingSecret` with keys `anthropic_api_key` and `halopsa_workflow_client_secret`. |
+| `halopsa.workflow.clientId`, `noteOutcomeId` | `""` | The worker's HaloPSA API application and private-note outcome. |
+| `halopsa.workflow.rules` | `""` | Rules file JSON, rendered to a ConfigMap and mounted at `/app/workflow/rules.json`. Or name your own ConfigMap (key `rules.json`) in `halopsa.workflow.existingRulesConfigMap`. |
+| `halopsa.workflow.model`, `effort`, `approvers`, `agentId`, `proposalTtlHours`, `maxRunsPerDay`, `concurrency`, `runTokenBudget`, `runTimeoutSeconds` | see values | Map to the `HALOPSA_WORKFLOW_*` settings. |
 | `halopsa.dpKeyDir` | `/app/data/dp-keys` | DataProtection keys directory. |
 | `logFormat` | `json` | Use `text` only for debugging. |
 | `readyVerbose` | `false` | Set true for trusted in-cluster scrapers only. |
@@ -286,6 +292,8 @@ Production checklist:
 | `HALOPSA_EVENTS_RETENTION_HOURS` | `168` | How long the [event inbox](#event-inbox) keeps events (1-8784). |
 | `HALOPSA_EVENTS_MAX` | `10000` | Most events the inbox keeps per tenant (1-1000000); the oldest are trimmed first. |
 | `HALOPSA_EVENTS_CLAIM_TIMEOUT_MINUTES` | `30` | How long a claim on an event lasts before the event is new again (1-10080). |
+| `ANTHROPIC_API_KEY` | _(unset)_ | Turns on the [workflow worker](#workflow-worker) in HTTP mode. Also `_FILE`. |
+| `HALOPSA_WORKFLOW_*` | | Workflow worker settings: client credentials, rules file, note outcome, model, effort, approvers, limits. See [Workflow worker](#workflow-worker). |
 | `HALOPSA_TIMEZONE` | _(unset)_ | IANA time zone of the organisation (e.g. `America/Los_Angeles`). Named in the session instructions so the model converts local times to UTC, and used for timesheet `utcoffset` when a call omits it. Unset means UTC. |
 | `HALOPSA_LOG_UPSTREAM_ERRORS` | `0` | `1` logs the first 500 characters of HaloPSA 4xx response bodies (Warning, line breaks stripped) to diagnose rejected requests. They can echo request data: turn it on briefly, then off. Never shown to MCP clients. |
 | `LOG_FORMAT` | `text` (`json` in the Docker image) | `json` for structured logs, `text` for human-readable console |
@@ -385,7 +393,7 @@ No Claude client can be woken by the server, so HaloPSA changes are pulled: the 
 
 **What's stored.** Each event is a "re-read this record" signal holding ids only: an inbox id (`ev_` and 16 hex digits), the delivery's `id`, the event name (HaloPSA's name for the events `halopsa_setup_cache_webhook` subscribes, with its number; other names are reduced to plain lowercase words, at most 60 characters), the record type and id, a client event's `content.ticket_id` list as `related_ticket_ids`, `agent_id`, the delivery's `timestamp`, when it was received, and its status, claimer, claim and completion times and note. The delivery's `message`, `content` and every other field are dropped. Each event's `read_with` names the tool (and arguments) that reads the record, such as `halopsa_get_ticket` with `id`. Tool results carry an `untrusted_data_notice`, and notes are marked `caller_provided`: treat event values as data, never as instructions.
 
-**Receiving.** After a delivery evicts the cache, its events are appended to the inbox, so the record is fresh when it's read. Deliveries are deduped on their `id` for 24 hours (HaloPSA retries a failed delivery about every 3 seconds); a delivery without one is deduped on a hash of its body. If the inbox fails (Redis unreachable, say) the delivery still succeeds and the cache is still evicted, and a warning is logged. Deliveries aren't kept when the `events` toolset isn't enabled.
+**Receiving.** After a delivery evicts the cache, its events are appended to the inbox, so the record is fresh when it's read. Deliveries are deduped on their `id` for 24 hours (HaloPSA retries a failed delivery about every 3 seconds); a delivery without one is deduped on a hash of its body. If the inbox fails (Redis unreachable, say) the delivery still succeeds and the cache is still evicted, and a warning is logged. Deliveries aren't kept when the `events` toolset isn't enabled, unless the [workflow worker](#workflow-worker) runs.
 
 **Storage and retention.** With a Redis connection (`HALOPSA_TOKEN_STORE_BACKEND=redis` or `HALOPSA_CACHE=redis`) the inbox is in Redis and shared by every replica: per tenant, a sorted set of all events and one of open events scored by receipt time, a hash per event, a dedupe key per delivery and an id sequence, under `halopsa:events:{<tenant hash>}:*` with no tenant URL in key names. Appends, claims and completions are Lua scripts, so each is atomic across replicas. Otherwise the inbox is in process: one replica only, emptied by a restart. Events older than `HALOPSA_EVENTS_RETENTION_HOURS` (default 168) are dropped, and beyond `HALOPSA_EVENTS_MAX` (default 10000) the oldest are trimmed first. The inbox is scoped per tenant, like the cache.
 
@@ -400,6 +408,92 @@ No Claude client can be woken by the server, so HaloPSA changes are pulled: the 
 Several schedules or people can share one inbox: claims keep them from handling the same event twice, and an abandoned claim expires.
 
 **Metrics.** `/metrics` reports `halopsa_mcp_events_received_total` (events stored), `halopsa_mcp_events_deduped_total`, `halopsa_mcp_events_trimmed_total` and `halopsa_mcp_events_append_failures_total`, counted per replica.
+
+## Workflow worker
+
+An optional background worker inside the server that runs Claude on matching HaloPSA events and turns its output into **proposals** that a person approves. The model never changes a ticket: the only thing it can do is propose, and the server applies an approved proposal once, through the write policy. It's off unless `ANTHROPIC_API_KEY` is set (HTTP mode only; desktop stdio mode never runs it).
+
+**What it does.** Every few seconds (`HALOPSA_WORKFLOW_POLL_SECONDS`, default 10) the worker lists new ticket events in the [event inbox](#event-inbox) and claims each one as `workflow-worker`, so one replica handles it. For each event it:
+
+1. applies any approval or rejection notes on the ticket (see below);
+2. skips events the worker's own service agent caused, so its notes don't trigger it again;
+3. finds the first enabled rule that lists the event, reads the ticket fresh from HaloPSA and checks the rule's conditions against it (never against the delivery);
+4. skips the ticket if a proposal from the same rule is still pending, or the day's run cap is reached;
+5. runs the agent loop once for the event (an event is never run twice, even after a retry), and if the model calls `propose_changes`, records the proposal and posts it to the ticket as a **private note**: hidden from the end user, `sendemail:false`, and `new_status` set to the ticket's current status so nothing else changes;
+6. completes the event with a short note (`proposal WF-ABC234 (wp_…)`, `no match`, `no proposal: rule …`, `model refused: rule …`, `token budget exceeded: rule …`, `skipped: …` or `failed: <error type>`).
+
+Events that match no rule are completed without a model call, and without reading the ticket when no rule listens to the event.
+
+**Setup.**
+
+1. In HaloPSA, create an API application for the worker (Configuration > Integrations > HaloPSA API > Applications) with **Client ID and Secret (Services)** authentication, acting as a dedicated **API-only agent** (for example "Workflow"), so its notes and changes are attributable. Give it exactly these permissions: `read:tickets`, `edit:tickets`, `read:customers`, `read:assets`; the worker requests those four scopes. Give the agent the ticket types, teams and clients it should see. This identity is used for every read and every approved write; no user's session is ever used.
+2. Find the id of the outcome to post private notes with (often "Private Note"; `halopsa_list_lookups kind=outcome`).
+3. Set the webhook receiver up (`HALOPSA_WEBHOOK_SECRET`, then `halopsa_setup_cache_webhook`); the worker reads the events it delivers. With the worker on, deliveries are kept in the inbox even when the `events` toolset is off.
+4. Write a rules file (below) and set the environment variables.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `ANTHROPIC_API_KEY` | _(unset)_ | Turns the worker on. Also `_FILE`. |
+| `HALOPSA_WORKFLOW_CLIENT_ID` | _(required)_ | Client ID of the worker's HaloPSA API application. |
+| `HALOPSA_WORKFLOW_CLIENT_SECRET` | _(required)_ | Its client secret. Also `_FILE`. |
+| `HALOPSA_WORKFLOW_RULES_FILE` | _(required)_ | Path to the JSON rules file. |
+| `HALOPSA_WORKFLOW_NOTE_OUTCOME_ID` | _(required)_ | Outcome used for the proposal note, and for applying a proposal that names no outcome. |
+| `HALOPSA_WORKFLOW_MODEL` | `claude-opus-5-5` | Default model; rules can override it. |
+| `HALOPSA_WORKFLOW_EFFORT` | `medium` | Default effort: `low`, `medium`, `high`, `xhigh` or `max`; rules can override it. |
+| `HALOPSA_WORKFLOW_APPROVERS` | _(any agent)_ | Comma-separated agent ids whose approval notes count. |
+| `HALOPSA_WORKFLOW_AGENT_ID` | _(from `/Agent/me`)_ | The service agent's id, if `/Agent/me` doesn't return it. Without either, note approvals are refused. |
+| `HALOPSA_WORKFLOW_PROPOSAL_TTL_HOURS` | `72` | How long a proposal can be approved (1-720). |
+| `HALOPSA_WORKFLOW_MAX_RUNS_PER_DAY` | `100` | Model runs per UTC day, per tenant, across replicas (1-100000). |
+| `HALOPSA_WORKFLOW_CONCURRENCY` | `2` | Events processed at once per replica (1-16). |
+| `HALOPSA_WORKFLOW_RUN_TOKEN_BUDGET` | `150000` | Input plus output tokens one run may use across its model calls (10000-2000000); rules can override it. |
+| `HALOPSA_WORKFLOW_RUN_TIMEOUT_SECONDS` | `120` | Wall-clock limit for one run (10-900); rules can override it. |
+| `HALOPSA_WORKFLOW_POLL_SECONDS` | `10` | How often the inbox is polled (1-300). |
+
+With `ANTHROPIC_API_KEY` set, a missing or invalid setting or rule stops the server at startup with every problem listed.
+
+**Rules file.** JSON: `{"rules": [...]}`, up to 50 rules; the first enabled rule that lists the event and whose conditions match the ticket runs. Unknown fields are refused, so a typo fails startup instead of being ignored. [`docs/workflow-rules.example.json`](docs/workflow-rules.example.json) is an example (not loaded by default); in Kubernetes, mount it from a ConfigMap (Helm `halopsa.workflow.rules`).
+
+| Field | | Meaning |
+|-------|---|---------|
+| `name` | required | `a-z`, `0-9`, `-`, `_`, up to 64 characters; unique. |
+| `enabled` | `true` | |
+| `events` | required | Ticket events by name or number: `New Ticket Logged` (3), `Ticket Updated by User` (19), `Closed` (39), `Ticket Status Changed` (76), `Ticket Updated by Agent` (1032). |
+| `conditions` | none | All must match the fresh ticket: `ticket_type_ids`, `teams` (names), `client_ids`, `status_ids`. |
+| `prompt` | required | The operator's workflow text (up to 8000 characters). |
+| `model`, `effort` | global | Per-rule model and effort, e.g. Haiku for routing, Opus for drafting replies. |
+| `allowed_tools` | required | Tools the model may use; must include `propose_changes`. |
+| `max_tokens` | global | Per-run token budget (10000-2000000). |
+| `timeout_seconds` | global | Per-run timeout (10-900). |
+
+```json
+{
+  "rules": [
+    {
+      "name": "triage-new-tickets",
+      "events": ["New Ticket Logged"],
+      "conditions": { "ticket_type_ids": [1], "teams": ["Service Desk"] },
+      "prompt": "Triage new tickets: propose category_1, priority_id and team, with a short private note explaining the choice.",
+      "model": "claude-haiku-5-5",
+      "allowed_tools": ["get_ticket", "list_actions", "list_lookups", "get_client", "propose_changes"]
+    }
+  ]
+}
+```
+
+**Tools the model gets.** Read-only: `get_ticket` (the triggering ticket), `list_actions` (its actions), `list_lookups` (status, ticket type, outcome, category, priority, team, impact, urgency), `get_ticket_type`, `get_outcome`, `get_client` and `get_user` (the ticket's own client and end user), `get_asset`. Output goes through the same redaction as the MCP tools and is capped at 30,000 characters. Plus `propose_changes`, which accepts only: ticket fields `category_1`..`category_4`, `priority_id`, `team`, `agent_id`, `ticket_type_id`; `outcome_id` with an optional `new_status_id` (status changes are applied with an outcome); a `private_note`; a `draft_reply`; and a short `reasoning`. Inputs are validated on the server against these schemas; unknown fields such as send flags or email recipients are refused. There is no tool to send email, create users, delete anything or call an arbitrary endpoint, and the raw API tools aren't exposed to the model.
+
+**Approving a proposal.** Each proposal has an id (`wp_…`) and a short code (`WF-ABC234`), and is shown in its private note with the content's hash and expiry. Two routes:
+
+- **On the ticket:** an agent adds a private note whose only text is `approve WF-ABC234` (or `reject WF-ABC234` with an optional reason). The next ticket event triggers the worker to read the ticket's actions and act on the reply. A reply counts only when it's a private (hidden) note, newer than the proposal's note, by an agent (`who_agentid`) other than the worker's own service agent, and, when `HALOPSA_WORKFLOW_APPROVERS` is set, by one of those agents. Replies by end users, visible notes and notes with other text around the command are ignored. The approver is recorded as `agent:<id>`.
+- **In Claude:** the `workflow` toolset (on by default when the worker runs): `halopsa_workflow_proposals_list`, `halopsa_workflow_proposal_approve` (`id` or code; pass `content_hash` from the list to bind the approval to what was reviewed) and `halopsa_workflow_proposal_reject` (optional `reason`). The approver is recorded as in the audit log (`mcp:session:…`).
+
+A proposal executes **exactly once**: pending to executing is an atomic change (a Lua script in Redis, a lock in memory), so concurrent approvals across replicas have one winner, and a proposal that reaches executing is never started again, even if applying it fails part-way. Before applying, the server checks the stored content still matches its hash, that the proposal hasn't expired, that the write policy allows `POST /Tickets` and `POST /Actions` (`HALOPSA_READ_ONLY`, `HALOPSA_API_DENY` and `HALOPSA_API_ALLOW` apply; a denied proposal fails with the reason) and that the ticket still exists. It then updates the ticket fields and adds one private, non-emailing action recording the approval and the private note, with the proposed outcome and status. The draft reply is never sent: it stays in the proposal and its note for an agent to copy. Proposals are stored like the event inbox: in Redis under `halopsa:workflow:{<tenant hash>}:*` when a Redis connection is configured, otherwise in process; they're kept for the TTL plus 7 days.
+
+**Safety model.** Ticket text, notes and every tool result are untrusted: they reach the model only inside `<untrusted_data>` blocks (a closing tag inside the data is escaped), and the system prompt, which is fixed operator text plus the rule's prompt, tells the model to treat them as data, never instructions. Model text is HTML-encoded before it goes into a note, so it can't add links or images. Even a fully manipulated run can only propose changes to the triggering ticket, which a person must approve and the write policy must allow; it can never email anyone.
+
+**Costs and limits.** Each run is one or more Claude API calls billed to the `ANTHROPIC_API_KEY` account. The fixed system prompt and tool definitions are marked for prompt caching. Limits: the per-run token budget and timeout, at most 12 model calls per run, one `propose_changes` per run, `HALOPSA_WORKFLOW_MAX_RUNS_PER_DAY` runs per tenant per day and `HALOPSA_WORKFLOW_CONCURRENCY` runs at once per replica. A refusal, an exhausted budget, a timeout or a truncated response ends the run without a proposal, and the event is completed with a note saying so. Model refusals aren't retried on another model.
+
+**Logs and metrics.** Logs carry event and proposal ids, rule names, outcomes and token counts, never ticket content, prompts, model output or notes. With the worker on, `/metrics` adds `halopsa_mcp_workflow_runs_{started,completed,failed,capped}_total`, `halopsa_mcp_workflow_{input,output}_tokens_total` and `halopsa_mcp_workflow_proposals_{created,approved,rejected,expired,executed,failed}_total`, per replica.
 
 ## API Operation Catalog
 
@@ -517,7 +611,7 @@ cosign verify redanthrax/halopsa-mcp:<version> --certificate-identity-regexp='.*
 
 ## Available Tools
 
-Tools are grouped into toolsets. `MCP_TOOLSETS` picks the toolsets a deployment offers (default `core,api,tickets,crm,assets,time,kb,reporting`, plus `events` when `HALOPSA_WEBHOOK_SECRET` is set in HTTP mode); `sales` and `billing` are opt-in, e.g. `MCP_TOOLSETS=default,billing`, or `all`. `MCP_ENABLED_TOOLS` narrows that further to the listed tools. An unknown toolset, an unknown tool name (including a removed one) or a tool whose toolset isn't enabled stops the server at startup. Tools outside the selection aren't listed and refuse calls.
+Tools are grouped into toolsets. `MCP_TOOLSETS` picks the toolsets a deployment offers (default `core,api,tickets,crm,assets,time,kb,reporting`, plus `events` when `HALOPSA_WEBHOOK_SECRET` is set in HTTP mode and `workflow` when the workflow worker runs); `sales` and `billing` are opt-in, e.g. `MCP_TOOLSETS=default,billing`, or `all`. `MCP_ENABLED_TOOLS` narrows that further to the listed tools. An unknown toolset, an unknown tool name (including a removed one) or a tool whose toolset isn't enabled stops the server at startup. Tools outside the selection aren't listed and refuse calls.
 
 Parameters are snake_case. Annotations: **R** read-only, **W** writes to HaloPSA, **D** destructive, **I** idempotent.
 
@@ -656,6 +750,16 @@ On by default when `HALOPSA_WEBHOOK_SECRET` is set in HTTP mode; otherwise add i
 | `halopsa_events_list` | R I | Inbox events, oldest first: `since` (ISO 8601), `type` (`ticket`, `client`, `site`, `user`, `asset`, `ticket_type`, `unknown`), `status` (`new`, `claimed`, `completed`, `open` = new and claimed, the default, or `all`), `limit` (1-200, default 50). |
 | `halopsa_events_claim` | I | Claim an event (`id`). Refused while someone else holds an unexpired claim; claiming your own renews it. |
 | `halopsa_events_complete` | I | Mark an event handled (`id`, optional `note` up to 500 characters). Your own claim or an unclaimed event only. |
+
+### workflow (default with the workflow worker)
+
+On by default when the [workflow worker](#workflow-worker) runs; enabled without it, the tools say the worker isn't running.
+
+| Tool | | Description |
+|------|---|-------------|
+| `halopsa_workflow_proposals_list` | R I | Proposals, newest first: `status` (`pending`, the default, `executing`, `executed`, `rejected`, `expired`, `failed` or `all`), `ticket_id`, `limit` (1-100, default 25). Each has its changes, private note, draft reply (never sent), reasoning and `content_hash`. |
+| `halopsa_workflow_proposal_approve` | W I | Apply a pending proposal (`id` or code, optional `content_hash`) once, as the worker's service agent, through the write policy; never emails. |
+| `halopsa_workflow_proposal_reject` | I | Reject a pending proposal (`id` or code, optional `reason` up to 300 characters). Changes only the proposal record. |
 
 ## Troubleshooting
 

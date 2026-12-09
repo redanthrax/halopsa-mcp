@@ -1,0 +1,11 @@
+{{- if and .Values.halopsa.workflow.enabled (not .Values.halopsa.workflow.existingRulesConfigMap) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "halopsa-mcp.fullname" . }}-workflow-rules
+  labels:
+    {{- include "halopsa-mcp.labels" . | nindent 4 }}
+data:
+  rules.json: |
+    {{- required "halopsa.workflow.rules (or existingRulesConfigMap) is required" .Values.halopsa.workflow.rules | nindent 4 }}
+{{- end }}

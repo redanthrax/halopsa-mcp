@@ -13,7 +13,7 @@ namespace HaloPsaMcp.Modules.HaloPsa.Services;
 public class HaloPsaClient {
     private readonly HaloPsaConfig _config;
     private readonly HttpClient _httpClient;
-    private readonly HaloPsaTokenRefresher _tokenRefresher;
+    private readonly HaloPsaTokenRefresher? _tokenRefresher;
     private readonly string? _sessionLockKey;
     private readonly string? _sessionId;
     private readonly ILogger<HaloPsaClient>? _logger;
@@ -22,7 +22,7 @@ public class HaloPsaClient {
     public HaloPsaClient(
         HaloPsaConfig config,
         HttpClient httpClient,
-        HaloPsaTokenRefresher tokenRefresher,
+        HaloPsaTokenRefresher? tokenRefresher,
         string? sessionLockKey = null,
         string? sessionId = null,
         ILogger<HaloPsaClient>? logger = null,
@@ -69,7 +69,8 @@ public class HaloPsaClient {
             throw new InvalidOperationException(
                 "No user token available. Complete the OAuth flow before calling HaloPSA APIs.");
         }
-        if (!string.IsNullOrEmpty(_config.DirectRefreshToken) &&
+        if (_tokenRefresher is not null &&
+            !string.IsNullOrEmpty(_config.DirectRefreshToken) &&
             _config.DirectTokenExpiresAt.HasValue &&
             HaloPsaTokenRefresher.NeedsRefresh(_config.DirectTokenExpiresAt.Value)) {
             var lockKey = _sessionLockKey ?? _sessionId ?? _config.DirectRefreshToken!;

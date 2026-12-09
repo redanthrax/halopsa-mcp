@@ -1,0 +1,29 @@
+{
+  "rules": [
+    {
+      "name": "triage-new-tickets",
+      "enabled": true,
+      "events": ["New Ticket Logged"],
+      "conditions": {
+        "ticket_type_ids": [1],
+        "teams": ["Service Desk"]
+      },
+      "prompt": "Triage new tickets. Read the ticket and, if it helps, its actions. Look up the category, priority and team lists, then propose category_1, priority_id and team that fit. Add a short private note for the agent explaining the choice. Don't change the status or assign an agent.",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "allowed_tools": ["get_ticket", "list_actions", "list_lookups", "get_client", "propose_changes"],
+      "max_tokens": 60000,
+      "timeout_seconds": 90
+    },
+    {
+      "name": "draft-first-reply",
+      "enabled": false,
+      "events": [3],
+      "conditions": {
+        "status_ids": [1]
+      },
+      "prompt": "Draft a short, friendly first reply to the end user that acknowledges the problem and asks for anything missing. Put it in draft_reply; an agent will review and send it. Don't propose field changes.",
+      "allowed_tools": ["get_ticket", "list_actions", "get_user", "propose_changes"]
+    }
+  ]
+}

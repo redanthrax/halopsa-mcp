@@ -11,7 +11,7 @@ using ModelContextProtocol.Server;
 namespace HaloPsaMcp.Modules.Mcp;
 
 internal partial class HaloPsaMcpTools {
-    private static readonly string[] UserDetailFields = [
+    internal static readonly string[] UserDetailFields = [
         "id", "name", "firstname", "surname", "initials", "title", "jobtitle", "emailaddress", "email2", "phonenumber", "mobilenumber",
         "client_id", "client_name", "site_id", "site_name", "department_id", "department_name", "inactive", "isserviceaccount",
         "isimportantcontact", "roles", "role_ids", "role_list", "claims", "notes", "datecreated", "lastupdated"

@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.AspNetCore;
 #pragma warning restore IDE0005
 using HaloPsaMcp.Modules.HaloPsa.Events;
+using HaloPsaMcp.Modules.Workflow;
 
 namespace HaloPsaMcp.Modules.Mcp;
 
@@ -14,7 +15,8 @@ internal class McpModuleRegistrar : IModuleRegistrar {
     public int Priority => 4;
 
     public void Register(IServiceCollection services, IConfiguration configuration) {
-        services.AddSingleton(McpToolsets.FromConfiguration(configuration, EventInboxOptions.ReceiverConfigured));
+        services.AddSingleton(McpToolsets.FromConfiguration(
+            configuration, EventInboxOptions.ReceiverConfigured, WorkflowOptions.WorkerConfigured));
         var backend = configuration["HALOPSA_TOKEN_STORE_BACKEND"] ?? "file";
         var stateless = McpHttpTransportConfiguration.ResolveStateless();
         if (!stateless &&

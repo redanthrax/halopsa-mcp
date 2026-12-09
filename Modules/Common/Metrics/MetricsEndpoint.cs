@@ -4,6 +4,7 @@ using System.Text;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Events;
+using HaloPsaMcp.Modules.Workflow;
 
 namespace HaloPsaMcp.Modules.Common.Metrics;
 
@@ -27,6 +28,8 @@ internal static class MetricsEndpoint {
             ClientRegistrationStore clients,
             HaloPsaReadCache readCache,
             EventInboxMetrics events,
+            WorkflowMetrics workflow,
+            WorkflowOptions workflowOptions,
             HttpContext http) => {
             if (!IsAuthorized(http)) {
                 return Results.Unauthorized();
@@ -44,6 +47,9 @@ internal static class MetricsEndpoint {
                 AppendCacheCounters(sb, readCache.Metrics);
             }
             AppendEventCounters(sb, events);
+            if (workflowOptions.Enabled) {
+                AppendWorkflowCounters(sb, workflow);
+            }
             return Results.Text(sb.ToString(), "text/plain; version=0.0.4; charset=utf-8");
         });
     }
@@ -76,6 +82,12 @@ internal static class MetricsEndpoint {
         AppendCounter(sb, "halopsa_mcp_events_deduped_total", metrics.Deduped);
         AppendCounter(sb, "halopsa_mcp_events_trimmed_total", metrics.Trimmed);
         AppendCounter(sb, "halopsa_mcp_events_append_failures_total", metrics.Failed);
+    }
+
+    internal static void AppendWorkflowCounters(StringBuilder sb, WorkflowMetrics metrics) {
+        foreach (var (name, value) in metrics.Counters()) {
+            AppendCounter(sb, name, value);
+        }
     }
 
     private static string TierLabel(HaloPsaCacheTier tier) => "tier=\"" + tier.ToString().ToLowerInvariant() + "\"";

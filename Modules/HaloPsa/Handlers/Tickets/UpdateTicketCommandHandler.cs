@@ -13,7 +13,10 @@ public static class UpdateTicketCommandHandler {
         IHttpContextAccessor contextAccessor,
         CancellationToken cancellationToken) {
         var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
+        return await ApplyAsync(client, query, cancellationToken).ConfigureAwait(false);
+    }
 
+    internal static async Task<UpdateTicketResult> ApplyAsync(HaloPsaClient client, UpdateTicketCommand query, CancellationToken cancellationToken) {
         var request = query.Request;
 
         if (request.UserId is int userId) {

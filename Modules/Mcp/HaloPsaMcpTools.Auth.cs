@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using ModelContextProtocol.Server;
 
@@ -91,6 +92,26 @@ internal partial class HaloPsaMcpTools {
                 login_url = HaloPsaMcpConstants.GetLoginUrl(appConfig)
             }, IndentedJsonOptions);
         }
+    }
+
+    [McpServerTool(Name = HaloPsaCacheObservation.ClearCacheToolName)]
+    [Description("Clear this session's cached HaloPSA reads so the next calls fetch fresh data. Use when a result says it was served from cache and you need current values.")]
+    public static async Task<string> HalopsaClearCache(
+        HaloPsaClientFactory clientFactory,
+        IHttpContextAccessor? httpContextAccessor,
+        AppConfig appConfig,
+        CancellationToken cancellationToken = default) {
+        var client = await clientFactory.CreateClientAsync(GetContext(httpContextAccessor), cancellationToken).ConfigureAwait(false);
+        if (client == null) {
+            return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
+        }
+        var cleared = await client.ClearSessionCacheAsync(cancellationToken).ConfigureAwait(false);
+        return JsonSerializer.Serialize(new {
+            success = cleared,
+            message = cleared
+                ? "Cached reads for this session were cleared. Repeat the request to fetch fresh data."
+                : "The cache could not be cleared. Results marked as cached expire on their own within their TTL."
+        }, IndentedJsonOptions);
     }
 
     [McpServerTool]

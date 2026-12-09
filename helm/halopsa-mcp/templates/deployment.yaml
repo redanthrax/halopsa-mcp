@@ -57,7 +57,7 @@ spec:
           value: {{ .Values.halopsa.tokenStore.backend | quote }}
         - name: HALOPSA_TOKEN_STORE
           value: {{ .Values.halopsa.tokenStore.path | quote }}
-        {{- if eq .Values.halopsa.tokenStore.backend "redis" }}
+        {{- if or (eq .Values.halopsa.tokenStore.backend "redis") (eq .Values.halopsa.cache.mode "redis") }}
         {{- if .Values.halopsa.redis.existingSecret }}
         - name: HALOPSA_REDIS_CONNECTION
           valueFrom:
@@ -72,6 +72,22 @@ spec:
               key: halopsa_redis_connection
         {{- end }}
         {{- end }}
+        - name: HALOPSA_CACHE
+          value: {{ .Values.halopsa.cache.mode | quote }}
+        - name: HALOPSA_CACHE_TIERS
+          value: {{ .Values.halopsa.cache.tiers | quote }}
+        - name: HALOPSA_CACHE_REFERENCE_TTL_SECONDS
+          value: {{ .Values.halopsa.cache.ttlSeconds.reference | int | quote }}
+        - name: HALOPSA_CACHE_ENTITY_TTL_SECONDS
+          value: {{ .Values.halopsa.cache.ttlSeconds.entity | int | quote }}
+        - name: HALOPSA_CACHE_LIST_TTL_SECONDS
+          value: {{ .Values.halopsa.cache.ttlSeconds.list | int | quote }}
+        - name: HALOPSA_CACHE_SQL_TTL_SECONDS
+          value: {{ .Values.halopsa.cache.ttlSeconds.sql | int | quote }}
+        - name: HALOPSA_CACHE_MAX_ENTRY_BYTES
+          value: {{ .Values.halopsa.cache.maxEntryBytes | int | quote }}
+        - name: HALOPSA_CACHE_MEMORY_LIMIT_MB
+          value: {{ .Values.halopsa.cache.memoryLimitMb | int | quote }}
         - name: HALOPSA_DPKEY_DIR
           value: {{ .Values.halopsa.dpKeyDir | quote }}
         - name: LOG_FORMAT

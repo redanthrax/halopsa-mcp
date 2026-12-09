@@ -18,6 +18,8 @@ internal static class TokenStoreRuntimeTestReset {
 
         internal static Scope WithDefaultFallbackDisabled() => new(true);
 
+        internal static Scope WithDefaultFallbackEnabled() => new(false);
+
         public void Dispose() {
             TokenStoreRuntime.DisableDefaultFallback = _previous;
         }

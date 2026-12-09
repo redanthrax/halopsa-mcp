@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Reports;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -16,7 +17,7 @@ public static class ListReportsHandler {
             ["count"] = Math.Min(query.Count, 100).ToString(CultureInfo.InvariantCulture)
         };
 
-        var result = await client.GetAsync<JsonElement>("/api/Report", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.List, "/api/Report", queryParams, null, cancellationToken).ConfigureAwait(false);
         return new ListReportsResult(result);
     }
 }

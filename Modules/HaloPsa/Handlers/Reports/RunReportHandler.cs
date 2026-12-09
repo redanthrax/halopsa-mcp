@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Reports;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -20,7 +21,9 @@ public static class RunReportHandler {
             }
         }
 
-        var result = await client.PostAsync<JsonElement>("/api/Report/run", bodyObj, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var result = await client.CachedAsync(
+            HaloPsaCacheTier.List, "POST /api/Report/run", JsonSerializer.Serialize(bodyObj), [HaloPsaCacheTags.Sql],
+            ct => client.PostAsync<JsonElement>("/api/Report/run", bodyObj, cancellationToken: ct), cancellationToken).ConfigureAwait(false);
         return new RunReportResult(result);
     }
 }

@@ -16,3 +16,4 @@ using System.Diagnostics.CodeAnalysis;
 [assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaTokenRefresher", Justification = "Exposed by public Wolverine handler signatures.")]
 [assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.HaloPsa.Services.QueryResult", Justification = "Exposed by public Wolverine handler signatures.")]
 [assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.HaloPsa.Services.ReportColumn", Justification = "Exposed by public Wolverine handler signatures.")]
+[assembly: SuppressMessage("Performance", "CA1515", Scope = "type", Target = "~T:HaloPsaMcp.Modules.HaloPsa.Caching.HaloPsaReadCache", Justification = "Exposed by public Wolverine handler signatures.")]

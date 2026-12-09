@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -19,7 +20,7 @@ public static class ListRequestTypesQueryHandler
             queryParams["visible_only"] = "true";
         }
 
-        var result = await client.GetAsync<JsonElement>("/api/RequestType", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, "/api/RequestType", queryParams, null, cancellationToken).ConfigureAwait(false);
         return new ListRequestTypesResult(result);
     }
 }

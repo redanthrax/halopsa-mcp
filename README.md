@@ -206,6 +206,11 @@ Production checklist:
 | `podDisruptionBudget.enabled` | `false` | Only useful with replicaCount > 1. |
 | `dcrInitialAccessToken` | `""` | When set, gates `/register`. |
 | `dcrAllowedRedirectUris` | `""` | Optional DCR redirect URI allowlist (comma-separated absolute URIs). |
+| `halopsa.cache.mode` | `memory` | HaloPSA read cache: `off`, `memory` (per pod) or `redis` (shared; needs the Redis connection). See [Caching](#caching). |
+| `halopsa.cache.tiers` | `reference` | Cached tiers, comma-separated: `reference`, `entity`, `list`, `sql`. |
+| `halopsa.cache.ttlSeconds.*` | `900` / `60` / `30` / `60` | TTL per tier (`reference`, `entity`, `list`, `sql`). `0` turns a tier off. |
+| `halopsa.cache.maxEntryBytes` | `1048576` | Responses larger than this aren't cached. |
+| `halopsa.cache.memoryLimitMb` | `64` | Size limit of the in-process cache per pod. |
 | `halopsa.dpKeyDir` | `/app/data/dp-keys` | DataProtection keys directory. |
 | `logFormat` | `json` | Use `text` only for debugging. |
 | `readyVerbose` | `false` | Set true for trusted in-cluster scrapers only. |
@@ -225,8 +230,13 @@ Production checklist:
 | `HALOPSA_CLIENT_SECRET` | _(unset)_ | For "Client ID + Secret" method only |
 | `HALOPSA_TOKEN_STORE_BACKEND` | `file` | `file` (default) or `redis` for multi-replica HTTP |
 | `HALOPSA_TOKEN_STORE` | `./data/tokens.json` | Encrypted token store path (file backend) |
-| `HALOPSA_REDIS_CONNECTION` | _(unset)_ | Redis connection string when backend is `redis` |
+| `HALOPSA_REDIS_CONNECTION` | _(unset)_ | Redis connection string when the token store backend or `HALOPSA_CACHE` is `redis` |
 | `HALOPSA_REDIS_CONNECTION_FILE` | _(unset)_ | Docker-style: read Redis connection from mounted file (preferred in K8s) |
+| `HALOPSA_CACHE` | `memory` | HaloPSA read cache: `off` (every read goes to HaloPSA), `memory` (in process) or `redis` (in process plus Redis, shared by replicas). See [Caching](#caching) |
+| `HALOPSA_CACHE_TIERS` | `reference` | Cached tiers, comma-separated: `reference`, `entity`, `list`, `sql` (or `none`) |
+| `HALOPSA_CACHE_REFERENCE_TTL_SECONDS` | `900` | TTL for reference data. Likewise `HALOPSA_CACHE_ENTITY_TTL_SECONDS` (`60`), `HALOPSA_CACHE_LIST_TTL_SECONDS` (`30`) and `HALOPSA_CACHE_SQL_TTL_SECONDS` (`60`). `0` turns the tier off |
+| `HALOPSA_CACHE_MAX_ENTRY_BYTES` | `1048576` | Responses larger than this aren't cached |
+| `HALOPSA_CACHE_MEMORY_LIMIT_MB` | `64` | Size limit of the in-process cache |
 | `HALOPSA_CLIENT_SECRET_FILE` | _(unset)_ | Read client secret from mounted file instead of env |
 | `MCP_DCR_INITIAL_ACCESS_TOKEN_FILE` | _(unset)_ | Read DCR initial access token from mounted file |
 | `MCP_ENABLED_TOOLS` | _(all tools)_ | Comma-separated allowlist, e.g. `halopsa_query,halopsa_list_tickets,halopsa_list_agents` |
@@ -255,6 +265,31 @@ Production checklist:
 | `LOG_FORMAT` | `text` (`json` in the Docker image) | `json` for structured logs, `text` for human-readable console |
 | `HALOPSA_SCHEMA_PATH` | `schema/catalog.json` beside the binary | Path to the schema catalog file |
 
+## Caching
+
+Models often repeat the same lookups (statuses, outcomes, agents) in one conversation. The server caches HaloPSA read responses in process and, with `HALOPSA_CACHE=redis`, in Redis so replicas share them. By default (`memory`, reference tier only) only reference data is cached. `HALOPSA_CACHE=off` sends every read to HaloPSA, as before caching existed.
+
+| Tier | Tools | Default TTL | Evicted by writes |
+|------|-------|-------------|-------------------|
+| `reference` (on by default) | `halopsa_list_statuses`, `halopsa_get_outcomes`, `halopsa_list_request_types`, `halopsa_list_agents`, `halopsa_list_sites`, and the status and agent lists in `halopsa_get_schema` | 15 min | No |
+| `entity` | `halopsa_get_ticket`, `halopsa_list_actions`, `halopsa_get_client`, `halopsa_get_asset`, `halopsa_get_kb_article`, `halopsa_get_report_definition`, `halopsa_get_timesheet` | 60 s | Yes |
+| `list` | `halopsa_list_tickets`, `halopsa_list_clients`, `halopsa_list_users`, `halopsa_list_assets`, `halopsa_list_contracts`, `halopsa_list_kb_articles`, `halopsa_list_opportunities`, `halopsa_list_appointments`, `halopsa_list_projects`, `halopsa_list_reports`, `halopsa_list_surveys`, `halopsa_list_timesheet_events`, `halopsa_run_report` | 30 s | Yes |
+| `sql` | `halopsa_query` (and the SQL half of `halopsa_get_contract_utilisation`), keyed by the SHA-256 of the SQL with whitespace outside literals collapsed | 60 s | Yes, by any write |
+
+Never cached: writes, `halopsa_api_call` (any method), `halopsa_auth_status`, `halopsa_whoami`, `halopsa_capabilities`, `halopsa_setup`, and the read-before-write lookups inside update commands.
+
+**Isolation.** HaloPSA applies permissions per agent, so every cache key includes the tenant (HaloPSA URL) and the caller's sign-in session (the MCP session id from the token store; in desktop stdio, the local session). One user's cached response is never served to another, and two sessions of the same agent don't share entries either. Keying by session needs no extra HaloPSA call to learn who the caller is; the cost is a lower hit rate across sessions.
+
+**Invalidation.** Writes evict by tag, for every user: `halopsa_update_ticket` evicts that ticket, its actions and ticket lists; `halopsa_add_action` also evicts timesheet reads; `halopsa_create_ticket` evicts ticket lists; timesheet and timesheet event writes evict timesheet reads (and the linked ticket); every write evicts cached SQL and report runs. A `POST`/`PUT` through `halopsa_api_call` can change anything, so it evicts every `entity`, `list` and `sql` entry for the tenant plus all of the caller's cached reads. Reference data isn't evicted by writes; it expires after its TTL.
+
+**Staleness.** A cached result can be up to one TTL old for changes made outside this server (in the HaloPSA UI, by automations, or through another server). Results served from the cache end with a `[cache] Served from cache: cached_at=… (age …s)` line. `halopsa_clear_cache` clears the caller's cached reads so the next call fetches fresh data.
+
+**Replicas.** In `redis` mode, entry keys include per-tag generation stamps stored in Redis and read on each cached call, so a write on one replica evicts the entry on every replica at once, including their in-process copies. In `memory` mode each replica has its own cache: a write evicts only on the replica that handled it, so other replicas can serve the old value until its TTL ends, and `halopsa_clear_cache` clears one replica. Use `redis` before enabling the `entity`, `list` or `sql` tiers with more than one replica. If Redis is unreachable, reads skip the cache.
+
+**Storage.** Redis keys are SHA-256 hashes (`halopsa:cache:v:*` for entries, `halopsa:cache:g:*` for generation stamps); no SQL, search terms, ids or tenant URL appear in clear text. Entry values are encrypted with DataProtection (purpose `HaloPsaMcp.ReadCache.v1`), so replicas must share the DataProtection key ring, as the Redis token store already requires. Generation values are random stamps. Responses over `HALOPSA_CACHE_MAX_ENTRY_BYTES` aren't cached, and the in-process cache is capped at `HALOPSA_CACHE_MEMORY_LIMIT_MB`.
+
+**Metrics.** `/metrics` reports `halopsa_mcp_cache_hits_total{tier}`, `halopsa_mcp_cache_misses_total{tier}`, `halopsa_mcp_cache_evictions_total` (tags evicted), `halopsa_mcp_cache_oversize_total` and `halopsa_mcp_cache_bypassed_total` (reads that skipped the cache because Redis was unreachable). Counters are per process.
+
 ## Modes
 
 | Mode | Use Case | Command | Transport |
@@ -270,6 +305,7 @@ Production checklist:
 - SQL allowlist (`SqlGuard`) on `halopsa_query`: only `SELECT`/`WITH … SELECT`, no comments/`;`/DDL/DML/EXEC, 8000-char cap
 - HSTS + ForwardedHeaders enabled in HTTP mode
 - Tokens + DCR registrations encrypted at rest via ASP.NET DataProtection
+- Cached HaloPSA reads are keyed per tenant and sign-in session; in Redis, keys are hashed and values encrypted
 - OAuth/DCR state shared across replicas via Redis (or file + watcher for best-effort HA)
 - Structured `tool_audit` log line per MCP tool call (`user`, `tool`, `args_hash`, `traceId`, `status`)
 - Per-deployment tool allowlist via `MCP_ENABLED_TOOLS`
@@ -332,6 +368,7 @@ cosign verify redanthrax/halopsa-mcp:<version> --certificate-identity-regexp='.*
 | `halopsa_list_contracts` | List `/api/ClientContract` records (budget/usage hours). Filter by `clientId` or `search`. Use when the reporting DB is unavailable. |
 | `halopsa_get_contract_utilisation` | Agreement hours charged per client and contract for a UTC date range (default: current month), with entitlement and overage. Optional `clientId`, `limit`. |
 | `halopsa_get_login_url` | Return this server instance's login URL (it differs between local, staging and production). |
+| `halopsa_clear_cache` | Clear the caller's cached HaloPSA reads so the next calls fetch fresh data. Not listed when `HALOPSA_CACHE=off`. |
 
 ### Tickets
 

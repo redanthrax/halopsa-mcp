@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.Common;
 
@@ -16,6 +17,7 @@ public class HaloPsaClient {
     private readonly string? _sessionLockKey;
     private readonly string? _sessionId;
     private readonly ILogger<HaloPsaClient>? _logger;
+    private readonly HaloPsaReadCache? _readCache;
 
     public HaloPsaClient(
         HaloPsaConfig config,
@@ -23,14 +25,42 @@ public class HaloPsaClient {
         HaloPsaTokenRefresher tokenRefresher,
         string? sessionLockKey = null,
         string? sessionId = null,
-        ILogger<HaloPsaClient>? logger = null) {
+        ILogger<HaloPsaClient>? logger = null,
+        HaloPsaReadCache? readCache = null) {
         _config = config;
         _httpClient = httpClient;
         _tokenRefresher = tokenRefresher;
         _sessionLockKey = sessionLockKey;
         _sessionId = sessionId;
         _logger = logger;
+        _readCache = readCache;
     }
+
+    private string CacheTenant => _config.Url + "|" + _config.GetTenant();
+
+    internal Task<T> GetCachedAsync<T>(
+        HaloPsaCacheTier tier, string endpoint, Dictionary<string, string>? queryParams,
+        IReadOnlyCollection<string>? tags, CancellationToken cancellationToken) =>
+        CachedAsync(tier, "GET " + endpoint, HaloPsaReadCache.CanonicalQuery(queryParams), tags,
+            ct => GetAsync<T>(endpoint, queryParams, ct), cancellationToken);
+
+    internal Task<T> CachedAsync<T>(
+        HaloPsaCacheTier tier, string operation, string keyMaterial, IReadOnlyCollection<string>? tags,
+        Func<CancellationToken, Task<T>> fetch, CancellationToken cancellationToken) {
+        ArgumentNullException.ThrowIfNull(fetch);
+        return _readCache is null
+            ? fetch(cancellationToken)
+            : _readCache.GetOrFetchAsync(CacheTenant, _sessionId, tier, operation, keyMaterial, tags ?? [], fetch, cancellationToken);
+    }
+
+    internal Task InvalidateCacheAsync(IEnumerable<string> tags, CancellationToken cancellationToken) =>
+        _readCache?.InvalidateAsync(CacheTenant, tags, cancellationToken) ?? Task.CompletedTask;
+
+    internal Task InvalidateCacheAfterUntypedWriteAsync(CancellationToken cancellationToken) =>
+        _readCache?.InvalidateAfterUntypedWriteAsync(CacheTenant, _sessionId, cancellationToken) ?? Task.CompletedTask;
+
+    internal Task<bool> ClearSessionCacheAsync(CancellationToken cancellationToken) =>
+        _readCache?.ClearSessionAsync(CacheTenant, _sessionId, cancellationToken) ?? Task.FromResult(false);
 
     public async Task<string> GetAccessTokenAsync(CancellationToken cancellationToken = default) {
         if (string.IsNullOrEmpty(_config.DirectToken)) {

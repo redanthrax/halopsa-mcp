@@ -1,5 +1,6 @@
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -31,6 +32,16 @@ internal class HaloPsaModuleRegistrar : IModuleRegistrar {
             sp.GetRequiredService<IHttpClientFactory>(),
             sp.GetRequiredService<ILogger<HaloPsaTokenRefresher>>(),
             sp.GetService<StackExchange.Redis.IConnectionMultiplexer>()));
+        var cacheOptions = HaloPsaCacheOptions.FromConfiguration(configuration);
+        services.AddSingleton(cacheOptions);
+        services.AddSingleton(sp => new HaloPsaReadCache(
+            cacheOptions,
+            sp.GetRequiredService<ILoggerFactory>(),
+            cacheOptions.IsEnabled && cacheOptions.Mode == HaloPsaCacheMode.Redis
+                ? sp.GetRequiredService<StackExchange.Redis.IConnectionMultiplexer>()
+                : null,
+            sp.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
+            sp.GetService<TimeProvider>()));
         services.AddScoped<HaloPsaClientFactory>();
         services.AddSingleton<SchemaCatalogService>();
     }

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Commands.Timesheets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -49,6 +50,8 @@ public static class UpdateTimesheetCommandHandler {
             ["utcoffset"] = query.UtcOffset.ToString(CultureInfo.InvariantCulture)
         };
         await client.PostAsync<JsonElement>("/api/Timesheet", payload, queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        await client.InvalidateCacheAsync([HaloPsaCacheTags.Timesheets], cancellationToken).ConfigureAwait(false);
 
         return new UpdateTimesheetResult(Exists: true);
     }

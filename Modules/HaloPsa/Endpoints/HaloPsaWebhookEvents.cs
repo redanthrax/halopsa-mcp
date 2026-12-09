@@ -92,7 +92,7 @@ internal static class HaloPsaWebhookEvents {
         return actor >= 0 ? normalized[..actor] : normalized;
     }
 
-    private static WebhookRecord Read(JsonElement item) {
+    internal static WebhookRecord Read(JsonElement item) {
         var eventName = item.TryGetProperty("event", out var evt) && evt.ValueKind == JsonValueKind.String ? evt.GetString() : null;
         var type = Classify(eventName);
         var ticketId = TicketId(item);
@@ -122,7 +122,7 @@ internal static class HaloPsaWebhookEvents {
         return null;
     }
 
-    private static int? PositiveInt(JsonElement value) => value.ValueKind switch {
+    internal static int? PositiveInt(JsonElement value) => value.ValueKind switch {
         JsonValueKind.Number when value.TryGetInt32(out var n) && n > 0 => n,
         JsonValueKind.String when int.TryParse(value.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var s) && s > 0 => s,
         _ => null

@@ -2,6 +2,7 @@ using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Catalog;
+using HaloPsaMcp.Modules.HaloPsa.Events;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
@@ -50,6 +51,7 @@ internal class HaloPsaModuleRegistrar : IModuleRegistrar {
                 : null,
             sp.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
             sp.GetService<TimeProvider>()));
+        AddEventInbox(services, configuration);
         services.AddScoped<HaloPsaClientFactory>();
         services.AddSingleton<SchemaCatalogService>();
         AddApiCatalog(services);
@@ -74,6 +76,16 @@ internal class HaloPsaModuleRegistrar : IModuleRegistrar {
             sp.GetRequiredService<ApiPolicy>(),
             sp.GetRequiredService<IApiWriteConfirmer>(),
             sp.GetRequiredService<ILogger<ApiRawAccess>>()));
+    }
+
+    private static void AddEventInbox(IServiceCollection services, IConfiguration configuration) {
+        var options = EventInboxOptions.FromConfiguration(configuration);
+        services.AddSingleton(options);
+        services.AddSingleton<EventInboxMetrics>();
+        services.AddSingleton<IEventInbox>(sp =>
+            sp.GetService<StackExchange.Redis.IConnectionMultiplexer>() is { } redis
+                ? new RedisEventInbox(redis, options, sp.GetService<TimeProvider>() ?? TimeProvider.System)
+                : new MemoryEventInbox(options, sp.GetService<TimeProvider>() ?? TimeProvider.System));
     }
 
     private static void AddApiCatalog(IServiceCollection services) {

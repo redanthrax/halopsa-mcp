@@ -28,7 +28,7 @@ internal partial class HaloPsaMcpTools {
             "(how auto-close works); slaaction says whether the status holds the SLA; statusemailfreqdays repeats a reminder email."),
         ["ticket_type"] = new("/api/TicketType",
             ["id", "name", "group_id", "group_name", "itil_type", "itil_type_name", "visible", "use", "agentscanselect", "enduserscanselect"],
-            HaloPsaCacheTags.RequestTypes, "halopsa_get_ticket_type shows a type's form fields and which are mandatory."),
+            HaloPsaCacheTags.RequestTypes, "halopsa_get_ticket_type shows a type's form fields and which its form marks mandatory."),
         ["outcome"] = new("/api/Outcome", HaloPsaMcpConstants.OutcomeSummaryFields, null,
             "newstatus is the status an outcome sets by default; halopsa_add_action always sends new_status, so it applies only when passed."),
         ["category"] = new("/api/Category",
@@ -120,7 +120,7 @@ internal partial class HaloPsaMcpTools {
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
     [Description("Get a HaloPSA ticket type with its new-ticket form for agents: each field's name, label, type, whether it's " +
-                 "mandatory, which halopsa_create_ticket parameter sets it, and choice values; field groups are expanded. " +
+                 "marked mandatory on the form, which halopsa_create_ticket parameter sets it, and choice values; field groups are expanded. " +
                  "Call before halopsa_create_ticket when a tenant refuses tickets for missing fields.")]
     public static Task<string> HalopsaGetTicketType(
         HaloPsaClientFactory clientFactory,
@@ -155,7 +155,7 @@ internal partial class HaloPsaMcpTools {
                 ["name"] = HaloPsaJson.String(type, "name"),
                 ["allow_attachments"] = HaloPsaJson.Bool(type, "allowattachments"),
                 ["default_status_id"] = HaloPsaJson.Int(type, "status_id") ?? HaloPsaJson.Int(type, "default_status"),
-                ["note"] = "mandatory comes from the agent new-ticket setting (3 = mandatory) or the field's own mandatory flag. " +
+                ["note"] = "mandatory_on_form is the agent new-ticket form setting (3) or the field's own mandatory flag; the API doesn't always enforce it. " +
                            "Set categories as text from halopsa_list_lookups kind=category, impact and urgency as ids from kind=impact/urgency.",
                 ["fields"] = FormFields(fields.Where(x => HaloPsaJson.Int(x, "fieldid") is > 0)),
             };
@@ -175,7 +175,7 @@ internal partial class HaloPsaMcpTools {
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
     [Description("Get a HaloPSA outcome: its default status and email, and the action fields it shows to agents, with which are " +
-                 "mandatory and the halopsa_add_action parameter that sets each. Call before halopsa_add_action with an outcome that " +
+                 "marked mandatory on the agent form, and the halopsa_add_action parameter that sets each. Call before halopsa_add_action with an outcome that " +
                  "needs fields such as a resolution category.")]
     public static Task<string> HalopsaGetOutcome(
         HaloPsaClientFactory clientFactory,
@@ -194,12 +194,13 @@ internal partial class HaloPsaMcpTools {
                 ["default_status_name"] = HaloPsaJson.String(outcome, "newstatus_name"),
                 ["sendemail"] = HaloPsaJson.Bool(outcome, "sendemail"),
                 ["hiddenfromuser"] = HaloPsaJson.Bool(outcome, "hiddenfromuser"),
-                ["note"] = "halopsa_add_action always sends new_status and sendemail, so the defaults apply only when passed.",
+                ["note"] = "mandatory_on_form is the outcome's agent form setting; HaloPSA's API doesn't always enforce it (it may store a default). " +
+                           "halopsa_add_action always sends new_status and sendemail, so the defaults apply only when passed.",
                 ["fields"] = new JsonArray([.. OutcomeFields.Read(outcome).Select(f => (JsonNode)new JsonObject {
                     ["label"] = f.Label,
                     ["action_field"] = f.ActionField,
                     ["parameter"] = f.Parameter,
-                    ["mandatory"] = f.Mandatory,
+                    ["mandatory_on_form"] = f.MandatoryOnForm,
                     ["shown"] = f.Shown
                 })])
             };
@@ -216,7 +217,7 @@ internal partial class HaloPsaMcpTools {
                 ["name"] = name,
                 ["label"] = info.ValueKind == JsonValueKind.Object ? HaloPsaJson.String(info, "label") : null,
                 ["type"] = info.ValueKind == JsonValueKind.Object ? HaloPsaJson.Int(info, "type") : null,
-                ["mandatory"] = techNew == OutcomeFields.MandatoryFlag || (info.ValueKind == JsonValueKind.Object && HaloPsaJson.Bool(info, "mandatory") == true),
+                ["mandatory_on_form"] = techNew == OutcomeFields.MandatoryFlag || (info.ValueKind == JsonValueKind.Object && HaloPsaJson.Bool(info, "mandatory") == true),
                 ["shown"] = techNew is null or > 0,
                 ["parameter"] = CreateTicketParameter(HaloPsaJson.Int(field, "fieldid"), name, info)
             };

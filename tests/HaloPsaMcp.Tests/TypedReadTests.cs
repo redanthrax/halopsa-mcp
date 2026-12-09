@@ -157,11 +157,11 @@ public class TypedReadTests {
         Assert.False(statuses.GetProperty("values")[0].TryGetProperty("secret_token", out _));
         Assert.Equal("Single User", impact.GetProperty("values")[0].GetProperty("name").GetString());
         var fields = type.GetProperty("fields").EnumerateArray().ToList();
-        Assert.True(fields[0].GetProperty("mandatory").GetBoolean());
+        Assert.True(fields[0].GetProperty("mandatory_on_form").GetBoolean());
         Assert.Equal("impact", fields[0].GetProperty("parameter").GetString());
         Assert.Equal("category_1", fields[1].GetProperty("parameter").GetString());
         var groupField = type.GetProperty("field_groups")[0].GetProperty("fields")[0];
-        Assert.True(groupField.GetProperty("mandatory").GetBoolean());
+        Assert.True(groupField.GetProperty("mandatory_on_form").GetBoolean());
         Assert.StartsWith("custom_fields", groupField.GetProperty("parameter").GetString(), StringComparison.Ordinal);
         Assert.Equal("Hardware", type.GetProperty("category_restrictions").GetProperty("category_1").GetString());
     }

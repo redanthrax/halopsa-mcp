@@ -60,7 +60,7 @@ public class TicketWriteSemanticsTests {
         Assert.True(posted.GetProperty("hiddenfromuser").GetBoolean());
         Assert.False(posted.TryGetProperty("dont_do_rules", out _));
         Assert.False(posted.TryGetProperty("emailto", out _));
-        Assert.Equal(["GET /api/Tickets/11", "GET /api/Outcome/16", "POST /api/Actions"], halo.Calls);
+        Assert.Equal(["GET /api/Tickets/11", "POST /api/Actions"], halo.Calls);
         Assert.True(result.StatusApplied);
     }
 
@@ -96,7 +96,7 @@ public class TicketWriteSemanticsTests {
         var (result, posted) = await AddAsync(halo, new AddActionCommand(TicketId: 11, OutcomeId: 4, NewStatusId: 9));
 
         Assert.Equal(9, posted.GetProperty("new_status").GetInt32());
-        Assert.Equal(["GET /api/Tickets/11", "GET /api/Outcome/4", "POST /api/Actions", "GET /api/Tickets/11"], halo.Calls);
+        Assert.Equal(["GET /api/Tickets/11", "POST /api/Actions", "GET /api/Tickets/11"], halo.Calls);
         Assert.True(result.StatusApplied);
         Assert.Equal(2, result.StatusBefore);
         Assert.Equal(9, result.StatusAfter);

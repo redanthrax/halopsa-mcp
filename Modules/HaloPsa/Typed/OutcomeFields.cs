@@ -5,12 +5,12 @@ using HaloPsaMcp.Modules.HaloPsa.Services;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Typed;
 
-internal sealed record OutcomeField(string Label, string? ActionField, bool Mandatory, bool Shown) {
+internal sealed record OutcomeField(string Label, string? ActionField, bool MandatoryOnForm, bool Shown) {
     public string? Parameter => OutcomeFields.Parameter(ActionField);
 }
 
 internal static class OutcomeFields {
-    /// <summary>The value HaloPSA's form settings use for a mandatory field (techaction, technew).</summary>
+    /// <summary>The value HaloPSA's form settings use for a mandatory field (techaction, technew); the API doesn't always enforce it.</summary>
     internal const int MandatoryFlag = 3;
 
     internal static async Task<JsonElement?> LoadAsync(HaloPsaClient client, int outcomeId, CancellationToken cancellationToken) {

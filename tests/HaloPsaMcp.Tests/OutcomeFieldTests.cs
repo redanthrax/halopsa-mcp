@@ -60,15 +60,14 @@ public class OutcomeFieldTests {
         ActionFieldInput.Parse(json is null ? null : JsonElement.Parse(json), categories, null, ["sendemail", "emailto*", "sendsms"]);
 
     [Fact]
-    public async Task Missing_mandatory_fields_are_named_with_their_parameters_before_anything_is_posted() {
+    public async Task Form_mandatory_flags_do_not_block_an_action() {
         var halo = new Halo();
 
-        var ex = await Assert.ThrowsAsync<ToolInputException>(() => AddAsync(halo, new AddActionCommand(11, 4, NewStatusId: 9)));
+        await AddAsync(halo, new AddActionCommand(11, 4, NewStatusId: 9, Fields: Fields(null, null, "Hardware")));
 
-        Assert.Contains("Resolution Category (category_2)", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("Charge Rate (fields.actioncode)", ex.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("Time", ex.Message, StringComparison.Ordinal);
-        Assert.Empty(halo.Posts);
+        var posted = JsonElement.Parse(Assert.Single(halo.Posts))[0];
+        Assert.Equal("Hardware", posted.GetProperty("new_category2").GetString());
+        Assert.False(posted.TryGetProperty("actioncode", out _));
     }
 
     [Fact]
@@ -84,12 +83,14 @@ public class OutcomeFieldTests {
     }
 
     [Fact]
-    public async Task A_category_the_ticket_already_has_satisfies_the_outcome() {
+    public async Task Only_the_fields_passed_are_sent() {
         var halo = new Halo { Ticket = """{"id":11,"status_id":2,"category_2":"Software"}""" };
 
-        await AddAsync(halo, new AddActionCommand(11, 4, NewStatusId: 9, Fields: Fields("""{"actioncode":3}""")));
+        await AddAsync(halo, new AddActionCommand(11, 4, NewStatusId: 9));
 
-        Assert.Equal("Software", JsonElement.Parse(Assert.Single(halo.Posts))[0].GetProperty("new_category2").GetString());
+        var posted = JsonElement.Parse(Assert.Single(halo.Posts))[0];
+        Assert.False(posted.TryGetProperty("new_category2", out _));
+        Assert.False(posted.TryGetProperty("actioncode", out _));
     }
 
     [Fact]
@@ -102,7 +103,7 @@ public class OutcomeFieldTests {
             new AddActionCommand(11, 4, NewStatusId: 9, Fields: Fields("""{"actioncode":3}""", null, "x"))));
 
         Assert.StartsWith("POST /api/Actions failed (400): Resolution Category is mandatory", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("Resolution Category (category_2)", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Outcome 4 marks these as mandatory: Resolution Category (category_2), Charge Rate (fields.actioncode)", ex.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -137,8 +138,8 @@ public class OutcomeFieldTests {
         Assert.True(outcome.GetProperty("sendemail").GetBoolean());
         var fields = outcome.GetProperty("fields").EnumerateArray().ToList();
         Assert.Equal("category_2", fields[0].GetProperty("parameter").GetString());
-        Assert.True(fields[1].GetProperty("mandatory").GetBoolean());
+        Assert.True(fields[1].GetProperty("mandatory_on_form").GetBoolean());
         Assert.Equal("time_taken", fields[2].GetProperty("parameter").GetString());
-        Assert.False(fields[2].GetProperty("mandatory").GetBoolean());
+        Assert.False(fields[2].GetProperty("mandatory_on_form").GetBoolean());
     }
 }

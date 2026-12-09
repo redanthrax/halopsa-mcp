@@ -234,7 +234,7 @@ internal static class HaloPsaMcpConstants
 
     internal const string HalopsaCreateTicketDescription =
         "Create a ticket. Sends no email unless send_email=true. Tenants often require ticket_type_id, category_1 and impact: " +
-        "halopsa_get_ticket_type lists a type's mandatory fields and halopsa_list_lookups the allowed values (categories are text). " +
+        "halopsa_get_ticket_type lists a type's form fields and halopsa_list_lookups the allowed values (categories are text). " +
         "The result lists fields HaloPSA saved differently. Not retried on failure: check halopsa_list_tickets before trying again.";
 
     internal const string HalopsaUpdateTicketDescription =
@@ -243,7 +243,7 @@ internal static class HaloPsaMcpConstants
 
     internal const string HalopsaAddActionDescription =
         "Add an action (note, time, status change) to a ticket; needs outcome_id (halopsa_list_lookups kind=outcome). " +
-        "Fields the outcome makes mandatory (halopsa_get_outcome) are checked first and set with category_1..4 or fields. " +
+        "Set the outcome's fields (halopsa_get_outcome) with category_1..4 or fields; if HaloPSA refuses a missing one, the error names them. " +
         "Quiet by default: hidden from the end user, sendemail=false, and the ticket keeps its current status, so a note never " +
         "reopens a closed ticket and an outcome's default status (such as a waiting status that pauses the SLA) never applies. " +
         "To close or reopen, pass that outcome and new_status_id: the ticket is read back and the result says if HaloPSA's " +

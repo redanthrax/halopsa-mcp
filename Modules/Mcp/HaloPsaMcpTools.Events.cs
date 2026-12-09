@@ -183,7 +183,7 @@ internal partial class HaloPsaMcpTools {
         read_with = ReadWith(e)
     };
 
-    private static object? ReadWith(EventEntry e) => (e.RecordType, e.RecordId) switch {
+    internal static object? ReadWith(EventEntry e) => (e.RecordType, e.RecordId) switch {
         ("ticket", { } id) => new { tool = "halopsa_get_ticket", arguments = new { id } },
         ("ticket", null) => new { tool = "halopsa_list_tickets", arguments = new { } },
         ("client", { } id) => new { tool = "halopsa_get_client", arguments = new { id } },

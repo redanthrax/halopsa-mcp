@@ -10,6 +10,10 @@ All notable changes to this project are documented here. Version numbers match [
 - HaloPSA read responses are cached (`Microsoft.Extensions.Caching.Hybrid`), in process by default and in Redis with `HALOPSA_CACHE=redis`. Tiers with their own TTLs: reference data (15 min, the only tier on by default), single records (60 s), lists and report runs (30 s) and `halopsa_query` SQL (opt-in). Entries are keyed per tenant and sign-in session, so one user's cached data is never served to another. Writes evict what they change for every user, across replicas in `redis` mode. In Redis, keys are SHA-256 hashes and values are encrypted with DataProtection. Cached results say so with `cached_at`, and the new `halopsa_clear_cache` tool fetches fresh data. `HALOPSA_CACHE=off` restores uncached reads. Settings: `HALOPSA_CACHE`, `HALOPSA_CACHE_TIERS`, `HALOPSA_CACHE_<TIER>_TTL_SECONDS`, `HALOPSA_CACHE_MAX_ENTRY_BYTES`, `HALOPSA_CACHE_MEMORY_LIMIT_MB`, and `halopsa.cache.*` in the Helm chart
 - `/metrics` reports cache hits and misses per tier, evictions, oversize responses and reads that skipped the cache
 
+### Changed
+- `scripts/local-mcp.sh` can run several instances at once (Claude Desktop starts one for chats and another for Cowork and Code sessions; the second failed on the fixed container name), and passes `HALOPSA_CACHE_*` settings from `.env`. The README has a macOS / Claude Desktop setup
+
+
 ## [1.0.37] - 2026-12-08
 
 ### Changed

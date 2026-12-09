@@ -9,6 +9,7 @@ using Serilog;
 using Serilog.Events;
 using Serilog.Formatting.Json;
 using Wolverine;
+using HaloPsaMcp.Modules.HaloPsa.Endpoints;
 
 namespace HaloPsaMcp.Modules.Hosting;
 
@@ -76,6 +77,14 @@ internal static class HostingSetup {
                         httpContext.Connection.RemoteIpAddress?.ToString() ?? "anon",
                         _ => new FixedWindowRateLimiterOptions {
                             PermitLimit = 20,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0
+                        }));
+                options.AddPolicy(HaloPsaWebhookEndpoint.RateLimitPolicy, httpContext =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        httpContext.Connection.RemoteIpAddress?.ToString() ?? "anon",
+                        _ => new FixedWindowRateLimiterOptions {
+                            PermitLimit = 300,
                             Window = TimeSpan.FromMinutes(1),
                             QueueLimit = 0
                         }));

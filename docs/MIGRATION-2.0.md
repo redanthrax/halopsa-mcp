@@ -63,6 +63,7 @@ Renamed or changed beyond snake_case:
 | `halopsa_create_ticket` | `category`, `impact=0` for none | `category_1`; omit `impact` for none; new `user_id`, `team`, `category_2`..`category_4`, `urgency`, `custom_fields`, `attachments`, `send_email` |
 | `halopsa_run_report` | `parameters` (a JSON object posted to `/Report/run`, which HaloPSA doesn't serve) | `start_date`, `end_date` (the reporting period), `reporting_period`, `client_id`, `limit` (1-500, default 100); runs `GET /Report/{id}?loadreport=true` |
 | `halopsa_list_surveys` | `count` (1-100); read `/CustomerSatisfaction`, which HaloPSA doesn't serve | `limit` (1-500, default 25); reads `/Feedback` |
+| `halopsa_get_timesheet` | `id` required | `id` optional: pass `id`, or `agent_id` and `date` |
 | `halopsa_whoami` | no arguments | `probe_permissions=true` runs the endpoint probes `halopsa_capabilities` ran |
 | `halopsa_db_reference` | no arguments | `domain` returns that domain's ERD |
 
@@ -86,6 +87,7 @@ Ticket writes follow HaloPSA's real behaviour instead of hoping for the defaults
 - **`halopsa_update_ticket` no longer changes status** and sends only the fields you pass. Prompts that closed tickets with `statusId` must use `halopsa_add_action`.
 - **Tenant rules run.** `dont_do_rules` is no longer sent, so the tenant's rules apply to every write. `halopsa_add_action` refuses send flags and `dont_do_rules` in `fields`.
 - **Read-back.** Status changes, ticket updates and new tickets are read back and the result says what HaloPSA kept, because HaloPSA's workflow can silently keep the old status.
+- **Argument errors name the parameter.** A missing required argument or one of the wrong JSON type returns `Invalid request: <parameter> is required.` or `… must be an integer.` instead of a generic "An error occurred invoking" error.
 - **HaloPSA's 4xx reasons are shown.** Errors include HaloPSA's message, such as `POST /api/Actions failed (400): Resolution Category is mandatory`, cleaned, with secret-like values masked and cut to 300 characters. 5xx bodies, HTML and stack traces are never shown.
 - **SQL errors are errors.** `halopsa_query` used to report SQL that HaloPSA rejected as "Query returned 0 rows". It now returns a HaloPSA error with HaloPSA's message, a column suggestion for an invalid column name and a hint that `ORDER BY` needs `TOP N`.
 - **Read-only mode covers more.** `HALOPSA_READ_ONLY=true` also refuses the typed write tools and applying `halopsa_setup_cache_webhook`, as well as raw API writes.

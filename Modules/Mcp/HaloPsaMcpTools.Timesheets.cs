@@ -5,6 +5,7 @@ using HaloPsaMcp.Modules.HaloPsa.Commands.Timesheets;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Appointments;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Timesheets;
+using HaloPsaMcp.Modules.HaloPsa.Services;
 using ModelContextProtocol.Server;
 using Wolverine;
 
@@ -16,13 +17,17 @@ internal partial class HaloPsaMcpTools {
     public static Task<string> HalopsaGetTimesheet(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("Timesheet ID")] int id,
-        [Description("Agent ID (omit for the current user)")] int? agent_id = null,
-        [Description("Date to retrieve (UTC ISO 8601, e.g. 2026-03-02T00:00:00Z)")] string? date = null,
-        CancellationToken cancellationToken = default) =>
-        InvokeJson<GetTimesheetQuery, GetTimesheetResult>(bus, appConfig,
-            new GetTimesheetQuery(id, agent_id is > 0 ? agent_id : null, string.IsNullOrEmpty(date) ? null : date),
+        [Description("Timesheet ID; omit to find the day by agent_id and date")] int? id = null,
+        [Description("Agent ID; with date when id is omitted")] int? agent_id = null,
+        [Description("Day to retrieve (UTC ISO 8601, e.g. 2026-03-02T00:00:00Z); with agent_id when id is omitted")] string? date = null,
+        CancellationToken cancellationToken = default) {
+        if (id is not > 0 && (agent_id is not > 0 || string.IsNullOrWhiteSpace(date))) {
+            throw new ToolInputException("pass id, or agent_id and date");
+        }
+        return InvokeJson<GetTimesheetQuery, GetTimesheetResult>(bus, appConfig,
+            new GetTimesheetQuery(id is > 0 ? id.Value : 0, agent_id is > 0 ? agent_id : null, string.IsNullOrWhiteSpace(date) ? null : date),
             r => r.Data, cancellationToken);
+    }
 
     [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaUpdateTimesheetDescription)]

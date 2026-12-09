@@ -62,6 +62,13 @@ internal static class McpServerSetup {
                     $"Invalid request: the server is read-only ({ApiPolicyOptions.ReadOnlyEnv}=true), so {tool} can't change HaloPSA.");
             }
 
+            if (context.MatchedPrimitive is McpServerTool matched
+                && McpToolArguments.Problem(matched.ProtocolTool.InputSchema, request.Arguments) is { } problem) {
+                logger.ToolAudit(user, tool, argsHash, started, traceId, "rejected");
+                Activity.Current?.SetTag("mcp.tool.status", "rejected");
+                return ErrorResult($"Invalid request: {problem}");
+            }
+
             var limits = services.GetService<McpToolLimits>() ?? McpToolLimits.Default;
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(limits.CallTimeout);
@@ -91,6 +98,10 @@ internal static class McpServerSetup {
                     IsError = true,
                     Content = [new TextContentBlock { Text = $"Invalid request: {ex.Message}" }]
                 };
+            } catch (ArgumentException ex) when (McpToolArguments.IsBindingError(ex)) {
+                logger.ToolAudit(user, tool, argsHash, started, traceId, "rejected");
+                Activity.Current?.SetTag("mcp.tool.status", "rejected");
+                return ErrorResult($"Invalid request: {McpToolArguments.BindingMessage(ex)}");
             } catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested) {
                 logger.ToolAudit(user, tool, argsHash, started, traceId, "timeout");
                 Activity.Current?.SetTag("mcp.tool.status", "timeout");

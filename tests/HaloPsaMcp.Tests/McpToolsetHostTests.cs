@@ -169,6 +169,42 @@ public sealed class McpToolsetHostTests : IAsyncLifetime {
         Assert.False(read.TryGetProperty("isError", out var isError) && isError.GetBoolean());
     }
 
+    [Theory]
+    [InlineData("halopsa_get_ticket", "{}", "Invalid request: id is required.")]
+    [InlineData("halopsa_get_ticket", """{"id":"abc"}""", "Invalid request: id must be an integer.")]
+    [InlineData("halopsa_list_tickets", """{"open_only":"yes"}""", "Invalid request: open_only must be a boolean.")]
+    [InlineData("halopsa_get_timesheet", """{"date":"2026-03-02T00:00:00Z"}""", "Invalid request: pass id, or agent_id and date")]
+    public async Task Arguments_that_do_not_bind_are_refused_with_the_parameter_name(string tool, string arguments, string message) {
+        await StartAsync();
+
+        var result = await McpAsync("tools/call", tool, JsonElement.Parse(arguments));
+
+        Assert.True(result.GetProperty("isError").GetBoolean());
+        Assert.Equal(message, result.GetProperty("content")[0].GetProperty("text").GetString());
+        Assert.DoesNotContain(_haloRequests, r => r.RequestUri!.AbsolutePath.StartsWith("/api/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Numbers_sent_as_strings_still_bind() {
+        await StartAsync();
+
+        var result = await McpAsync("tools/call", "halopsa_get_ticket", new { id = "5" });
+
+        Assert.False(result.TryGetProperty("isError", out var isError) && isError.GetBoolean(), result.ToString());
+    }
+
+    [Fact]
+    public async Task A_timesheet_day_is_found_by_agent_and_date() {
+        await StartAsync();
+
+        var result = await McpAsync("tools/call", "halopsa_get_timesheet", new { agent_id = 7, date = "2026-03-02T00:00:00Z" });
+
+        Assert.False(result.TryGetProperty("isError", out var isError) && isError.GetBoolean(), result.ToString());
+        var request = Assert.Single(_haloRequests, r => r.RequestUri!.AbsolutePath.StartsWith("/api/Timesheet", StringComparison.Ordinal));
+        Assert.Equal("/api/Timesheet/0", request.RequestUri!.AbsolutePath);
+        Assert.Contains("agent_id=7", request.RequestUri.Query, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task An_invalid_toolset_stops_startup() {
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(("MCP_TOOLSETS", "core,nope")));

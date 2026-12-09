@@ -194,6 +194,7 @@ The ticket tools build in how HaloPSA really behaves:
 - **Status changes are read back.** Close or reopen with the closing or reopening outcome plus `new_status_id`. HaloPSA silently drops a status the ticket's workflow step doesn't allow, so the ticket is read back and the result reports `status.applied=false` instead of success. `halopsa_update_ticket` reads the ticket back too and lists fields HaloPSA saved differently (`not_applied`); `halopsa_create_ticket` does the same with the saved ticket it returns.
 - **Attachments are data URIs.** Files go to HaloPSA as `data:<type>;base64,…`; plain base64, which HaloPSA silently drops, is converted first.
 - **Paging and filters.** Every list tool takes `limit` (1-500) and returns `count`, `more_available` (with a `hint`) and the rows under a named key. Lists page with `pageinate=true`, `page_no` and `page_size` (at most 100), stop at the first short page, are cut to `limit` even when HaloPSA ignores the paging, and drop rows that don't match a filter HaloPSA ignored (`dropped_by_recheck`). HaloPSA ignores `user_id` on assets, so `halopsa_list_assets` narrows by the user's name and checks each asset's users.
+- **Bad arguments are named.** A missing required argument or one of the wrong JSON type is refused before anything reaches HaloPSA, as `Invalid request: id is required.` or `Invalid request: limit must be an integer.` (numbers sent as strings are accepted).
 - **HaloPSA's reason is shown.** When HaloPSA refuses a request with a 4xx, the error includes its message (for example `POST /api/Actions failed (400): Resolution Category is mandatory`), cleaned, with secret-like values masked and cut to 300 characters. 5xx bodies, HTML and stack traces are never shown.
 - **Outcome fields.** An outcome's form can mark fields mandatory, but HaloPSA's API doesn't always enforce that, so `halopsa_add_action` sends only what you pass. When HaloPSA refuses an action for a mandatory field, the error lists the fields the outcome marks mandatory and their parameters (outcome definitions are cached as reference data).
 - **No blind retries.** Writes are never retried. HaloPSA can create a user while answering with an error, so `halopsa_create_user` reads the client's users back and reports what exists.
@@ -261,7 +262,7 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 
 | Tool | Annotations | Description |
 |------|-------------|-------------|
-| `halopsa_get_timesheet` | R I O | A timesheet day with its entries; id=0 means none exists for that date. |
+| `halopsa_get_timesheet` | R I O | A timesheet day with its entries, by `id` or by `agent_id` and `date`; id=0 means none exists for that date. |
 | `halopsa_create_timesheet` | W O | Create a timesheet day for an agent (`agent_id`, `date`, optional `start_time`, `end_time`, `utc_offset`). |
 | `halopsa_update_timesheet` | W I O | Shift times, or submit, approve, reject or revert a timesheet. |
 | `halopsa_list_timesheet_events` | R I O | Time entries for a UTC date range (`start_date`, `end_date`, optional `agent_id`). |

@@ -3,9 +3,7 @@ using ModelContextProtocol.Protocol;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Caching;
 
-/// <summary>
-/// Collects the cache hits of one tool call so the tool result can say it holds cached data.
-/// </summary>
+/// <summary>Collects one tool call's cache hits so its result can say it holds cached data.</summary>
 internal sealed class HaloPsaCacheObservation : IDisposable {
     internal const string ClearCacheToolName = "halopsa_clear_cache";
 

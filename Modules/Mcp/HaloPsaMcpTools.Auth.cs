@@ -11,11 +11,31 @@ using ModelContextProtocol.Server;
 namespace HaloPsaMcp.Modules.Mcp;
 
 internal partial class HaloPsaMcpTools {
+    internal static readonly (string Label, string Endpoint)[] PermissionProbes = [
+        ("read:agents",      "/api/Agent"),
+        ("read:clients",     "/api/Client"),
+        ("read:tickets",     "/api/Tickets"),
+        ("read:contracts",   "/api/ClientContract"),
+        ("read:assets",      "/api/Asset"),
+        ("read:invoices",    "/api/Invoice"),
+        ("read:reporting",   "/api/Report"),
+        ("read:knowledge",   "/api/KBArticle"),
+        ("read:status",      "/api/Status"),
+        ("read:users",       "/api/Users"),
+        ("read:sites",       "/api/Site"),
+        ("read:teams",       "/api/Team"),
+        ("read:sales",       "/api/Opportunities"),
+        ("read:quotes",      "/api/Quotation"),
+        ("read:projects",    "/api/Projects"),
+        ("read:timesheets",  "/api/TimesheetEvent"),
+        ("read:feedback",    "/api/Feedback"),
+    ];
+
     private static string ExplainStatus(int status) => status switch {
         >= 200 and < 300 => "ok",
         400 => "bad request (often = scope present but tenant feature/SQL gate refused; or 'Please contact the administrator')",
         401 => "unauthenticated",
-        403 => "forbidden (scope not granted to this OAuth app)",
+        403 => "forbidden (the agent's role or the API application's permissions don't allow it)",
         404 => "endpoint not found (tenant feature off?)",
         408 => "timeout",
         0   => "network error",
@@ -242,22 +262,7 @@ internal partial class HaloPsaMcpTools {
             return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
         }
 
-        var probes = new (string Label, string Endpoint)[] {
-            ("read:agents",      "/api/Agent"),
-            ("read:clients",     "/api/Client"),
-            ("read:tickets",     "/api/Tickets"),
-            ("read:contracts",   "/api/ClientContract"),
-            ("read:assets",      "/api/Asset"),
-            ("read:invoices",    "/api/Invoice"),
-            ("read:reporting",   "/api/Report"),
-            ("read:knowledge",   "/api/KBArticle"),
-            ("read:status",      "/api/Status"),
-            ("read:users",       "/api/Users"),
-            ("read:sites",       "/api/Site"),
-            ("read:teams",       "/api/Team"),
-        };
-
-        var readResults = await Task.WhenAll(probes.Select(async p => {
+        var readResults = await Task.WhenAll(PermissionProbes.Select(async p => {
             var status = await client.ProbeAsync(p.Endpoint, cancellationToken).ConfigureAwait(false);
             return new {
                 capability = p.Label,
@@ -297,7 +302,7 @@ internal partial class HaloPsaMcpTools {
                 allowed,
                 denied,
                 hint = denied.Length > 0
-                    ? "Forbidden capabilities are missing from the OAuth app's permission grants in HaloPSA. Edit the application in HaloPSA admin → Configuration → Integrations → HaloPSA API → Applications, enable the missing scopes, then re-authenticate at " + HaloPsaMcpConstants.GetLoginUrl(appConfig)
+                    ? "Denied capabilities are blocked by the signed-in agent's role or missing from the API application's permissions in HaloPSA. Check the agent's role, or edit the application in HaloPSA admin → Configuration → Integrations → HaloPSA API → Applications, enable the missing scopes, then re-authenticate at " + HaloPsaMcpConstants.GetLoginUrl(appConfig)
                     : "All probed capabilities are accessible."
             },
             probes = results

@@ -89,6 +89,7 @@ internal partial class HaloPsaMcpTools {
         [Description("Subject / title for this time entry")] string? subject = null,
         [Description("Client ID")] int? client_id = null,
         [Description("Site ID")] int? site_id = null,
+        [Description("HaloPSA event type id. New entries with ticket_id default to 0 (time on that ticket); new entries without a ticket must set it, because HaloPSA records type 0 without a ticket as a new closed ticket. Updates keep the existing type unless set")] int? event_type = null,
         CancellationToken cancellationToken = default) =>
         Invoke<UpsertTimesheetEventResult>(bus, appConfig,
             new UpsertTimesheetEventCommand(new TimesheetEventRequest(
@@ -100,15 +101,19 @@ internal partial class HaloPsaMcpTools {
                 TimeTaken: time_taken,
                 Note: note,
                 Subject: subject,
+                EventType: event_type,
                 ClientId: client_id is not (null or 0) ? client_id : null,
                 SiteId: site_id is not (null or 0) ? site_id : null)),
             r => ToJson(new {
                 success = true,
                 event_id = r.EventId,
                 ticket_id,
-                message = id == 0
+                message = (id == 0
                     ? $"Timesheet event created{(r.EventId.HasValue ? $" (ID: {r.EventId})" : "")}"
-                    : $"Timesheet event #{id} updated"
+                    : $"Timesheet event #{id} updated")
+                    + (ticket_id is > 0 && id != 0
+                        ? $". HaloPSA logged this save as another Log Time action on ticket #{ticket_id}; the earlier one stays, so check the ticket's time."
+                        : "")
             }), cancellationToken);
 
     [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
@@ -138,7 +143,7 @@ internal partial class HaloPsaMcpTools {
             r => ToJson(new {
                 success = true,
                 event_id = r.Id,
-                message = $"Timesheet event #{r.Id} deleted"
+                message = $"Timesheet event #{r.Id} deleted. If it was on a ticket, HaloPSA keeps its Log Time actions there."
             }), cancellationToken);
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]

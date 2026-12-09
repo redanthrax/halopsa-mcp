@@ -11,8 +11,16 @@ public static class UpsertTimesheetEventCommandHandler {
         HaloPsaClientFactory factory,
         IHttpContextAccessor contextAccessor,
         CancellationToken cancellationToken) {
+        var request = query.Request;
+        if (request is { Id: 0, EventType: null }) {
+            // HaloPSA rejects a new event without event_type (TSEeventid is NOT NULL), and type 0 without a ticket makes it log a new closed ticket.
+            request = request.TicketId is > 0
+                ? request with { EventType = 0 }
+                : throw new ToolInputException(
+                    "pass ticket_id, or set event_type for time that isn't on a ticket: HaloPSA records type 0 without a ticket as a new closed ticket");
+        }
         var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
-        var payload = new[] { query.Request };
+        var payload = new[] { request };
         var result = await client.PostAsync<JsonElement>("/api/TimesheetEvent", payload, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         List<string> tags = [HaloPsaCacheTags.TimesheetEvents, HaloPsaCacheTags.Resource(HaloPsaCacheTags.TimesheetArea)];

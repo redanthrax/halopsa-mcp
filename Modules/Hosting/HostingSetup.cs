@@ -3,6 +3,7 @@ using HaloPsaMcp.Modules.Authentication.Endpoints;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Metrics;
 using HaloPsaMcp.Modules.Common.Models;
+using HaloPsaMcp.Modules.HaloPsa.Catalog;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.Mcp;
 using Serilog;
@@ -123,7 +124,7 @@ internal static class HostingSetup {
         // include session counts, schema dump timestamps, or any other detail that
         // would aid reconnaissance. Set MCP_READY_VERBOSE=1 in trusted environments
         // to expose detailed checks.
-        app.MapGet("/ready", async (SchemaCatalogService schema, ITokenStore tokens) => {
+        app.MapGet("/ready", async (SchemaCatalogService schema, ITokenStore tokens, ApiCatalogService apiCatalog) => {
             var verbose = string.Equals(
                 Environment.GetEnvironmentVariable("MCP_READY_VERBOSE"), "1", StringComparison.Ordinal);
             var tokenStoreHealthy = await tokens.CheckHealthAsync().ConfigureAwait(false);
@@ -144,6 +145,7 @@ internal static class HostingSetup {
                         table_count = schema.TableCount,
                         dumped_at = schema.DumpedAt
                     },
+                    api_catalog = ApiCatalogStatusView(apiCatalog.Status),
                     token_storage = new {
                         healthy = tokenStoreHealthy,
                         backend = tokens.Backend,
@@ -154,6 +156,18 @@ internal static class HostingSetup {
             }, statusCode: ready ? 200 : 503);
         });
     }
+
+    private static object ApiCatalogStatusView(ApiCatalogStatus status) => new {
+        state = status.State,
+        operation_count = status.Operations,
+        source = status.Source,
+        cache = status.CacheBackend,
+        spec_hash = status.SpecHash,
+        api_version = status.ApiVersion,
+        fetched_at = status.FetchedAt,
+        loaded_at = status.LoadedAt,
+        last_error = status.LastError
+    };
 
     internal static int ProbePort(int preferred) {
         try {

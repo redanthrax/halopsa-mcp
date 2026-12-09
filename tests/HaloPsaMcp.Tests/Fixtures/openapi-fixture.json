@@ -1,0 +1,806 @@
+{
+ "openapi": "3.0.1",
+ "info": {
+  "title": "Fixture API",
+  "description": "Fixture service build 9.8.7.6",
+  "version": "v2"
+ },
+ "servers": [
+  {
+   "url": "https://fixture-instance.example.test/api"
+  }
+ ],
+ "paths": {
+  "/Tickets": {
+   "get": {
+    "tags": [
+     "Faults"
+    ],
+    "summary": "List of Faults",
+    "parameters": [
+     {
+      "name": "pageinate",
+      "in": "query",
+      "schema": {
+       "type": "boolean"
+      }
+     },
+     {
+      "name": "page_no",
+      "in": "query",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "page_size",
+      "in": "query",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "client_id",
+      "in": "query",
+      "description": "",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "debug",
+      "in": "query",
+      "schema": {
+       "type": "boolean"
+      }
+     },
+     {
+      "name": "debug",
+      "in": "query",
+      "schema": {
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Faults_View"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "Faults"
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/Faults"
+        }
+       }
+      },
+      "text/json": {
+       "schema": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/Faults"
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Created"
+     }
+    }
+   }
+  },
+  "/Tickets/{id}": {
+   "get": {
+    "tags": [
+     "Faults"
+    ],
+    "summary": "Get one Faults",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int32"
+      }
+     },
+     {
+      "name": "includedetails",
+      "in": "query",
+      "description": "(bool) Include extra objects, see https://fixture-instance.example.test/docs",
+      "schema": {
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "Faults"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int32"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/Tickets/View": {
+   "post": {
+    "tags": [
+     "Faults"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/Actions": {
+   "get": {
+    "tags": [
+     "Actions"
+    ],
+    "summary": "List of Actions",
+    "parameters": [
+     {
+      "name": "ticket_id",
+      "in": "query",
+      "description": "",
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/Asset": {
+   "get": {
+    "tags": [
+     "Device"
+    ],
+    "summary": "List of Device",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/Client": {
+   "get": {
+    "tags": [
+     "Area"
+    ],
+    "summary": "List of Area",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/Control": {
+   "get": {
+    "tags": [
+     "Control"
+    ],
+    "summary": "Get Control",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "Control"
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Control"
+       }
+      },
+      "text/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Control"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/Invoice/{id}/void": {
+   "post": {
+    "tags": [
+     "InvoiceHeader"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int32"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/KeyVault": {
+   "get": {
+    "tags": [
+     "KeyVault"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/TicketApproval/{id}": {
+   "get": {
+    "tags": [
+     "FaultApproval"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int32"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/TicketApproval/{id}&{seq}": {
+   "delete": {
+    "tags": [
+     "FaultApproval"
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int32"
+      }
+     },
+     {
+      "name": "seq",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int32"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/Node": {
+   "post": {
+    "tags": [
+     "Node"
+    ],
+    "summary": "Save nodes",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/Node"
+        }
+       }
+      },
+      "text/json": {
+       "schema": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/Node"
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/Wide": {
+   "post": {
+    "tags": [
+     "Wide"
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/Wide"
+        }
+       }
+      },
+      "text/json": {
+       "schema": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/Wide"
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Faults_View": {
+    "type": "object",
+    "properties": {
+     "page_no": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "page_size": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "record_count": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "tickets": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Faults"
+      }
+     },
+     "columns": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Column"
+      }
+     }
+    }
+   },
+   "Faults": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "summary": {
+      "type": "string",
+      "nullable": true
+     },
+     "details": {
+      "type": "string",
+      "nullable": true
+     },
+     "client_id": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "dateoccurred": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "customfields": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/CustomField"
+      }
+     },
+     "user": {
+      "$ref": "#/components/schemas/Users"
+     }
+    }
+   },
+   "CustomField": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "value": {
+      "type": "string",
+      "nullable": true
+     }
+    }
+   },
+   "Users": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "name": {
+      "type": "string",
+      "nullable": true
+     }
+    }
+   },
+   "Column": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "integer",
+      "format": "int32"
+     }
+    }
+   },
+   "Control": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "setting": {
+      "type": "string",
+      "nullable": true
+     }
+    }
+   },
+   "Node": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "name": {
+      "type": "string",
+      "nullable": true
+     },
+     "parent": {
+      "$ref": "#/components/schemas/Node"
+     },
+     "children": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Node"
+      }
+     }
+    }
+   },
+   "Wide": {
+    "type": "object",
+    "properties": {
+     "f001": {
+      "type": "string",
+      "nullable": true
+     },
+     "f002": {
+      "type": "string",
+      "nullable": true
+     },
+     "f003": {
+      "type": "string",
+      "nullable": true
+     },
+     "f004": {
+      "type": "string",
+      "nullable": true
+     },
+     "f005": {
+      "type": "string",
+      "nullable": true
+     },
+     "f006": {
+      "type": "string",
+      "nullable": true
+     },
+     "f007": {
+      "type": "string",
+      "nullable": true
+     },
+     "f008": {
+      "type": "string",
+      "nullable": true
+     },
+     "f009": {
+      "type": "string",
+      "nullable": true
+     },
+     "f010": {
+      "type": "string",
+      "nullable": true
+     },
+     "f011": {
+      "type": "string",
+      "nullable": true
+     },
+     "f012": {
+      "type": "string",
+      "nullable": true
+     },
+     "f013": {
+      "type": "string",
+      "nullable": true
+     },
+     "f014": {
+      "type": "string",
+      "nullable": true
+     },
+     "f015": {
+      "type": "string",
+      "nullable": true
+     },
+     "f016": {
+      "type": "string",
+      "nullable": true
+     },
+     "f017": {
+      "type": "string",
+      "nullable": true
+     },
+     "f018": {
+      "type": "string",
+      "nullable": true
+     },
+     "f019": {
+      "type": "string",
+      "nullable": true
+     },
+     "f020": {
+      "type": "string",
+      "nullable": true
+     },
+     "f021": {
+      "type": "string",
+      "nullable": true
+     },
+     "f022": {
+      "type": "string",
+      "nullable": true
+     },
+     "f023": {
+      "type": "string",
+      "nullable": true
+     },
+     "f024": {
+      "type": "string",
+      "nullable": true
+     },
+     "f025": {
+      "type": "string",
+      "nullable": true
+     },
+     "f026": {
+      "type": "string",
+      "nullable": true
+     },
+     "f027": {
+      "type": "string",
+      "nullable": true
+     },
+     "f028": {
+      "type": "string",
+      "nullable": true
+     },
+     "f029": {
+      "type": "string",
+      "nullable": true
+     },
+     "f030": {
+      "type": "string",
+      "nullable": true
+     },
+     "f031": {
+      "type": "string",
+      "nullable": true
+     },
+     "f032": {
+      "type": "string",
+      "nullable": true
+     },
+     "f033": {
+      "type": "string",
+      "nullable": true
+     },
+     "f034": {
+      "type": "string",
+      "nullable": true
+     },
+     "f035": {
+      "type": "string",
+      "nullable": true
+     },
+     "f036": {
+      "type": "string",
+      "nullable": true
+     },
+     "f037": {
+      "type": "string",
+      "nullable": true
+     },
+     "f038": {
+      "type": "string",
+      "nullable": true
+     },
+     "f039": {
+      "type": "string",
+      "nullable": true
+     },
+     "f040": {
+      "type": "string",
+      "nullable": true
+     },
+     "f041": {
+      "type": "string",
+      "nullable": true
+     },
+     "f042": {
+      "type": "string",
+      "nullable": true
+     },
+     "f043": {
+      "type": "string",
+      "nullable": true
+     },
+     "f044": {
+      "type": "string",
+      "nullable": true
+     },
+     "f045": {
+      "type": "string",
+      "nullable": true
+     },
+     "f046": {
+      "type": "string",
+      "nullable": true
+     },
+     "f047": {
+      "type": "string",
+      "nullable": true
+     },
+     "f048": {
+      "type": "string",
+      "nullable": true
+     },
+     "f049": {
+      "type": "string",
+      "nullable": true
+     },
+     "f050": {
+      "type": "string",
+      "nullable": true
+     },
+     "f051": {
+      "type": "string",
+      "nullable": true
+     },
+     "f052": {
+      "type": "string",
+      "nullable": true
+     },
+     "f053": {
+      "type": "string",
+      "nullable": true
+     },
+     "f054": {
+      "type": "string",
+      "nullable": true
+     },
+     "f055": {
+      "type": "string",
+      "nullable": true
+     },
+     "f056": {
+      "type": "string",
+      "nullable": true
+     },
+     "f057": {
+      "type": "string",
+      "nullable": true
+     },
+     "f058": {
+      "type": "string",
+      "nullable": true
+     },
+     "f059": {
+      "type": "string",
+      "nullable": true
+     },
+     "f060": {
+      "type": "string",
+      "nullable": true
+     },
+     "name": {
+      "type": "string",
+      "nullable": true
+     },
+     "id": {
+      "type": "integer",
+      "format": "int32"
+     }
+    }
+   }
+  }
+ }
+}

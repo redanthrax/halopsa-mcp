@@ -22,6 +22,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Remove="Modules\HaloPsa\Catalog\api-overlay.json" />
+    <EmbeddedResource Include="Modules\HaloPsa\Catalog\api-overlay.json" LogicalName="HaloPsaMcp.Modules.HaloPsa.Catalog.api-overlay.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="DotNetEnv" Version="3.2.0" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.Extensions" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" Version="11.1.0" />

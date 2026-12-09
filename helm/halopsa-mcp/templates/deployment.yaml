@@ -131,6 +131,52 @@ spec:
         - name: HALOPSA_WEBHOOK_USERNAME
           value: {{ . | quote }}
         {{- end }}
+        {{- with .Values.halopsa.workflow }}
+        {{- if .enabled }}
+        - name: ANTHROPIC_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ default (printf "%s-secret" (include "halopsa-mcp.fullname" $)) .existingSecret | quote }}
+              key: anthropic_api_key
+        - name: HALOPSA_WORKFLOW_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: {{ default (printf "%s-secret" (include "halopsa-mcp.fullname" $)) .existingSecret | quote }}
+              key: halopsa_workflow_client_secret
+        - name: HALOPSA_WORKFLOW_CLIENT_ID
+          value: {{ required "halopsa.workflow.clientId is required" .clientId | quote }}
+        - name: HALOPSA_WORKFLOW_NOTE_OUTCOME_ID
+          value: {{ required "halopsa.workflow.noteOutcomeId is required" .noteOutcomeId | toString | quote }}
+        - name: HALOPSA_WORKFLOW_RULES_FILE
+          value: /app/workflow/rules.json
+        - name: HALOPSA_WORKFLOW_PROPOSAL_TTL_HOURS
+          value: {{ .proposalTtlHours | int | quote }}
+        - name: HALOPSA_WORKFLOW_MAX_RUNS_PER_DAY
+          value: {{ .maxRunsPerDay | int | quote }}
+        - name: HALOPSA_WORKFLOW_CONCURRENCY
+          value: {{ .concurrency | int | quote }}
+        - name: HALOPSA_WORKFLOW_RUN_TOKEN_BUDGET
+          value: {{ .runTokenBudget | int | quote }}
+        - name: HALOPSA_WORKFLOW_RUN_TIMEOUT_SECONDS
+          value: {{ .runTimeoutSeconds | int | quote }}
+        {{- with .model }}
+        - name: HALOPSA_WORKFLOW_MODEL
+          value: {{ . | quote }}
+        {{- end }}
+        {{- with .effort }}
+        - name: HALOPSA_WORKFLOW_EFFORT
+          value: {{ . | quote }}
+        {{- end }}
+        {{- with .approvers }}
+        - name: HALOPSA_WORKFLOW_APPROVERS
+          value: {{ . | toString | quote }}
+        {{- end }}
+        {{- with .agentId }}
+        - name: HALOPSA_WORKFLOW_AGENT_ID
+          value: {{ . | toString | quote }}
+        {{- end }}
+        {{- end }}
+        {{- end }}
         {{- if .Values.dcrAllowedRedirectUris }}
         - name: MCP_DCR_ALLOWED_REDIRECT_URIS
           value: {{ .Values.dcrAllowedRedirectUris | quote }}
@@ -152,6 +198,11 @@ spec:
           mountPath: /app/data
         - name: tmp
           mountPath: /tmp
+        {{- if .Values.halopsa.workflow.enabled }}
+        - name: workflow-rules
+          mountPath: /app/workflow
+          readOnly: true
+        {{- end }}
         livenessProbe:
           {{- toYaml .Values.livenessProbe | nindent 12 }}
         readinessProbe:
@@ -168,6 +219,11 @@ spec:
         {{- end }}
       - name: tmp
         emptyDir: {}
+      {{- if .Values.halopsa.workflow.enabled }}
+      - name: workflow-rules
+        configMap:
+          name: {{ default (printf "%s-workflow-rules" (include "halopsa-mcp.fullname" .)) .Values.halopsa.workflow.existingRulesConfigMap | quote }}
+      {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

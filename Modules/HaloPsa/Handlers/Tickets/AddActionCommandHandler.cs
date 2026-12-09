@@ -17,6 +17,11 @@ public static class AddActionCommandHandler
         CancellationToken cancellationToken)
     {
         var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
+        return await ApplyAsync(client, query, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static async Task<AddActionResult> ApplyAsync(HaloPsaClient client, AddActionCommand query, CancellationToken cancellationToken)
+    {
         var ticketPath = $"/api/Tickets/{query.TicketId}";
         var ticket = await client.GetAsync<JsonElement>(ticketPath, cancellationToken: cancellationToken).ConfigureAwait(false);
         var before = HaloPsaJson.Int(ticket, "status_id");

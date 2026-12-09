@@ -2,6 +2,15 @@
   "version": 1,
   "dependencies": {
     "net11.0": {
+      "Anthropic": {
+        "type": "Direct",
+        "requested": "[13.19.0, )",
+        "resolved": "13.19.0",
+        "contentHash": "/Z8vCQgRvFLY27xLfyL+usKnj8JGjFsbtNWngPWxobdb5atsoKS+AdDM1KOOlh1+ef9KQledunac7vpnipFo3g==",
+        "dependencies": {
+          "Microsoft.Extensions.AI.Abstractions": "10.5.1"
+        }
+      },
       "DotNetEnv": {
         "type": "Direct",
         "requested": "[3.2.0, )",

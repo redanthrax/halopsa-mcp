@@ -33,7 +33,7 @@ internal static class HaloPsaWebhookEndpoint {
 
     private static async Task<IResult> HandleAsync(
         HttpContext http, HaloPsaReadCache cache, HaloPsaConfig config, ILoggerFactory loggerFactory,
-        IEventInbox inbox, EventInboxMetrics metrics, McpToolsets toolsets) {
+        IEventInbox inbox, EventInboxMetrics metrics, McpToolsets toolsets, Workflow.WorkflowOptions workflow) {
         var logger = loggerFactory.CreateLogger(typeof(HaloPsaWebhookEndpoint));
         if (!IsAuthorized(http.Request.Headers.Authorization.ToString())) {
             logger.LogWarning("HaloPSA webhook rejected — bad credentials | ip={Ip}",
@@ -53,7 +53,7 @@ internal static class HaloPsaWebhookEndpoint {
         var (records, tenantWide) = await EvictAsync(cache, tenant, body, http.RequestAborted).ConfigureAwait(false);
         logger.LogInformation("HaloPSA webhook | records={Records} tenantWide={TenantWide}",
             records.Count == 0 ? "none" : string.Join(",", records), tenantWide);
-        if (toolsets.EnabledToolsets.Contains(McpToolsets.Events)) {
+        if (toolsets.EnabledToolsets.Contains(McpToolsets.Events) || workflow.Enabled) {
             await AppendToInboxAsync(inbox, metrics, logger, tenant, body, http.RequestAborted).ConfigureAwait(false);
         }
         return Results.NoContent();

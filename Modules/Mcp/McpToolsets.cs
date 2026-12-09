@@ -20,9 +20,10 @@ internal sealed class McpToolsets {
     internal const string Sales = "sales";
     internal const string Billing = "billing";
     internal const string Events = "events";
+    internal const string Workflow = "workflow";
 
     internal static readonly string[] Defaults = [Core, Api, Tickets, Crm, Assets, Time, Kb, Reporting];
-    internal static readonly string[] OptIn = [Events, Sales, Billing];
+    internal static readonly string[] OptIn = [Events, Workflow, Sales, Billing];
     internal static readonly string[] All = [.. Defaults, .. OptIn];
 
     internal static readonly IReadOnlyDictionary<string, McpToolInfo> Tools = BuildTools();
@@ -45,11 +46,12 @@ internal sealed class McpToolsets {
     internal static bool IsWrite(string toolName) => Tools.TryGetValue(toolName, out var info) && info.Writes;
 
     /// <summary>The default toolsets; <see cref="Events"/> joins them when HaloPSA can deliver webhooks here.</summary>
-    internal static string[] DefaultsFor(bool webhookReceiver) => webhookReceiver ? [.. Defaults, Events] : Defaults;
+    internal static string[] DefaultsFor(bool webhookReceiver, bool workflow = false) =>
+        [.. Defaults, .. webhookReceiver ? [Events] : Array.Empty<string>(), .. workflow ? [Workflow] : Array.Empty<string>()];
 
-    internal static McpToolsets FromConfiguration(IConfiguration configuration, bool webhookReceiver = false) {
+    internal static McpToolsets FromConfiguration(IConfiguration configuration, bool webhookReceiver = false, bool workflow = false) {
         ArgumentNullException.ThrowIfNull(configuration);
-        var toolsets = ParseToolsets(configuration[ToolsetsEnv], DefaultsFor(webhookReceiver));
+        var toolsets = ParseToolsets(configuration[ToolsetsEnv], DefaultsFor(webhookReceiver, workflow));
         var enabled = ParseEnabledTools(configuration[EnabledToolsEnv], toolsets);
         return new McpToolsets(toolsets, enabled);
     }
@@ -149,6 +151,8 @@ internal sealed class McpToolsets {
         Add(Sales, false, "list_projects", "list_opportunities");
         Add(Billing, false, "list_invoices", "get_invoice", "list_items");
         Add(Events, false, "events_list", "events_claim", "events_complete");
+        Add(Workflow, false, "workflow_proposals_list", "workflow_proposal_reject");
+        Add(Workflow, true, "workflow_proposal_approve");
         foreach (var quoteTool in new[] { "halopsa_list_quotes", "halopsa_get_quote" }) {
             tools[quoteTool] = new McpToolInfo([Sales, Billing], false);
         }

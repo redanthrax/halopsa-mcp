@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using HaloPsaMcp.Modules.Common.Models;
+using HaloPsaMcp.Modules.HaloPsa.Catalog;
 using HaloPsaMcp.Modules.HaloPsa.Commands.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
@@ -142,8 +143,10 @@ internal partial class HaloPsaMcpTools {
         AppConfig appConfig,
         IMessageBus bus,
         AttachmentOptions attachmentOptions,
+        ApiCatalogService catalogs,
+        ApiCatalogOverlay overlay,
         [Description("Ticket ID")] int ticket_id,
-        [Description("Outcome ID (halopsa_list_lookups kind=outcome)")] int outcome_id,
+        [Description("Outcome ID (halopsa_list_lookups kind=outcome; halopsa_get_outcome shows its mandatory fields)")] int outcome_id,
         [Description("Note (plain text or HTML)")] string? note = null,
         [Description("Time taken in hours, e.g. 0.5")] double? time_taken = null,
         [Description("Status to move the ticket to; omit to keep the current status (an outcome's default status is not applied)")] int? new_status_id = null,
@@ -151,8 +154,14 @@ internal partial class HaloPsaMcpTools {
         [Description("Let HaloPSA send the outcome's email (default false: no email)")] bool send_email = false,
         [Description("Email the action to these addresses (semicolon-separated); implies send_email")] string? email_to = null,
         [Description("Files as a JSON array of {filename, data, content_type?}; data is base64 or a data URI")] JsonElement? attachments = null,
+        [Description("Action category 1 as text (new_category1; values from halopsa_list_lookups kind=category list=1)")] string? category_1 = null,
+        [Description("Action category 2 as text (new_category2, e.g. a resolution category; kind=category list=2)")] string? category_2 = null,
+        [Description("Action category 3 as text (new_category3)")] string? category_3 = null,
+        [Description("Action category 4 as text (new_category4)")] string? category_4 = null,
+        [Description("Other action fields as a JSON object, e.g. {\"actioncode\":3}; names are checked against HaloPSA's Actions schema")] JsonElement? fields = null,
         CancellationToken cancellationToken = default) {
         var files = Uploads(attachments, attachmentOptions);
+        var actionFields = ActionFieldInput.Parse(fields, [category_1, category_2, category_3, category_4], catalogs.Catalog, overlay.SideEffectBodyFlags);
         return Invoke<AddActionResult>(bus, appConfig,
             new AddActionCommand(
                 TicketId: ticket_id,
@@ -163,7 +172,8 @@ internal partial class HaloPsaMcpTools {
                 HiddenFromUser: hidden_from_user,
                 SendEmail: send_email,
                 EmailTo: email_to,
-                Attachments: files),
+                Attachments: files,
+                Fields: actionFields),
             r => FormatAddActionResponse(r, ticket_id), cancellationToken);
     }
 

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using HaloPsaMcp.Modules.HaloPsa.Commands.Tickets;
 
@@ -17,4 +18,7 @@ public sealed record AddActionRequest(
     [property: JsonPropertyName("note_html"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Note = null,
     [property: JsonPropertyName("timetaken"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TimeTaken = null,
     [property: JsonPropertyName("emailto"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EmailTo = null,
-    [property: JsonPropertyName("attachments"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AttachmentUpload>? Attachments = null);
+    [property: JsonPropertyName("attachments"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AttachmentUpload>? Attachments = null) {
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Fields { get; init; }
+}

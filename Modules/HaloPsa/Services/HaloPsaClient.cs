@@ -299,7 +299,7 @@ public class HaloPsaClient {
             HaloPsaResponseSanitizer.LogFailure(
                 _logger, $"{method} {endpoint}", response.StatusCode, bytes.Length, sw.ElapsedMilliseconds,
                 () => Encoding.UTF8.GetString(bytes));
-            throw HaloPsaResponseSanitizer.ApiException($"{method} {endpoint}", response.StatusCode);
+            throw HaloPsaResponseSanitizer.ApiException($"{method} {endpoint}", response.StatusCode, Encoding.UTF8.GetString(bytes));
         }
 
         _logger?.HaloPsaResponse(method, endpoint, (int)response.StatusCode, requestBytes, bytes.Length, sw.ElapsedMilliseconds);
@@ -319,7 +319,7 @@ public class HaloPsaClient {
             var bodyBytes = Encoding.UTF8.GetByteCount(text);
             HaloPsaResponseSanitizer.LogFailure(
                 _logger, $"{method} {endpoint}", response.StatusCode, bodyBytes, sw.ElapsedMilliseconds, () => text);
-            throw HaloPsaResponseSanitizer.ApiException($"{method} {endpoint}", response.StatusCode);
+            throw HaloPsaResponseSanitizer.ApiException($"{method} {endpoint}", response.StatusCode, text);
         }
 
         _logger?.HaloPsaResponse(

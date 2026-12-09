@@ -161,6 +161,25 @@ public class AttachmentTests {
     }
 
     [Fact]
+    public async Task Download_names_the_file_from_the_attachment_row_when_the_link_has_no_name() {
+        var halo = new StubHttpHandler {
+            Responder = req => req.RequestUri!.AbsolutePath == "/api/Attachment/5"
+                ? Json("""{"link":"https://abc.haloservicedesk.com/x"}""")
+                : Json("""{"attachments":[{"id":5,"filename":"a1b2c3.txt","desc":"mcp-test.txt"}]}""")
+        };
+        var files = new StubHttpHandler {
+            Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("hi", Encoding.UTF8, "text/plain") }
+        };
+        await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(halo);
+
+        var result = await HaloPsaMcpTools.HalopsaDownloadAttachment(fixture.Factory, fixture.ContextAccessor, Config, Downloader(files), 5);
+
+        var text = JsonElement.Parse(Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text);
+        Assert.Equal("mcp-test.txt", text.GetProperty("filename").GetString());
+        Assert.Contains("one_attachment_id=5", halo.LastRequest!.RequestUri!.Query, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Listing_drops_rows_for_other_tickets_and_upload_evicts_the_cached_list() {
         var posts = new List<string>();
         StubHttpHandler halo = null!;

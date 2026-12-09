@@ -79,6 +79,7 @@ Ticket writes follow HaloPSA's real behaviour instead of hoping for the defaults
 - **SQL errors are errors.** `halopsa_query` used to report SQL that HaloPSA rejected as "Query returned 0 rows". It now returns a HaloPSA error with HaloPSA's message, a column suggestion for an invalid column name and a hint that `ORDER BY` needs `TOP N`.
 - **Read-only mode covers more.** `HALOPSA_READ_ONLY=true` also refuses the typed write tools and applying `halopsa_setup_cache_webhook`, as well as raw API writes.
 - **Raw API writes have a policy.** `halopsa_api_invoke` checks bodies against the catalog and puts side-effect operations and writes that set a send flag behind a two-step confirmation; admin operations and DELETEs are off by default; `/Application` and credential endpoints are blocked. See the README's [write policy](../README.md#raw-api-catalog-and-the-write-policy). 1.x's path guard, SQL guard and `/api/Report` write refusal carry over.
+- **Attachment downloads have inline limits.** Images over `HALOPSA_ATTACHMENT_INLINE_IMAGE_BYTES` (1 MB) and other binary files over `HALOPSA_ATTACHMENT_INLINE_BYTES` (100 KB) return name, type and size instead of the content.
 - **Time limit.** A tool call still running after `MCP_TOOL_TIMEOUT_SECONDS` (default 200) is stopped with "HaloPSA didn't answer within N s".
 
 ## Changed defaults
@@ -89,16 +90,16 @@ Ticket writes follow HaloPSA's real behaviour instead of hoping for the defaults
 | Projects and opportunities | on | opt-in `sales` toolset (`MCP_TOOLSETS=default,sales`) |
 | Invoices, items, quotes | (didn't exist) | opt-in `billing` toolset; quotes are in `sales` too |
 | `events` toolset | (didn't exist) | on when `HALOPSA_WEBHOOK_SECRET` is set in HTTP mode |
-| `workflow` toolset and worker | (didn't exist) | on when `ANTHROPIC_API_KEY` is set in HTTP mode |
+| `workflow` toolset and worker | (didn't exist) | on when `HALOPSA_WORKFLOW_ENABLED=true` in HTTP mode |
 | Read cache | none | `HALOPSA_CACHE=memory` with only the `reference` tier (statuses, outcomes, ticket types, agents, sites and other lookups, 15 minutes) |
 | API operation catalog | none | built in the background from the instance's OpenAPI spec (`HALOPSA_API_CATALOG=on`) |
 | Unknown names in `MCP_ENABLED_TOOLS` | ignored | stop the server at startup |
 
-**`ANTHROPIC_API_KEY` turns on the workflow worker.** If your deployment already has `ANTHROPIC_API_KEY` in its environment for another reason, 2.0 starts the worker in HTTP mode and stops at startup unless the `HALOPSA_WORKFLOW_*` settings are complete. Remove the variable from the server's environment if you don't want the worker.
+**The workflow worker needs an explicit opt-in.** It runs only with `HALOPSA_WORKFLOW_ENABLED=true`; an `ANTHROPIC_API_KEY` already in the environment for another reason doesn't start it (the server logs one line saying so).
 
 ## New configuration
 
-Nothing new is required. A 1.x configuration starts 2.0 unchanged, except for `MCP_ENABLED_TOOLS` lists with removed names and a stray `ANTHROPIC_API_KEY` (above).
+Nothing new is required. A 1.x configuration starts 2.0 unchanged, except for `MCP_ENABLED_TOOLS` lists with removed names.
 
 New optional settings, all described in the README's [configuration reference](../README.md#configuration-reference):
 
@@ -111,8 +112,8 @@ New optional settings, all described in the README's [configuration reference](.
 | Read cache | `HALOPSA_CACHE`, `HALOPSA_CACHE_TIERS`, `HALOPSA_CACHE_<TIER>_TTL_SECONDS`, `HALOPSA_CACHE_MAX_ENTRY_BYTES`, `HALOPSA_CACHE_MEMORY_LIMIT_MB`, `HALOPSA_CACHE_WEBHOOK_TTL_SECONDS` |
 | Webhook receiver | `HALOPSA_WEBHOOK_SECRET` (or `_FILE`), `HALOPSA_WEBHOOK_USERNAME` |
 | Event inbox | `HALOPSA_EVENTS_RETENTION_HOURS`, `HALOPSA_EVENTS_MAX`, `HALOPSA_EVENTS_CLAIM_TIMEOUT_MINUTES` |
-| Attachments | `HALOPSA_ATTACHMENT_HOSTS`, `HALOPSA_ATTACHMENT_MAX_BYTES` |
-| Workflow worker | `ANTHROPIC_API_KEY` (or `_FILE`), `HALOPSA_WORKFLOW_*` |
+| Attachments | `HALOPSA_ATTACHMENT_HOSTS`, `HALOPSA_ATTACHMENT_MAX_BYTES`, `HALOPSA_ATTACHMENT_INLINE_IMAGE_BYTES`, `HALOPSA_ATTACHMENT_INLINE_BYTES` |
+| Workflow worker | `HALOPSA_WORKFLOW_ENABLED`, `ANTHROPIC_API_KEY` (or `_FILE`), `HALOPSA_WORKFLOW_*` |
 | Claude Code channel (local process) | `HALOPSA_CHANNEL_*` |
 
 Things to know when you turn them on:
@@ -132,11 +133,15 @@ No values were removed or renamed. New values:
 | `halopsa.cache.*` (`mode`, `tiers`, `ttlSeconds.*`, `maxEntryBytes`, `memoryLimitMb`, `webhookTtlSeconds`) | Read cache |
 | `halopsa.webhook.secret`, `halopsa.webhook.username` | Webhook receiver; the secret is stored in the chart's Secret |
 | `halopsa.events.*` (`retentionHours`, `max`, `claimTimeoutMinutes`) | Event inbox |
-| `halopsa.workflow.*` | Workflow worker, with its rules in a ConfigMap (or `existingRulesConfigMap`) and its secrets in the chart's Secret (or `existingSecret`) |
+| `halopsa.workflow.*` | Workflow worker (`enabled` sets `HALOPSA_WORKFLOW_ENABLED`), with its rules in a ConfigMap (or `existingRulesConfigMap`) and its secrets in the chart's Secret (or `existingSecret`) |
+| `halopsa.toolsets`, `halopsa.enabledTools` | `MCP_TOOLSETS`, `MCP_ENABLED_TOOLS` |
+| `halopsa.readOnly`, `halopsa.api.*` (`maxTier`, `allowAdmin`, `allowDelete`, `allow`, `deny`) | The write policy switches |
+| `mcp.toolTimeoutSeconds` | `MCP_TOOL_TIMEOUT_SECONDS` |
+| `extraEnv`, `extraEnvFrom` | Any other setting, rendered verbatim into the container |
 
 Changed behaviour: with `halopsa.cache.mode=redis` the chart passes the Redis connection and the NetworkPolicy allows Redis egress even when `halopsa.tokenStore.backend` is `file`.
 
-The chart doesn't have values for `MCP_TOOLSETS`, `MCP_ENABLED_TOOLS`, `MCP_TOOL_TIMEOUT_SECONDS`, the write policy switches (`HALOPSA_READ_ONLY`, `HALOPSA_API_*`), `HALOPSA_API_CATALOG`, the attachment settings or the metrics settings. To set them on a Helm deployment, add them to the container's environment in your own copy of the chart or with a post-renderer.
+The new values are only rendered when set, so an upgrade with your existing values file renders the same environment as before plus the cache and inbox defaults.
 
 ## Cache and rolling deploys
 
@@ -158,11 +163,11 @@ The chart doesn't have values for `MCP_TOOLSETS`, `MCP_ENABLED_TOOLS`, `MCP_TOOL
 1. Search prompts, scheduled tasks, scripts and agent instructions for the removed tool names, camelCase parameters, `statusId` on `halopsa_update_ticket` and `count` on `halopsa_list_tickets`, `halopsa_list_clients`, `halopsa_list_users` and `halopsa_list_assets`, and update them using the tables above.
 2. Check `MCP_ENABLED_TOOLS`: remove or replace removed names, and make sure every listed tool's toolset is enabled (`MCP_TOOLSETS`), or the server won't start.
 3. If you use projects or opportunities, set `MCP_TOOLSETS=default,sales`; add `billing` for invoices, items and quotes.
-4. Make sure `ANTHROPIC_API_KEY` isn't in the server's environment unless you're setting up the workflow worker.
+4. To run the workflow worker, set `HALOPSA_WORKFLOW_ENABLED=true` (Helm `halopsa.workflow.enabled`) with its settings; otherwise there's nothing to do.
 5. Decide on the write policy: `HALOPSA_READ_ONLY=true` for read-only connectors; otherwise review `HALOPSA_API_MAX_TIER`, `HALOPSA_API_ALLOW_ADMIN` and `HALOPSA_API_ALLOW_DELETE` (off by default).
 6. Decide on caching: the default caches reference data in process for 15 minutes. Use `HALOPSA_CACHE=off` to keep 1.x behaviour, or `HALOPSA_CACHE=redis` with more than one replica before adding tiers.
 7. Allow egress to the HaloPSA host for the OpenAPI spec (already allowed for API calls), or set `HALOPSA_API_CATALOG=off` if you don't use the raw API tools.
-8. Helm: review the new `halopsa.cache.*`, `halopsa.webhook.*`, `halopsa.events.*` and `halopsa.workflow.*` values, and add any settings the chart doesn't cover to the container environment.
+8. Helm: review the new `halopsa.cache.*`, `halopsa.webhook.*`, `halopsa.events.*`, `halopsa.workflow.*`, `halopsa.toolsets`, `halopsa.readOnly`, `halopsa.api.*` and `mcp.toolTimeoutSeconds` values, and put anything else in `extraEnv`.
 9. Roll out. Expect cached reads on 2.0 replicas not to be evicted by writes on 1.x replicas until the rollout finishes; TTLs bound it.
 10. Optional, after every replica runs 2.0: set `HALOPSA_WEBHOOK_SECRET`, call `halopsa_setup_cache_webhook` to create the webhook, and use the event inbox, workflow worker or Claude Code channel.
 11. Check the deployment: `/ready` returns 200, `halopsa_auth_status` works for a signed-in user, `tools/list` shows the tools you expect, and with `MCP_READY_VERBOSE=1` the API catalog shows `loaded`.

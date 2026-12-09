@@ -235,7 +235,7 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 | `halopsa_get_ticket_type` | R I O | A ticket type's agent form: fields, which the form marks mandatory (`mandatory_on_form`), the `halopsa_create_ticket` parameter for each, choice values, expanded field groups and category restrictions. |
 | `halopsa_list_attachments` | R I O | A ticket's attachments; rows for other tickets are dropped. |
 | `halopsa_upload_attachment` | W O | Attach a file (base64 or data URI) to a ticket; hidden from the end user unless `visible_to_user=true`. |
-| `halopsa_download_attachment` | R I O | Download an attachment through HaloPSA's short-lived link (no credentials, HTTPS on the HaloPSA host or `HALOPSA_ATTACHMENT_HOSTS`, no redirects, `HALOPSA_ATTACHMENT_MAX_BYTES`). Images return as images, text as text, other files as embedded resources. |
+| `halopsa_download_attachment` | R I O | Download an attachment through HaloPSA's short-lived link (no credentials, HTTPS on the HaloPSA host or `HALOPSA_ATTACHMENT_HOSTS`, no redirects, `HALOPSA_ATTACHMENT_MAX_BYTES`). Images return as images and other files as embedded resources up to the inline limits (`HALOPSA_ATTACHMENT_INLINE_IMAGE_BYTES`, `HALOPSA_ATTACHMENT_INLINE_BYTES`), larger ones as name, type and size only; text returns as text. |
 
 ### crm
 
@@ -496,7 +496,7 @@ Several schedules or people can share one inbox: claims keep them from handling 
 
 ## Workflow worker
 
-An optional background worker inside the server that runs Claude on matching HaloPSA events and turns its output into **proposals** that a person approves. The model never changes a ticket: the only thing it can do is propose, and the server applies an approved proposal once, through the write policy. It's off unless `ANTHROPIC_API_KEY` is set (HTTP mode only; desktop stdio mode never runs it).
+An optional background worker inside the server that runs Claude on matching HaloPSA events and turns its output into **proposals** that a person approves. The model never changes a ticket: the only thing it can do is propose, and the server applies an approved proposal once, through the write policy. It's off unless `HALOPSA_WORKFLOW_ENABLED=true` (HTTP mode only; desktop stdio mode never runs it). An `ANTHROPIC_API_KEY` on its own doesn't turn it on: the server logs one line saying the worker is off.
 
 **What it does.** Every few seconds (`HALOPSA_WORKFLOW_POLL_SECONDS`, default 10) the worker lists new ticket events in the [event inbox](#event-inbox) and claims each one as `workflow-worker`, so one replica handles it. For each event it:
 
@@ -514,9 +514,9 @@ Events that match no rule are completed without a model call, and without readin
 1. In HaloPSA, create an API application for the worker (Configuration > Integrations > HaloPSA API > Applications) with **Client ID and Secret (Services)** authentication, acting as a dedicated **API-only agent** (for example "Workflow"), so its notes and changes are attributable. Give it exactly these permissions: `read:tickets`, `edit:tickets`, `read:customers`, `read:assets`; the worker requests those four scopes. Give the agent the ticket types, teams and clients it should see. This identity is used for every read and every approved write; no user's session is ever used.
 2. Find the id of the outcome to post private notes with (often "Private Note"; `halopsa_list_lookups kind=outcome`).
 3. Set the webhook receiver up (`HALOPSA_WEBHOOK_SECRET`, then `halopsa_setup_cache_webhook`); the worker reads the events it delivers. With the worker on, deliveries are kept in the inbox even when the `events` toolset is off.
-4. Write a rules file (below) and set the environment variables.
+4. Write a rules file (below) and set the environment variables, including `HALOPSA_WORKFLOW_ENABLED=true` and `ANTHROPIC_API_KEY`.
 
-The settings are in the [configuration reference](#configuration-reference) under *Workflow worker*. With `ANTHROPIC_API_KEY` set, a missing or invalid setting or rule stops the server at startup with every problem listed.
+The settings are in the [configuration reference](#configuration-reference) under *Workflow worker*. With `HALOPSA_WORKFLOW_ENABLED=true`, a missing or invalid setting or rule (the API key included) stops the server at startup with every problem listed.
 
 **Rules file.** JSON: `{"rules": [...]}`, up to 50 rules; the first enabled rule that lists the event and whose conditions match the ticket runs. Unknown fields are refused, so a typo fails startup instead of being ignored. [`docs/workflow-rules.example.json`](docs/workflow-rules.example.json) is an example (not loaded by default); in Kubernetes, mount it from a ConfigMap (Helm `halopsa.workflow.rules`).
 
@@ -616,7 +616,7 @@ The server uses the official C# SDK (`ModelContextProtocol` 2.4.1) and serves tw
 | [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/changelog) and later | No handshake: every request carries its protocol version, client info and capabilities in `_meta`, plus the `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers. `server/discover` returns the supported versions, capabilities and session instructions | None: every request is independent, whatever `MCP_HTTP_STATELESS` says |
 | 2025-06-18 and 2025-11-25 | `initialize`, then `notifications/initialized` | An `Mcp-Session-Id` session, unless `MCP_HTTP_STATELESS` is on (the default with the Redis token store) |
 
-Both need an OAuth bearer on `/mcp`; without one the server answers `401` with a `WWW-Authenticate` challenge pointing at `/.well-known/oauth-protected-resource`. A 2026-07-28 request with an unsupported version gets `400` and the supported versions, headers that don't match the body get `400` (`HeaderMismatch`), and a 2026-07-28 `GET` or `DELETE` on `/mcp` gets `405`, as the [Streamable HTTP transport](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) requires. The server doesn't use MCP logging, so it never sends `notifications/message`, with or without a per-request log level. The [Claude Code channel](#claude-code-channel) stays on 2025-11-25 on purpose.
+Both need an OAuth bearer on `/mcp`; without one the server answers `401` with a `WWW-Authenticate` challenge pointing at `/.well-known/oauth-protected-resource`. A 2026-07-28 request with an unsupported version gets `400` and the supported versions, headers that don't match the body get `400` (`HeaderMismatch`), and a 2026-07-28 `GET` or `DELETE` on `/mcp` gets `405`, as the [Streamable HTTP transport](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) requires. Results and `server/discover` identify the server as `halopsa-mcp` with the release version (`0.0.0-dev` in builds from source). The server doesn't use MCP logging, so it never sends `notifications/message`, with or without a per-request log level. The [Claude Code channel](#claude-code-channel) stays on 2025-11-25 on purpose.
 
 **Limits.** MCP clients cap how much a tool may return and how long it may run, so the server keeps every call inside both:
 
@@ -668,6 +668,8 @@ Every setting is an environment variable (a `.env` file in the working directory
 | `MCP_ENABLED_TOOLS` | _(every tool in the enabled toolsets)_ | Comma-separated allowlist within the enabled toolsets, e.g. `halopsa_query,halopsa_list_tickets,halopsa_list_agents`. A name that isn't a tool (including a removed one), or whose toolset isn't enabled, stops the server at startup |
 | `HALOPSA_ATTACHMENT_HOSTS` | `*.haloservicedesk.com` | Hosts `halopsa_download_attachment` may fetch HaloPSA's download links from, besides the HaloPSA host: host names or `*.domain` patterns, HTTPS on the default port only. Set it when your instance stores files elsewhere |
 | `HALOPSA_ATTACHMENT_MAX_BYTES` | `10485760` | Largest attachment `halopsa_download_attachment` fetches or `halopsa_upload_attachment` (and attachments on tickets and actions) sends |
+| `HALOPSA_ATTACHMENT_INLINE_IMAGE_BYTES` | `1048576` | Largest image `halopsa_download_attachment` returns as an image; larger ones return name, type and size only. At most `HALOPSA_ATTACHMENT_MAX_BYTES` |
+| `HALOPSA_ATTACHMENT_INLINE_BYTES` | `102400` | Largest non-text, non-image file it returns as an embedded resource; larger ones return name, type and size only. At most `HALOPSA_ATTACHMENT_MAX_BYTES` |
 | **Raw API catalog and write policy** | | |
 | `HALOPSA_API_CATALOG` | `on` | `off` stops the server fetching the OpenAPI spec and building the [API operation catalog](#raw-api-catalog-and-the-write-policy); the raw API tools then refuse every call |
 | `HALOPSA_SPEC_FILE` | _(unset)_ | Local copy of the HaloPSA OpenAPI spec, used instead of fetching it from the instance |
@@ -691,7 +693,8 @@ Every setting is an environment variable (a `.env` file in the working directory
 | `HALOPSA_EVENTS_MAX` | `10000` | Most events the inbox keeps per tenant (1-1000000); the oldest are trimmed first |
 | `HALOPSA_EVENTS_CLAIM_TIMEOUT_MINUTES` | `30` | How long a claim on an event lasts before the event is new again (1-10080) |
 | **Workflow worker** | | |
-| `ANTHROPIC_API_KEY` | _(unset)_ | *(secret)* Turns the [workflow worker](#workflow-worker) on (HTTP mode only) |
+| `HALOPSA_WORKFLOW_ENABLED` | `false` | `true` turns the [workflow worker](#workflow-worker) on (HTTP mode only); its other settings are then required |
+| `ANTHROPIC_API_KEY` | _(required with the worker)_ | *(secret)* Claude API key for the worker. On its own it doesn't turn the worker on |
 | `HALOPSA_WORKFLOW_CLIENT_ID` | _(required with the worker)_ | Client ID of the worker's HaloPSA API application |
 | `HALOPSA_WORKFLOW_CLIENT_SECRET` | _(required with the worker)_ | *(secret)* Its client secret |
 | `HALOPSA_WORKFLOW_RULES_FILE` | _(required with the worker)_ | Path to the JSON rules file |
@@ -802,7 +805,7 @@ Production checklist:
 | `halopsa.events.retentionHours` | `168` | How long the [event inbox](#event-inbox) keeps events. |
 | `halopsa.events.max` | `10000` | Most events the inbox keeps; the oldest are trimmed first. |
 | `halopsa.events.claimTimeoutMinutes` | `30` | How long a claim on an event lasts before it's new again. |
-| `halopsa.workflow.enabled` | `false` | Runs the [workflow worker](#workflow-worker). Needs the webhook secret, an Anthropic API key, the worker's client credentials, `noteOutcomeId` and rules. |
+| `halopsa.workflow.enabled` | `false` | Runs the [workflow worker](#workflow-worker) (sets `HALOPSA_WORKFLOW_ENABLED=true`). Needs the webhook secret, an Anthropic API key, the worker's client credentials, `noteOutcomeId` and rules. |
 | `halopsa.workflow.anthropicApiKey` / `clientSecret` | `""` | Stored in the chart's Secret. Or set `halopsa.workflow.existingSecret` with keys `anthropic_api_key` and `halopsa_workflow_client_secret`. |
 | `halopsa.workflow.clientId`, `noteOutcomeId` | `""` | The worker's HaloPSA API application and private-note outcome. |
 | `halopsa.workflow.rules` | `""` | Rules file JSON, rendered to a ConfigMap and mounted at `/app/workflow/rules.json`. Or name your own ConfigMap (key `rules.json`) in `halopsa.workflow.existingRulesConfigMap`. |
@@ -810,9 +813,26 @@ Production checklist:
 | `halopsa.dpKeyDir` | `/app/data/dp-keys` | DataProtection keys directory. |
 | `logFormat` | `json` | Use `text` only for debugging. |
 | `readyVerbose` | `false` | Set true for trusted in-cluster scrapers only. |
+| `halopsa.toolsets`, `halopsa.enabledTools` | `""` | `MCP_TOOLSETS` and `MCP_ENABLED_TOOLS`. Empty keeps the server's defaults. |
+| `halopsa.readOnly` | `""` | `HALOPSA_READ_ONLY`. |
+| `halopsa.api.maxTier`, `allowAdmin`, `allowDelete`, `allow`, `deny` | `""` | `HALOPSA_API_MAX_TIER`, `HALOPSA_API_ALLOW_ADMIN`, `HALOPSA_API_ALLOW_DELETE`, `HALOPSA_API_ALLOW`, `HALOPSA_API_DENY`. |
+| `mcp.toolTimeoutSeconds` | `""` | `MCP_TOOL_TIMEOUT_SECONDS`. |
+| `extraEnv` | `[]` | More container environment, rendered verbatim (`name` with `value` or `valueFrom`). |
+| `extraEnvFrom` | `[]` | `envFrom` sources, rendered verbatim (`configMapRef` or `secretRef`). |
 | `persistence.enabled` | `true` | RWO PVC for tokens, DataProtection keys and the cached API catalog. |
 
-The chart has no values for `MCP_TOOLSETS`, `MCP_ENABLED_TOOLS`, `MCP_TOOL_TIMEOUT_SECONDS`, the write policy (`HALOPSA_READ_ONLY`, `HALOPSA_API_*`), `HALOPSA_API_CATALOG`, `HALOPSA_SPEC_FILE`, the attachment settings, `MCP_ACCESS_TOKEN_TTL_SECONDS`, `MCP_SESSION_MAX_AGE_DAYS`, `TRUSTED_PROXY_CIDRS` or the metrics settings. To set them, add them to the container's environment in your own copy of the chart or with a post-renderer.
+Each of these values is only rendered when set, so an empty value keeps the server's default. Any other setting in the [configuration reference](#configuration-reference) goes in `extraEnv` or `extraEnvFrom`, for example:
+
+```yaml
+extraEnv:
+  - name: HALOPSA_ATTACHMENT_HOSTS
+    value: files.example.com
+  - name: MCP_METRICS_ENABLED
+    value: "1"
+  - name: MCP_METRICS_TOKEN
+    valueFrom:
+      secretKeyRef: { name: halopsa-mcp-metrics, key: token }
+```
 
 ## Security
 
@@ -899,7 +919,7 @@ Every tool call also logs one `tool_audit` line (`user`, `tool`, `args_hash`, `t
 3. Remote HTTP clients: reconnect the integration or start a new session. Sessions end after `MCP_SESSION_MAX_AGE_DAYS`.
 
 **The server stops at startup**
-The log names the setting. Common causes after an upgrade: `MCP_ENABLED_TOOLS` names a removed tool or one whose toolset isn't in `MCP_TOOLSETS`; `ANTHROPIC_API_KEY` is set without the other workflow settings; an out-of-range number; or HTTP mode with open client registration and no `MCP_DCR_ALLOWED_REDIRECT_URIS`. See the [migration guide](docs/MIGRATION-2.0.md).
+The log names the setting. Common causes after an upgrade: `MCP_ENABLED_TOOLS` names a removed tool or one whose toolset isn't in `MCP_TOOLSETS`; `HALOPSA_WORKFLOW_ENABLED=true` without the API key or the other workflow settings; an out-of-range number; or HTTP mode with open client registration and no `MCP_DCR_ALLOWED_REDIRECT_URIS`. See the [migration guide](docs/MIGRATION-2.0.md).
 
 **"Tool '…' is not enabled on this deployment"**
 The tool's toolset isn't enabled or `MCP_ENABLED_TOOLS` leaves it out. See [Tools and toolsets](#tools-and-toolsets).

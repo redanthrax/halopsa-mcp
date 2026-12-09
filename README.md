@@ -96,6 +96,19 @@ Use the same image/binary for all three; only environment variables and surround
    }
    ```
 
+   **macOS (Docker, e.g. Claude Desktop):** no local .NET SDK needed; `scripts/local-mcp.sh` builds the working tree into an image and runs it. Desktop apps start servers with a minimal `PATH`, so include Docker's directory:
+   ```json
+   {
+     "mcpServers": {
+       "halopsa": {
+         "command": "/path/to/halopsa-mcp/scripts/local-mcp.sh",
+         "env": { "PATH": "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin" }
+       }
+     }
+   }
+   ```
+   Put `HALOPSA_URL`, `HALOPSA_CLIENT_ID` and, if port 3000 is taken, `HTTP_PORT` in `.env`; the sign-in page is `http://localhost:<port>/login`. Clients that start several instances (Claude Desktop does) share one sign-in.
+
    **Native Windows:**
    ```json
    {

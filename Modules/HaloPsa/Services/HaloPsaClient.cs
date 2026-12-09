@@ -36,7 +36,7 @@ public class HaloPsaClient {
         _readCache = readCache;
     }
 
-    private string CacheTenant => _config.Url + "|" + _config.GetTenant();
+    private string CacheTenant => HaloPsaReadCache.TenantKey(_config);
 
     internal Task<T> GetCachedAsync<T>(
         HaloPsaCacheTier tier, string endpoint, Dictionary<string, string>? queryParams,

@@ -135,6 +135,19 @@ halopsa:
     connection: ""
     existingSecret: ""
     existingSecretKey: halopsa_redis_connection
+  # Toolsets and tool allowlist (README "Tools and toolsets"). Empty = the server's defaults.
+  # e.g. toolsets: "default,billing"; enabledTools: "halopsa_query,halopsa_list_tickets".
+  toolsets: ""
+  enabledTools: ""
+  # Write policy (README "Raw API catalog and the write policy"). Empty = the server's defaults
+  # (readOnly false, maxTier write, allowAdmin and allowDelete false, no allow or deny patterns).
+  readOnly: ""
+  api:
+    maxTier: ""
+    allowAdmin: ""
+    allowDelete: ""
+    allow: ""
+    deny: ""
   # Read cache for HaloPSA responses (README "Caching"). mode: off, memory (per pod) or
   # redis (shared across replicas; uses the redis connection above).
   cache:
@@ -227,6 +240,8 @@ podDisruptionBudget:
 mcp:
   # "" = auto (stateless when redis). "1" = force stateless. "0" = stateful (needs session affinity).
   httpStateless: ""
+  # Longest a tool call may run, 1-230 seconds. Empty = the server's default (200).
+  toolTimeoutSeconds: ""
 
 # CORS for browser MCP clients (Claude.ai org connectors). Comma-separated origins.
 cors:
@@ -246,3 +261,9 @@ dcrAllowAnyRedirect: false
 # When true, sets MCP_ALLOW_OPEN_DCR=1 so /register accepts unauthenticated DCR
 # even if dcrInitialAccessToken is set.
 dcrAllowOpen: false
+
+# Extra container environment, rendered verbatim: name/value or name/valueFrom entries,
+# for settings without a value above (e.g. HALOPSA_ATTACHMENT_HOSTS, MCP_METRICS_ENABLED).
+extraEnv: []
+# Extra envFrom sources, rendered verbatim: configMapRef or secretRef entries.
+extraEnvFrom: []

@@ -133,6 +133,8 @@ spec:
         {{- end }}
         {{- with .Values.halopsa.workflow }}
         {{- if .enabled }}
+        - name: HALOPSA_WORKFLOW_ENABLED
+          value: "true"
         - name: ANTHROPIC_API_KEY
           valueFrom:
             secretKeyRef:
@@ -192,6 +194,51 @@ spec:
         {{- if ne (toString .Values.mcp.httpStateless) "" }}
         - name: MCP_HTTP_STATELESS
           value: {{ .Values.mcp.httpStateless | quote }}
+        {{- end }}
+        {{- with .Values.mcp.toolTimeoutSeconds }}
+        - name: MCP_TOOL_TIMEOUT_SECONDS
+          value: {{ . | toString | quote }}
+        {{- end }}
+        {{- with .Values.halopsa.toolsets }}
+        - name: MCP_TOOLSETS
+          value: {{ . | quote }}
+        {{- end }}
+        {{- with .Values.halopsa.enabledTools }}
+        - name: MCP_ENABLED_TOOLS
+          value: {{ . | quote }}
+        {{- end }}
+        {{- if ne (toString .Values.halopsa.readOnly) "" }}
+        - name: HALOPSA_READ_ONLY
+          value: {{ .Values.halopsa.readOnly | toString | quote }}
+        {{- end }}
+        {{- with .Values.halopsa.api }}
+        {{- with .maxTier }}
+        - name: HALOPSA_API_MAX_TIER
+          value: {{ . | quote }}
+        {{- end }}
+        {{- if ne (toString .allowAdmin) "" }}
+        - name: HALOPSA_API_ALLOW_ADMIN
+          value: {{ .allowAdmin | toString | quote }}
+        {{- end }}
+        {{- if ne (toString .allowDelete) "" }}
+        - name: HALOPSA_API_ALLOW_DELETE
+          value: {{ .allowDelete | toString | quote }}
+        {{- end }}
+        {{- with .allow }}
+        - name: HALOPSA_API_ALLOW
+          value: {{ . | quote }}
+        {{- end }}
+        {{- with .deny }}
+        - name: HALOPSA_API_DENY
+          value: {{ . | quote }}
+        {{- end }}
+        {{- end }}
+        {{- with .Values.extraEnv }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- with .Values.extraEnvFrom }}
+        envFrom:
+        {{- toYaml . | nindent 8 }}
         {{- end }}
         volumeMounts:
         - name: token-storage

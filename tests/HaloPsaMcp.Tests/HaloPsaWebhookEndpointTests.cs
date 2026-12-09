@@ -14,6 +14,9 @@ public class HaloPsaWebhookEndpointTests {
     [InlineData("""{"ticket_id":"abc"}""", new int[0])]
     [InlineData("""{"ticket_id":-3}""", new int[0])]
     [InlineData("not json", new int[0])]
+    [InlineData("""{"event":"ticket updated by agent","object_id":24211,"content":{"ticket_id":24211}}""", new[] { 24211 })]
+    [InlineData("""{"event":"closed","object_id":77,"content":{}}""", new[] { 77 })]
+    [InlineData("""{"event":"client updated","object_id":70,"content":{}}""", new int[0])]
     public void Ticket_ids_are_read_from_the_payload(string json, int[] expected) {
         Assert.Equal(expected, HaloPsaWebhookEndpoint.TicketIds(Encoding.UTF8.GetBytes(json)));
     }

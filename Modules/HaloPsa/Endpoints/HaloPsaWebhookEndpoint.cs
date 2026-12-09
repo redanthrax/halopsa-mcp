@@ -100,18 +100,38 @@ internal static class HaloPsaWebhookEndpoint {
         return ids.Distinct().ToList();
     }
 
+    // HaloPSA puts custom-payload fields under "content" and the record id in "object_id".
     private static int? TicketId(JsonElement item) {
+        if (item.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Object &&
+            DirectTicketId(content) is { } fromContent) {
+            return fromContent;
+        }
+        if (DirectTicketId(item) is { } direct) {
+            return direct;
+        }
+        return item.TryGetProperty("event", out var evt) && evt.ValueKind == JsonValueKind.String &&
+               TicketEvent(evt.GetString()!) && item.TryGetProperty("object_id", out var objectId)
+            ? PositiveInt(objectId)
+            : null;
+    }
+
+    private static bool TicketEvent(string name) =>
+        name.Contains("ticket", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "closed", StringComparison.OrdinalIgnoreCase);
+
+    private static int? DirectTicketId(JsonElement item) {
         foreach (var name in TicketIdKeys) {
             if (item.TryGetProperty(name, out var value)) {
-                return value.ValueKind switch {
-                    JsonValueKind.Number when value.TryGetInt32(out var n) && n > 0 => n,
-                    JsonValueKind.String when int.TryParse(value.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var s) && s > 0 => s,
-                    _ => null
-                };
+                return PositiveInt(value);
             }
         }
         return null;
     }
+
+    private static int? PositiveInt(JsonElement value) => value.ValueKind switch {
+        JsonValueKind.Number when value.TryGetInt32(out var n) && n > 0 => n,
+        JsonValueKind.String when int.TryParse(value.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var s) && s > 0 => s,
+        _ => null
+    };
 
     private static async Task<byte[]?> ReadBodyAsync(HttpRequest request, CancellationToken cancellationToken) {
         using var buffer = new MemoryStream();

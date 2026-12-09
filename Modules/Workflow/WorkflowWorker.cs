@@ -209,22 +209,22 @@ internal static partial class WorkflowLog {
     [LoggerMessage(EventId = 1701, Level = LogLevel.Warning, Message = "Workflow poll failed | error={Error}")]
     public static partial void WorkflowPollFailed(this ILogger logger, string error);
 
-    [LoggerMessage(EventId = 1702, Level = LogLevel.Information, Message = "Workflow run started | event={EventId} rule={Rule} model={Model}")]
-    public static partial void WorkflowRunStarted(this ILogger logger, string eventId, string rule, string model);
+    [LoggerMessage(EventId = 1702, Level = LogLevel.Information, Message = "Workflow run started | event={InboxEventId} rule={Rule} model={Model}")]
+    public static partial void WorkflowRunStarted(this ILogger logger, string inboxEventId, string rule, string model);
 
     [LoggerMessage(EventId = 1703, Level = LogLevel.Information,
-        Message = "Workflow run finished | event={EventId} rule={Rule} outcome={Outcome} inputTokens={InputTokens} outputTokens={OutputTokens} modelCalls={ModelCalls} toolCalls={ToolCalls}")]
+        Message = "Workflow run finished | event={InboxEventId} rule={Rule} outcome={Outcome} inputTokens={InputTokens} outputTokens={OutputTokens} modelCalls={ModelCalls} toolCalls={ToolCalls}")]
     public static partial void WorkflowRunFinished(
-        this ILogger logger, string eventId, string rule, string outcome, long inputTokens, long outputTokens, int modelCalls, int toolCalls);
+        this ILogger logger, string inboxEventId, string rule, string outcome, long inputTokens, long outputTokens, int modelCalls, int toolCalls);
 
-    [LoggerMessage(EventId = 1704, Level = LogLevel.Warning, Message = "Workflow event failed | event={EventId} error={Error}")]
-    public static partial void WorkflowEventFailed(this ILogger logger, string eventId, string error);
+    [LoggerMessage(EventId = 1704, Level = LogLevel.Warning, Message = "Workflow event failed | event={InboxEventId} error={Error}")]
+    public static partial void WorkflowEventFailed(this ILogger logger, string inboxEventId, string error);
 
-    [LoggerMessage(EventId = 1705, Level = LogLevel.Information, Message = "Workflow event completed | event={EventId} result={Result}")]
-    public static partial void WorkflowEventCompleted(this ILogger logger, string eventId, string result);
+    [LoggerMessage(EventId = 1705, Level = LogLevel.Information, Message = "Workflow event completed | event={InboxEventId} result={Result}")]
+    public static partial void WorkflowEventCompleted(this ILogger logger, string inboxEventId, string result);
 
-    [LoggerMessage(EventId = 1706, Level = LogLevel.Warning, Message = "Workflow daily run cap reached | event={EventId} cap={Cap}")]
-    public static partial void WorkflowDailyCapReached(this ILogger logger, string eventId, int cap);
+    [LoggerMessage(EventId = 1706, Level = LogLevel.Warning, Message = "Workflow daily run cap reached | event={InboxEventId} cap={Cap}")]
+    public static partial void WorkflowDailyCapReached(this ILogger logger, string inboxEventId, int cap);
 
     [LoggerMessage(EventId = 1707, Level = LogLevel.Information, Message = "Workflow proposal created | id={Id} code={Code} ticket={TicketId} rule={Rule}")]
     public static partial void WorkflowProposalCreated(this ILogger logger, string id, string code, int ticketId, string rule);
@@ -244,8 +244,8 @@ internal static partial class WorkflowLog {
     [LoggerMessage(EventId = 1712, Level = LogLevel.Information, Message = "Workflow proposal expired | id={Id} ticket={TicketId}")]
     public static partial void WorkflowProposalExpired(this ILogger logger, string id, int ticketId);
 
-    [LoggerMessage(EventId = 1713, Level = LogLevel.Warning, Message = "Workflow tool call refused | event={EventId} tool={Tool} reason={Reason}")]
-    public static partial void WorkflowToolRefused(this ILogger logger, string eventId, string tool, string reason);
+    [LoggerMessage(EventId = 1713, Level = LogLevel.Warning, Message = "Workflow tool call refused | event={InboxEventId} tool={Tool} reason={Reason}")]
+    public static partial void WorkflowToolRefused(this ILogger logger, string inboxEventId, string tool, string reason);
 
     [LoggerMessage(EventId = 1714, Level = LogLevel.Warning,
         Message = "Workflow note approvals skipped: the service agent's id is unknown (set HALOPSA_WORKFLOW_AGENT_ID) | ticket={TicketId}")]

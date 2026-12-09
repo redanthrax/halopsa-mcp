@@ -1,8 +1,6 @@
-using System.Globalization;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using HaloPsaMcp.Modules.Common.Security;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Models;
@@ -19,7 +17,6 @@ internal static class HaloPsaWebhookEndpoint {
     internal const string DefaultUsername = "halopsa-mcp";
     internal const string RateLimitPolicy = "halopsa-webhook";
     private const int MaxBodyBytes = 64 * 1024;
-    private static readonly string[] TicketIdKeys = ["ticket_id", "faultid", "Faultid"];
 
     internal static bool IsEnabled => SecretEnv.IsSet(WebhookSecretEnv);
 
@@ -49,17 +46,24 @@ internal static class HaloPsaWebhookEndpoint {
             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
 
-        var ticketIds = TicketIds(body);
-        var tenant = HaloPsaReadCache.TenantKey(config);
-        if (ticketIds.Count > 0) {
-            await cache.InvalidateAsync(
-                tenant, ticketIds.Select(HaloPsaCacheTags.Ticket).Append(HaloPsaCacheTags.Tickets), http.RequestAborted).ConfigureAwait(false);
-        } else {
-            await cache.InvalidateAfterUntypedWriteAsync(tenant, sessionId: null, http.RequestAborted).ConfigureAwait(false);
-        }
-        logger.LogInformation("HaloPSA webhook | tickets={Tickets}",
-            ticketIds.Count == 0 ? "none (tenant-wide eviction)" : string.Join(",", ticketIds));
+        var (records, tenantWide) = await EvictAsync(cache, HaloPsaReadCache.TenantKey(config), body, http.RequestAborted).ConfigureAwait(false);
+        logger.LogInformation("HaloPSA webhook | records={Records} tenantWide={TenantWide}",
+            records.Count == 0 ? "none" : string.Join(",", records), tenantWide);
         return Results.NoContent();
+    }
+
+    internal static async Task<(List<WebhookRecord> Records, bool TenantWide)> EvictAsync(
+        HaloPsaReadCache cache, string tenant, byte[] body, CancellationToken cancellationToken) {
+        var records = HaloPsaWebhookEvents.Parse(body);
+        var tags = records.Select(r => r.Tags).OfType<IReadOnlyList<string>>().SelectMany(t => t).Distinct(StringComparer.Ordinal).ToList();
+        var tenantWide = records.Count == 0 || records.Any(r => r.Tags is null);
+        if (tags.Count > 0) {
+            await cache.InvalidateAsync(tenant, tags, cancellationToken).ConfigureAwait(false);
+        }
+        if (tenantWide) {
+            await cache.InvalidateAfterUntypedWriteAsync(tenant, sessionId: null, cancellationToken).ConfigureAwait(false);
+        }
+        return (records, tenantWide);
     }
 
     internal static bool IsAuthorized(string authorization) {
@@ -85,53 +89,6 @@ internal static class HaloPsaWebhookEndpoint {
         var secretMatches = SameSecret(decoded[(separator + 1)..], secret);
         return userMatches && secretMatches;
     }
-
-    internal static List<int> TicketIds(byte[] body) {
-        var ids = new List<int>();
-        try {
-            using var doc = JsonDocument.Parse(body);
-            var items = doc.RootElement.ValueKind == JsonValueKind.Array
-                ? doc.RootElement.EnumerateArray().ToList()
-                : [doc.RootElement];
-            ids.AddRange(items.Where(i => i.ValueKind == JsonValueKind.Object).Select(TicketId).OfType<int>());
-        } catch (JsonException) {
-            return [];
-        }
-        return ids.Distinct().ToList();
-    }
-
-    // HaloPSA puts custom-payload fields under "content" and the record id in "object_id".
-    private static int? TicketId(JsonElement item) {
-        if (item.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Object &&
-            DirectTicketId(content) is { } fromContent) {
-            return fromContent;
-        }
-        if (DirectTicketId(item) is { } direct) {
-            return direct;
-        }
-        return item.TryGetProperty("event", out var evt) && evt.ValueKind == JsonValueKind.String &&
-               TicketEvent(evt.GetString()!) && item.TryGetProperty("object_id", out var objectId)
-            ? PositiveInt(objectId)
-            : null;
-    }
-
-    private static bool TicketEvent(string name) =>
-        name.Contains("ticket", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "closed", StringComparison.OrdinalIgnoreCase);
-
-    private static int? DirectTicketId(JsonElement item) {
-        foreach (var name in TicketIdKeys) {
-            if (item.TryGetProperty(name, out var value)) {
-                return PositiveInt(value);
-            }
-        }
-        return null;
-    }
-
-    private static int? PositiveInt(JsonElement value) => value.ValueKind switch {
-        JsonValueKind.Number when value.TryGetInt32(out var n) && n > 0 => n,
-        JsonValueKind.String when int.TryParse(value.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var s) && s > 0 => s,
-        _ => null
-    };
 
     private static async Task<byte[]?> ReadBodyAsync(HttpRequest request, CancellationToken cancellationToken) {
         using var buffer = new MemoryStream();

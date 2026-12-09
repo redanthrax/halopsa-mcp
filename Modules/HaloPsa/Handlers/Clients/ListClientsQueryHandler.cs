@@ -25,7 +25,7 @@ public static class ListClientsQueryHandler
             queryParams["search"] = query.Search;
         }
 
-        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.List, "/api/Client", queryParams, null, cancellationToken).ConfigureAwait(false);
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.List, "/api/Client", queryParams, [HaloPsaCacheTags.Clients], cancellationToken).ConfigureAwait(false);
         return new ListClientsResult(result);
     }
 }

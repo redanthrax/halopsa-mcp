@@ -14,7 +14,7 @@ public static class GetAssetQueryHandler
         CancellationToken cancellationToken)
     {
         var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
-        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity, $"/api/Asset/{query.Id}", null, null, cancellationToken).ConfigureAwait(false);
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity, $"/api/Asset/{query.Id}", null, [HaloPsaCacheTags.Asset(query.Id)], cancellationToken).ConfigureAwait(false);
         return new GetAssetResult(result);
     }
 }

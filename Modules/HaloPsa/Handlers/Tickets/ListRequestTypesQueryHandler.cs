@@ -20,7 +20,7 @@ public static class ListRequestTypesQueryHandler
             queryParams["visible_only"] = "true";
         }
 
-        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, "/api/RequestType", queryParams, null, cancellationToken).ConfigureAwait(false);
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, "/api/RequestType", queryParams, [HaloPsaCacheTags.RequestTypes], cancellationToken).ConfigureAwait(false);
         return new ListRequestTypesResult(result);
     }
 }

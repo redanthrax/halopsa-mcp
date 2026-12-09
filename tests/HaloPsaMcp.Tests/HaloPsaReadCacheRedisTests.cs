@@ -2,8 +2,11 @@ using System.Text;
 using System.Text.Json;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Commands.Tickets;
+using HaloPsaMcp.Modules.HaloPsa.Endpoints;
+using HaloPsaMcp.Modules.HaloPsa.Handlers.Clients;
 using HaloPsaMcp.Modules.HaloPsa.Handlers.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Models;
+using HaloPsaMcp.Modules.HaloPsa.Queries.Clients;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
@@ -151,5 +154,38 @@ public sealed class HaloPsaReadCacheRedisTests : IAsyncLifetime {
 
         Assert.Equal(2, halo.Calls);
         Assert.Equal("halo_access_bob", bobs.Data.GetProperty("owner").GetString());
+    }
+
+    [RedisFact]
+    public async Task Covered_reads_live_for_the_webhook_ttl_and_a_webhook_on_one_replica_evicts_on_the_other() {
+        Environment.SetEnvironmentVariable(HaloPsaWebhookEndpoint.WebhookSecretEnv, "s3cret");
+        try {
+            var options = HaloPsaReadCacheTests.Options("reference", "redis");
+            var halo = new HaloPsaReadCacheTests.FakeHalo();
+            using var podA = new HaloPsaReadCache(options, NullLoggerFactory.Instance, _redis, _dp);
+            using var podB = new HaloPsaReadCache(options, NullLoggerFactory.Instance, _redis, _dp);
+            await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(halo.Handler, readCache: podA);
+            var factoryB = fixture.CreateFactory(podB);
+            fixture.ContextAccessor.HttpContext = await fixture.SignInAsync("halo_access_covered");
+
+            Task<GetClientResult> GetClient(Modules.HaloPsa.Services.HaloPsaClientFactory factory) =>
+                GetClientQueryHandler.Handle(new GetClientQuery(70), factory, fixture.ContextAccessor, CancellationToken.None);
+
+            await GetClient(fixture.Factory);
+            await WaitForEntriesAsync(1);
+            var key = Assert.Single(await KeysAsync(EncryptedRedisDistributedCache.KeyPrefix + "*"));
+            var ttl = await _redis!.GetDatabase().KeyTimeToLiveAsync(key);
+            Assert.InRange(ttl!.Value, TimeSpan.FromSeconds(800), TimeSpan.FromSeconds(900));
+
+            await GetClient(factoryB);
+            Assert.Equal(1, halo.Calls);
+
+            await HaloPsaWebhookEndpoint.EvictAsync(podA, HaloPsaWebhookCoveredCacheTests.Tenant,
+                Encoding.UTF8.GetBytes("""{"event":"client updated","object_id":70,"content":{}}"""), CancellationToken.None);
+            await GetClient(factoryB);
+            Assert.Equal(2, halo.Calls);
+        } finally {
+            Environment.SetEnvironmentVariable(HaloPsaWebhookEndpoint.WebhookSecretEnv, null);
+        }
     }
 }

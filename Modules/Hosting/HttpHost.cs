@@ -5,6 +5,7 @@ using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.Common.Security;
 using HaloPsaMcp.Modules.Mcp;
 using Serilog;
+using HaloPsaMcp.Modules.HaloPsa.Endpoints;
 
 namespace HaloPsaMcp.Modules.Hosting;
 
@@ -56,6 +57,7 @@ internal static class HttpHost {
         app.UseHsts();
         app.UseCors(McpCorsConfiguration.PolicyName);
         app.MapHaloPsaMcpCommon(startedAt, McpHostMode.Http);
+        app.MapHaloPsaWebhook();
 
         app.UseWhen(
             ctx => ctx.Request.Path.StartsWithSegments("/mcp"),

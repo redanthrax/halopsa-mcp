@@ -7,6 +7,7 @@ using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Caching.Memory;
 using StackExchange.Redis;
+using HaloPsaMcp.Modules.HaloPsa.Models;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Caching;
 
@@ -125,6 +126,8 @@ public sealed class HaloPsaReadCache : IDisposable {
         }
         return entry.Value;
     }
+
+    internal static string TenantKey(HaloPsaConfig config) => config.Url + "|" + config.GetTenant();
 
     /// <summary>Evicts entries carrying any of <paramref name="tags"/>, and all SQL results.</summary>
     internal Task<bool> InvalidateAsync(string tenant, IEnumerable<string> tags, CancellationToken cancellationToken) =>

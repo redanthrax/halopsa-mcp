@@ -260,6 +260,8 @@ Production checklist:
 | `TRUSTED_PROXY_CIDRS` | RFC1918 private | Comma-separated CIDRs for `X-Forwarded-*`; `none` disables |
 | `MCP_READY_VERBOSE` | `0` | `1` exposes detailed `/ready` JSON for trusted scrapers |
 | `HALOPSA_DPKEY_CERT_FILE` | _(unset)_ | PFX certificate that encrypts the DataProtection key ring at rest. Without it, anyone who can read `HALOPSA_DPKEY_DIR` can decrypt stored tokens. Password in `HALOPSA_DPKEY_CERT_PASSWORD` (or `_FILE`). |
+| `HALOPSA_WEBHOOK_SECRET` | _(unset)_ | Enables `POST /webhooks/halopsa` (HTTP mode) for HaloPSA webhooks that evict cached reads; the Basic-auth password. Also `_FILE`. |
+| `HALOPSA_WEBHOOK_USERNAME` | `halopsa-mcp` | Basic-auth username for the HaloPSA webhook. |
 | `HALOPSA_TIMEZONE` | _(unset)_ | IANA time zone of the organisation (e.g. `America/Los_Angeles`). Named in the session instructions so the model converts local times to UTC, and used for timesheet `utcoffset` when a call omits it. Unset means UTC. |
 | `HALOPSA_LOG_UPSTREAM_ERRORS` | `0` | `1` logs the first 500 characters of HaloPSA 4xx response bodies (Warning, line breaks stripped) to diagnose rejected requests. They can echo request data: turn it on briefly, then off. Never shown to MCP clients. |
 | `LOG_FORMAT` | `text` (`json` in the Docker image) | `json` for structured logs, `text` for human-readable console |
@@ -283,6 +285,14 @@ Never cached: writes, `halopsa_api_call` (any method), `halopsa_auth_status`, `h
 **Invalidation.** Writes evict by tag, for every user: `halopsa_update_ticket` evicts that ticket, its actions and ticket lists; `halopsa_add_action` also evicts timesheet reads; `halopsa_create_ticket` evicts ticket lists; timesheet and timesheet event writes evict timesheet reads (and the linked ticket); every write evicts cached SQL and report runs. A `POST`/`PUT` through `halopsa_api_call` can change anything, so it evicts every `entity`, `list` and `sql` entry for the tenant plus all of the caller's cached reads. Reference data isn't evicted by writes; it expires after its TTL.
 
 **Staleness.** A cached result can be up to one TTL old for changes made outside this server (in the HaloPSA UI, by automations, or through another server). Results served from the cache end with a `[cache] Served from cache: cached_at=… (age …s)` line. `halopsa_clear_cache` clears the caller's cached reads so the next call fetches fresh data.
+
+**Changes made in HaloPSA.** Point a HaloPSA webhook at the server and changes made outside it evict the cache within seconds instead of waiting for a TTL (HTTP mode only):
+
+1. Set `HALOPSA_WEBHOOK_SECRET` (or `_FILE`; Helm `halopsa.webhook.secret`). That maps `POST /webhooks/halopsa`. The Basic-auth username is `HALOPSA_WEBHOOK_USERNAME`, default `halopsa-mcp`.
+2. In HaloPSA, go to Configuration → Integrations → Webhooks → New. Set the payload URL to `https://<server>/webhooks/halopsa`, method Post, content type `application/json`, and authentication Basic with that username and secret.
+3. Under Payload, choose a custom payload with Request → ID as `ticket_id`. Choose one delivery per occurrence, and the ticket events you care about (updated by agent or user, status changed, closed, action added).
+
+A delivery with a `ticket_id` evicts that ticket, its actions, ticket lists and SQL results. A delivery without one evicts every `entity`, `list` and `sql` entry for the tenant. Reference data still expires by TTL. With several replicas this needs `redis` mode, so one delivery reaches every replica's cache.
 
 **Replicas.** In `redis` mode, entry keys include per-tag generation stamps stored in Redis and read on each cached call, so a write on one replica evicts the entry on every replica at once, including their in-process copies. In `memory` mode each replica has its own cache: a write evicts only on the replica that handled it, so other replicas can serve the old value until its TTL ends, and `halopsa_clear_cache` clears one replica. Use `redis` before enabling the `entity`, `list` or `sql` tiers with more than one replica. If Redis is unreachable, reads skip the cache.
 

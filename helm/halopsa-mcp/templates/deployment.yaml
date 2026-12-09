@@ -112,6 +112,17 @@ spec:
               name: {{ include "halopsa-mcp.fullname" . }}-secret
               key: mcp_dcr_initial_access_token
         {{- end }}
+        {{- if .Values.halopsa.webhook.secret }}
+        - name: HALOPSA_WEBHOOK_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "halopsa-mcp.fullname" . }}-secret
+              key: halopsa_webhook_secret
+        {{- end }}
+        {{- with .Values.halopsa.webhook.username }}
+        - name: HALOPSA_WEBHOOK_USERNAME
+          value: {{ . | quote }}
+        {{- end }}
         {{- if .Values.dcrAllowedRedirectUris }}
         - name: MCP_DCR_ALLOWED_REDIRECT_URIS
           value: {{ .Values.dcrAllowedRedirectUris | quote }}

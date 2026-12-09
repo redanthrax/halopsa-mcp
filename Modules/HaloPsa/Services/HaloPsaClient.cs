@@ -38,6 +38,8 @@ public class HaloPsaClient {
 
     private string CacheTenant => HaloPsaReadCache.TenantKey(_config);
 
+    internal string? SessionId => _sessionId;
+
     internal Task<T> GetCachedAsync<T>(
         HaloPsaCacheTier tier, string endpoint, Dictionary<string, string>? queryParams,
         IReadOnlyCollection<string>? tags, CancellationToken cancellationToken) =>

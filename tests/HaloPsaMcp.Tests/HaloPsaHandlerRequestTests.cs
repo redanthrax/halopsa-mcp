@@ -69,7 +69,6 @@ public class HaloPsaHandlerRequestTests {
         ["update timesheet"] = new(new UpdateTimesheetCommand(42, 480, "2026-01-01T08:00:00Z", null, false, true, false, false),
             "POST", "/api/Timesheet", [], ["\"start_time\":\"2026-01-01T08:00:00Z\"", "\"_approve\":true"],
             Response: """{"id":42,"agent_id":7}"""),
-        ["api call"] = new(new ApiCallQuery("/api/Agent", "GET"), "GET", "/api/Agent", [], []),
     };
 
     public static TheoryData<string> CaseNames => new(Cases.Keys);

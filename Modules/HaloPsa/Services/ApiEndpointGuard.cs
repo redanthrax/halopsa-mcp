@@ -1,13 +1,10 @@
-using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Services;
 
-/// <summary>Validates halopsa_api_call paths before they reach HaloPSA.</summary>
+/// <summary>Checks raw API paths and bodies before they reach HaloPSA, whatever the catalog or policy says.</summary>
 internal static class ApiEndpointGuard {
-    private static readonly HashSet<string> AllowedMethods =
-        new(StringComparer.OrdinalIgnoreCase) { "GET", "POST", "PUT" };
-
-    internal static void Validate(string endpoint, string method, string? body = null) {
+    internal static void ValidatePath(string? endpoint) {
         if (string.IsNullOrWhiteSpace(endpoint)) {
             throw new ToolInputException("endpoint is required");
         }
@@ -24,55 +21,41 @@ internal static class ApiEndpointGuard {
             throw new ToolInputException("path traversal is not allowed");
         }
 
+        if (endpoint.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c is '\\' or '#')) {
+            throw new ToolInputException("endpoint must not contain whitespace, control characters, '\\' or '#'");
+        }
+
         if (!endpoint.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)) {
             throw new ToolInputException("endpoint must start with /api/");
         }
+    }
 
-        if (!AllowedMethods.Contains(method)) {
-            throw new ToolInputException("method must be GET, POST, or PUT");
-        }
-
+    internal static void RejectReportWrite(string endpoint, string method) {
         var path = endpoint.Split('?', 2)[0];
         if (!string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase) &&
             path.StartsWith("/api/report", StringComparison.OrdinalIgnoreCase)) {
-            throw new ToolInputException("POST/PUT to /api/Report is not allowed: use halopsa_query or halopsa_run_report");
-        }
-
-        if (!string.IsNullOrWhiteSpace(body)) {
-            JsonDocument doc;
-            try {
-                doc = JsonDocument.Parse(body);
-            } catch (JsonException) {
-                throw new ToolInputException("body must be valid JSON");
-            }
-            using var _ = doc;
-            var rejected = SqlValues(doc.RootElement).Select(SqlGuard.Inspect).FirstOrDefault(g => !g.Ok);
-            if (rejected is not null) {
-                throw new ToolInputException($"SQL in body rejected by guard: {rejected.Reason}");
-            }
+            throw new ToolInputException($"{method.ToUpperInvariant()} to /api/Report is not allowed: use halopsa_query or halopsa_run_report");
         }
     }
 
-    private static IEnumerable<string> SqlValues(JsonElement element) {
-        switch (element.ValueKind) {
-            case JsonValueKind.Object:
-                foreach (var property in element.EnumerateObject()) {
-                    if (property.Name.Contains("sql", StringComparison.OrdinalIgnoreCase) &&
-                        property.Value.ValueKind == JsonValueKind.String) {
-                        yield return property.Value.GetString()!;
-                    }
-                    foreach (var nested in SqlValues(property.Value)) {
-                        yield return nested;
-                    }
-                }
-                break;
-            case JsonValueKind.Array:
-                foreach (var item in element.EnumerateArray()) {
-                    foreach (var nested in SqlValues(item)) {
-                        yield return nested;
-                    }
-                }
-                break;
+    /// <summary>Runs the <see cref="SqlGuard"/> over every string property whose name contains "sql", at any depth.</summary>
+    internal static void CheckSql(JsonNode? body) {
+        var rejected = SqlValues(body).Select(SqlGuard.Inspect).FirstOrDefault(g => !g.Ok);
+        if (rejected is not null) {
+            throw new ToolInputException($"SQL in body rejected by guard: {rejected.Reason}");
         }
     }
+
+    private static IEnumerable<string> SqlValues(JsonNode? node) =>
+        node switch {
+            JsonObject obj => obj.SelectMany(p => IsSqlString(p.Key, p.Value)
+                ? SqlValues(p.Value).Prepend(p.Value!.GetValue<string>())
+                : SqlValues(p.Value)),
+            JsonArray array => array.SelectMany(SqlValues),
+            _ => []
+        };
+
+    private static bool IsSqlString(string name, JsonNode? value) =>
+        name.Contains("sql", StringComparison.OrdinalIgnoreCase) &&
+        value is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.String;
 }

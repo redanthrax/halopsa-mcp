@@ -74,7 +74,7 @@ public sealed class ApiCatalogLoaderTests : IAsyncLifetime {
         var status = service.Status;
         Assert.Equal("loaded", status.State);
         Assert.Equal("remote", status.Source);
-        Assert.Equal(18, status.Operations);
+        Assert.Equal(23, status.Operations);
         Assert.Equal(FixtureHash, status.SpecHash);
         Assert.Equal("9.8.7.6", status.ApiVersion);
         Assert.NotNull(service.Catalog!.Get("GET /Tickets"));
@@ -133,7 +133,7 @@ public sealed class ApiCatalogLoaderTests : IAsyncLifetime {
 
         Assert.Equal(ApiCatalogFixture.SpecPath, options.SpecFile);
         Assert.Equal("file", service.Status.Source);
-        Assert.Equal(18, service.Status.Operations);
+        Assert.Equal(23, service.Status.Operations);
     }
 
     [Fact]
@@ -182,7 +182,7 @@ public sealed class ApiCatalogLoaderTests : IAsyncLifetime {
 
         Assert.Equal("cache", restarted.Status.Source);
         Assert.Equal("file", restarted.Status.CacheBackend);
-        Assert.Equal(18, restarted.Status.Operations);
+        Assert.Equal(23, restarted.Status.Operations);
         Assert.Equal(ApiCatalogOptions.DefaultTtl, next);
         Assert.Equal(["GET /Tickets/{id}"], restarted.Catalog!.Match("/api/Tickets/5", "GET").Select(m => m.Operation.Id));
         Assert.Equal(1, _fetches);

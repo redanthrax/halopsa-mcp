@@ -3,6 +3,7 @@ using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Catalog;
 using HaloPsaMcp.Modules.HaloPsa.Models;
+using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
 namespace HaloPsaMcp.Modules.HaloPsa;
@@ -46,6 +47,27 @@ internal class HaloPsaModuleRegistrar : IModuleRegistrar {
         services.AddScoped<HaloPsaClientFactory>();
         services.AddSingleton<SchemaCatalogService>();
         AddApiCatalog(services);
+        AddRawApi(services, configuration);
+    }
+
+    private static void AddRawApi(IServiceCollection services, IConfiguration configuration) {
+        var policyOptions = ApiPolicyOptions.FromConfiguration(configuration);
+        services.AddSingleton(new ApiPolicy(policyOptions));
+        services.AddSingleton<IApiConfirmationReplayStore>(sp =>
+            sp.GetService<StackExchange.Redis.IConnectionMultiplexer>() is { } redis
+                ? new RedisApiConfirmationReplayStore(redis, sp.GetService<TimeProvider>() ?? TimeProvider.System)
+                : new MemoryApiConfirmationReplayStore(sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        services.AddSingleton(sp => new ApiConfirmationTokens(
+            sp.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
+            sp.GetRequiredService<IApiConfirmationReplayStore>(),
+            sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        services.AddSingleton<IApiWriteConfirmer>(sp => new TokenApiWriteConfirmer(sp.GetRequiredService<ApiConfirmationTokens>()));
+        services.AddSingleton(sp => new ApiRawAccess(
+            sp.GetRequiredService<ApiCatalogService>(),
+            sp.GetRequiredService<ApiCatalogOverlay>(),
+            sp.GetRequiredService<ApiPolicy>(),
+            sp.GetRequiredService<IApiWriteConfirmer>(),
+            sp.GetRequiredService<ILogger<ApiRawAccess>>()));
     }
 
     private static void AddApiCatalog(IServiceCollection services) {

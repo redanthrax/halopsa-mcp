@@ -30,8 +30,8 @@ public sealed class ApiCatalogTests {
 
     [Fact]
     public void Builds_one_operation_per_method_and_path_plus_off_spec_endpoints() {
-        Assert.Equal(18, _catalog.Operations.Count);
-        Assert.Equal(16, _catalog.Operations.Count(o => !o.OffSpec));
+        Assert.Equal(23, _catalog.Operations.Count);
+        Assert.Equal(21, _catalog.Operations.Count(o => !o.OffSpec));
         Assert.Contains(_catalog.Operations, o => o.Id == "GET /Tickets/{id}");
         Assert.Contains(_catalog.Operations, o => o.Id == "DELETE /TicketApproval/{id}&{seq}");
         Assert.Equal("9.8.7.6", _catalog.Data.ApiVersion);
@@ -64,12 +64,12 @@ public sealed class ApiCatalogTests {
 
     [Fact]
     public void Huge_schemas_cap_nested_fields_and_keep_every_top_level_property() {
-        var data = ApiCatalogFixture.Build(maxFields: 8);
+        var data = ApiCatalogFixture.Build(maxFields: 9);
 
         var faults = data.Schemas["Faults"];
-        Assert.Equal(8, faults.Fields.Count);
+        Assert.Equal(9, faults.Fields.Count);
         Assert.True(faults.Truncated);
-        Assert.Equal(7, faults.Fields.Count(f => !f.Name.Contains('.', StringComparison.Ordinal)));
+        Assert.Equal(8, faults.Fields.Count(f => !f.Name.Contains('.', StringComparison.Ordinal)));
         Assert.Equal(62, data.Schemas["Wide"].Fields.Count);
         Assert.False(data.Schemas["Wide"].Truncated);
         Assert.False(ApiCatalogFixture.Build().Schemas["Faults"].Truncated);
@@ -192,7 +192,9 @@ public sealed class ApiCatalogTests {
     [InlineData("GET", "/mcp", "mcp", nameof(ApiRiskTier.Blocked))]
     [InlineData("GET", "/MCPConnection", "MCPConnection", nameof(ApiRiskTier.Read))]
     [InlineData("POST", "/Application", "Application", nameof(ApiRiskTier.Blocked))]
-    [InlineData("GET", "/Application", "Application", nameof(ApiRiskTier.ReadSensitive))]
+    [InlineData("GET", "/Application", "Application", nameof(ApiRiskTier.Blocked))]
+    [InlineData("GET", "/Application/{id}", "Application", nameof(ApiRiskTier.Blocked))]
+    [InlineData("GET", "/SingleSignOnApplication", "SingleSignOnApplication", nameof(ApiRiskTier.ReadSensitive))]
     [InlineData("POST", "/Report", "Report", nameof(ApiRiskTier.Blocked))]
     [InlineData("GET", "/Report", "Report", nameof(ApiRiskTier.Read))]
     public void Tier_heuristics(string method, string path, string area, string tier) {

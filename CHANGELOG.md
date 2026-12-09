@@ -68,6 +68,7 @@ All notable changes to this project are documented here. Version numbers match [
 
 ### Fixed
 - `MCP_ENABLED_TOOLS` refused calls to other tools but still listed them in `tools/list`; the toolset and allowlist filter now applies after the tools are registered
+- Setting `HALOPSA_PUBLIC_URL` (or `PUBLIC_BASE_URL`) to a different address than `AUTH_BASE_URL` also moved the OAuth protected resource and the HaloPSA redirect URI to it, so sign-ins failed with `invalid_target` or a redirect HaloPSA rejected. The authorization server, discovery metadata, the canonical resource (`${AUTH_BASE_URL}/mcp`) and the HaloPSA callback now follow `AUTH_BASE_URL`; `${HALOPSA_PUBLIC_URL}/mcp` is also accepted as a resource. Login links and the `halopsa_setup_cache_webhook` target use the public URL. Deployments that set both to the same value are unchanged
 
 
 ## [1.0.37] - 2026-12-08

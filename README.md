@@ -275,8 +275,8 @@ Production checklist:
 | `MCP_SESSION_MAX_AGE_DAYS` | `30` | Absolute session lifetime from sign-in (1–365); after it, refresh fails and the user signs in again (desktop stdio included) |
 | `HALOPSA_DPKEY_DIR` | `./data/dp-keys` | DataProtection key ring |
 | `HTTP_PORT` | `3000` | Listener port |
-| `AUTH_BASE_URL` | `http://localhost:3000` | External base URL — used in OAuth callbacks and `WWW-Authenticate`. The HaloPSA redirect URI is always `${AUTH_BASE_URL}/callback`. |
-| `HALOPSA_PUBLIC_URL` | `${AUTH_BASE_URL}` | Public base URL for login links (defaults to `AUTH_BASE_URL`). `PUBLIC_BASE_URL` is accepted as an alias. |
+| `AUTH_BASE_URL` | `http://localhost:3000` | Base URL MCP clients and browsers use for OAuth: the authorization server (issuer, `/authorize`, `/token`, `/register`), the `/.well-known/oauth-*` metadata, `WWW-Authenticate`, and the protected resource `${AUTH_BASE_URL}/mcp`. The HaloPSA redirect URI is always `${AUTH_BASE_URL}/callback`. |
+| `HALOPSA_PUBLIC_URL` | `${AUTH_BASE_URL}` | Base URL for user-facing links (`/login` sign-in links, the status page) and the webhook target `halopsa_setup_cache_webhook` registers in HaloPSA (`${HALOPSA_PUBLIC_URL}/webhooks/halopsa`). When it differs from `AUTH_BASE_URL`, `${HALOPSA_PUBLIC_URL}/mcp` is also accepted as the OAuth resource; it never changes the HaloPSA redirect URI. `PUBLIC_BASE_URL` is accepted as an alias. |
 | `MCP_DCR_INITIAL_ACCESS_TOKEN` | _(unset)_ | Optional. When set, gates `/register` (DCR) unless `MCP_ALLOW_OPEN_DCR=1`. Advertised in authorization-server metadata. |
 | `MCP_ALLOW_OPEN_DCR` | _(unset)_ | `1` = allow unauthenticated DCR (required for Claude.ai org connectors). Rate-limited. |
 | `MCP_DCR_ALLOWED_REDIRECT_URIS` | _(unset)_ | Comma-separated redirect URI allowlist, enforced at `/register` and `/authorize` after normalization. `--http` refuses to start with open DCR unless this is set. |

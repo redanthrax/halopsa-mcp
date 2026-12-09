@@ -4,6 +4,7 @@ using Xunit;
 
 namespace HaloPsaMcp.Tests;
 
+[Collection("ProcessState")]
 public class OAuthResourceValidationTests {
     private static AppConfig MakeConfig() => new() {
         AuthBaseUrl = "https://halopsa-mcp.example.com",
@@ -40,6 +41,27 @@ public class OAuthResourceValidationTests {
     public void IsValid_rejects_wrong_resource() {
         Assert.False(OAuthResourceValidation.IsValid(
             MakeConfig(), "https://halopsa-mcp.example.com/other"));
+    }
+
+    [Fact]
+    public void Equal_urls_accept_only_the_canonical_resource() {
+        Assert.Equal(["https://halopsa-mcp.example.com/mcp"], OAuthResourceValidation.AcceptedResources(MakeConfig()));
+    }
+
+    [Fact]
+    public void Separate_public_url_keeps_the_auth_base_resource_canonical_and_accepts_the_public_alias() {
+        var config = new AppConfig {
+            AuthBaseUrl = "http://localhost:3010",
+            PublicBaseUrl = "https://tunnel.example.com/",
+            HaloPsa = new HaloPsaSettings { Url = "https://tenant.halopsa.com", ClientId = "test" }
+        };
+
+        Assert.Equal("http://localhost:3010/mcp", OAuthResourceValidation.ExpectedResource(config));
+        Assert.True(OAuthResourceValidation.IsValid(config, "http://localhost:3010/mcp"));
+        Assert.True(OAuthResourceValidation.IsValid(config, "https://tunnel.example.com/mcp"));
+        Assert.False(OAuthResourceValidation.IsValid(config, "https://tunnel.example.com/other"));
+        Assert.False(OAuthResourceValidation.IsValid(config, "https://evil.example.com/mcp"));
+        Assert.Equal("http://localhost:3010/mcp", OAuthResourceValidation.BindResource(config, null));
     }
 
     [Fact]

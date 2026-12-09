@@ -192,6 +192,36 @@
       "description": "OK"
      }
     }
+   },
+   "post": {
+    "tags": [
+     "Actions"
+    ],
+    "summary": "Add or update actions",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/Actions"
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Actions"
+        }
+       }
+      }
+     }
+    }
    }
   },
   "/Asset": {
@@ -411,6 +441,68 @@
      }
     }
    }
+  },
+  "/Application": {
+   "get": {
+    "tags": [
+     "Application"
+    ],
+    "summary": "List API applications",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "Application"
+    ],
+    "summary": "Save API applications",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/Status": {
+   "get": {
+    "tags": [
+     "TStatus"
+    ],
+    "summary": "List of statuses",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/Webhook": {
+   "post": {
+    "tags": [
+     "Webhook"
+    ],
+    "summary": "Save webhooks",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/Webhook"
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
   }
  },
  "components": {
@@ -475,6 +567,9 @@
      },
      "user": {
       "$ref": "#/components/schemas/Users"
+     },
+     "sendack": {
+      "type": "boolean"
      }
     }
    },
@@ -798,6 +893,58 @@
      "id": {
       "type": "integer",
       "format": "int32"
+     }
+    }
+   },
+   "Actions": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "integer"
+     },
+     "ticket_id": {
+      "type": "integer"
+     },
+     "note": {
+      "type": "string"
+     },
+     "outcome": {
+      "type": "string"
+     },
+     "timetaken": {
+      "type": "number"
+     },
+     "sendemail": {
+      "type": "boolean"
+     },
+     "emailto": {
+      "type": "string"
+     },
+     "sendsms": {
+      "type": "boolean"
+     },
+     "send_survey": {
+      "type": "boolean"
+     },
+     "isBulkEmail": {
+      "type": "boolean"
+     },
+     "hiddenfromuser": {
+      "type": "boolean"
+     }
+    }
+   },
+   "Webhook": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
      }
     }
    }

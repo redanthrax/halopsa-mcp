@@ -21,6 +21,10 @@ internal sealed class ApiCatalogOverlay {
     public OverlayScope Sensitive { get; init; } = new();
     public OverlayScope Admin { get; init; } = new();
     public List<string> SideEffectKeywords { get; init; } = [];
+    /// <summary>Body properties that make HaloPSA send something when truthy; <c>*</c> globs allowed.</summary>
+    public List<string> SideEffectBodyFlags { get; init; } = [];
+    /// <summary>Areas whose reads are cached in the reference tier.</summary>
+    public List<string> ReferenceAreas { get; init; } = [];
     public List<OverlayTierOverride> TierOverrides { get; init; } = [];
     public List<OverlayPattern> Blocked { get; init; } = [];
     public List<OverlayParameterGroup> ExtraParameters { get; init; } = [];

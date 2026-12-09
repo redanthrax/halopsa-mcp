@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
+using HaloPsaMcp.Modules.HaloPsa.Catalog;
 using HaloPsaMcp.Modules.Hosting;
 using HaloPsaMcp.Tests.TestDoubles;
 using Microsoft.AspNetCore.Builder;
@@ -94,6 +95,9 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         if (path == "/api/Status") {
             return Json("""[{"id":1,"name":"New"}]""");
         }
+        if (path == "/api/Actions" && request.Method == HttpMethod.Post) {
+            return Json("""[{"id":901,"ticket_id":5}]""");
+        }
         if (path == "/api/Tickets" && request.Method == HttpMethod.Post) {
             return new HttpResponseMessage(HttpStatusCode.BadRequest) {
                 Content = new StringContent("secret upstream detail", Encoding.UTF8, "text/plain")
@@ -147,28 +151,36 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
             ["redirect_uri"] = RedirectUri
         }));
 
-    private async Task<HttpResponseMessage> CallToolAsync(string? bearer, string tool, object? arguments = null) {
+    private Task<HttpResponseMessage> CallToolAsync(string? bearer, string tool, object? arguments = null) =>
+        McpRequestAsync(bearer, "tools/call", tool, arguments ?? new { });
+
+    private async Task<HttpResponseMessage> McpRequestAsync(string? bearer, string method, string? tool, object arguments) {
+        var parameters = new Dictionary<string, object> {
+            ["_meta"] = new Dictionary<string, object> {
+                ["io.modelcontextprotocol/protocolVersion"] = "2026-07-28",
+                ["io.modelcontextprotocol/clientCapabilities"] = new { },
+                ["io.modelcontextprotocol/clientInfo"] = new { name = "t", version = "0" }
+            }
+        };
+        if (tool is not null) {
+            parameters["name"] = tool;
+            parameters["arguments"] = arguments;
+        }
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") {
             Content = new StringContent(JsonSerializer.Serialize(new {
                 jsonrpc = "2.0",
                 id = 1,
-                method = "tools/call",
-                @params = new Dictionary<string, object> {
-                    ["name"] = tool,
-                    ["arguments"] = arguments ?? new { },
-                    ["_meta"] = new Dictionary<string, object> {
-                        ["io.modelcontextprotocol/protocolVersion"] = "2026-07-28",
-                        ["io.modelcontextprotocol/clientCapabilities"] = new { },
-                        ["io.modelcontextprotocol/clientInfo"] = new { name = "t", version = "0" }
-                    }
-                }
+                method,
+                @params = parameters
             }), Encoding.UTF8, "application/json")
         };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
         request.Headers.Add("MCP-Protocol-Version", "2026-07-28");
-        request.Headers.Add("Mcp-Method", "tools/call");
-        request.Headers.Add("Mcp-Name", tool);
+        request.Headers.Add("Mcp-Method", method);
+        if (tool is not null) {
+            request.Headers.Add("Mcp-Name", tool);
+        }
         if (bearer is not null) {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
         }
@@ -390,14 +402,62 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
     public async Task Rejected_tool_input_reaches_the_client_with_the_reason() {
         var bearer = await SignInAsync();
 
-        using var response = await CallToolAsync(bearer, "halopsa_api_call",
+        using var response = await CallToolAsync(bearer, "halopsa_api_invoke",
             new { endpoint = "/api/Report", method = "POST", body = """[{"sql":"SELECT 1"}]""" });
 
         var result = await ToolResultAsync(response);
         Assert.True(result.GetProperty("isError").GetBoolean());
         var text = result.GetProperty("content")[0].GetProperty("text").GetString()!;
-        Assert.StartsWith("Invalid request: POST/PUT to /api/Report is not allowed", text, StringComparison.Ordinal);
+        Assert.StartsWith("Invalid request: POST to /api/Report is not allowed", text, StringComparison.Ordinal);
         Assert.DoesNotContain(_haloRequests, r => r.RequestUri!.AbsolutePath.Contains("/api/Report", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Api_invoke_runs_a_side_effect_write_only_after_a_confirmed_repeat_from_the_same_session() {
+        var now = _clock.GetUtcNow();
+        _app!.Services.GetRequiredService<ApiCatalogService>().SetLoaded(ApiCatalogFixture.Catalog(), "file", null, now, now);
+        var bearer = await SignInAsync();
+        var other = await SignInAsync();
+        var body = new { ticket_id = 5, note = "Back online", sendemail = true };
+        int ActionPosts() => _haloRequests.Count(r => r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath == "/api/Actions");
+
+        using var first = await CallToolAsync(bearer, "halopsa_api_invoke", new { endpoint = "/api/Actions", method = "POST", body });
+        var dryRun = JsonElement.Parse(await ToolTextAsync(first));
+        Assert.True(dryRun.GetProperty("dry_run").GetBoolean());
+        Assert.Equal("side-effect", dryRun.GetProperty("tier").GetString());
+        Assert.Equal(0, ActionPosts());
+        var token = dryRun.GetProperty("confirmation_token").GetString();
+
+        var confirmed = new { endpoint = "/api/Actions", method = "POST", body, confirm = true, confirmation_token = token };
+        using var hijack = await CallToolAsync(other, "halopsa_api_invoke", confirmed);
+        var hijackResult = await ToolResultAsync(hijack);
+        Assert.True(hijackResult.GetProperty("isError").GetBoolean());
+        Assert.Contains("different request or session", hijackResult.GetProperty("content")[0].GetProperty("text").GetString(), StringComparison.Ordinal);
+
+        using var second = await CallToolAsync(bearer, "halopsa_api_invoke", confirmed);
+        var executed = JsonElement.Parse(await ToolTextAsync(second));
+        Assert.True(executed.GetProperty("executed").GetBoolean());
+        Assert.Equal("901", executed.GetProperty("record_id").GetString());
+        Assert.Equal(1, ActionPosts());
+
+        using var replay = await CallToolAsync(bearer, "halopsa_api_invoke", confirmed);
+        var replayText = await ToolTextAsync(replay);
+        Assert.StartsWith("Invalid request: the confirmation token has already been used", replayText, StringComparison.Ordinal);
+        Assert.Equal(1, ActionPosts());
+    }
+
+    [Fact]
+    public async Task Tool_list_offers_the_catalog_tools_with_annotations_and_not_api_call() {
+        var bearer = await SignInAsync();
+
+        using var response = await McpRequestAsync(bearer, "tools/list", null, new { });
+        var tools = (await ToolResultAsync(response)).GetProperty("tools").EnumerateArray()
+            .ToDictionary(t => t.GetProperty("name").GetString()!);
+
+        Assert.False(tools.ContainsKey("halopsa_api_call"));
+        Assert.True(tools["halopsa_api_get"].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
+        Assert.True(tools["halopsa_api_invoke"].GetProperty("annotations").GetProperty("destructiveHint").GetBoolean());
+        Assert.True(tools.ContainsKey("halopsa_api_search") && tools.ContainsKey("halopsa_api_describe"));
     }
 
     [Fact]

@@ -255,25 +255,6 @@ public class HaloPsaReadCacheTests {
     }
 
     [Fact]
-    public async Task Api_call_is_never_cached_and_its_writes_evict_cached_lists() {
-        var halo = new FakeHalo();
-        using var cache = Cache(Options());
-        await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(halo.Handler, readCache: cache);
-
-        await ApiCallQueryHandler.Handle(new ApiCallQuery("/api/Agent"), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
-        await ApiCallQueryHandler.Handle(new ApiCallQuery("/api/Agent"), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
-        Assert.Equal(2, halo.Calls);
-
-        await ListTicketsQueryHandler.Handle(new ListTicketsQuery(5), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
-        await ListStatusesQueryHandler.Handle(new ListStatusesQuery(0), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
-        await ApiCallQueryHandler.Handle(new ApiCallQuery("/api/Invoice", "POST", """{"id":1}"""), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
-        await ListTicketsQueryHandler.Handle(new ListTicketsQuery(5), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
-        await ListStatusesQueryHandler.Handle(new ListStatusesQuery(0), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
-
-        Assert.Equal(7, halo.Calls);
-    }
-
-    [Fact]
     public async Task Metrics_report_hits_misses_and_evictions() {
         var halo = new FakeHalo();
         using var cache = Cache(Options());

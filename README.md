@@ -282,7 +282,13 @@ Production checklist:
 | `LOG_FORMAT` | `text` (`json` in the Docker image) | `json` for structured logs, `text` for human-readable console |
 | `HALOPSA_SCHEMA_PATH` | `schema/catalog.json` beside the binary | Path to the schema catalog file |
 | `HALOPSA_SPEC_FILE` | _(unset)_ | Local copy of the HaloPSA OpenAPI spec for the [API operation catalog](#api-operation-catalog); used instead of fetching it from the instance |
-| `HALOPSA_API_CATALOG` | `on` | `off` stops the server fetching the OpenAPI spec and building the API operation catalog |
+| `HALOPSA_API_CATALOG` | `on` | `off` stops the server fetching the OpenAPI spec and building the API operation catalog (the raw API tools then refuse every call) |
+| `HALOPSA_READ_ONLY` | `false` | `true` allows only GETs through the raw API tools. See [Raw API access and the write policy](#raw-api-access-and-the-write-policy) |
+| `HALOPSA_API_MAX_TIER` | `write` | Highest risk tier the raw API tools run without confirmation: `read`, `read-sensitive`, `write`, `side-effect`, `admin` or `destructive` |
+| `HALOPSA_API_ALLOW_ADMIN` | `false` | `true` lets `halopsa_api_invoke` run `admin` operations (with confirmation unless `HALOPSA_API_MAX_TIER` is `admin` or higher) |
+| `HALOPSA_API_ALLOW_DELETE` | `false` | `true` lets `halopsa_api_invoke` run DELETEs (with confirmation unless `HALOPSA_API_MAX_TIER` is `destructive`) |
+| `HALOPSA_API_ALLOW` | _(unset)_ | Comma-separated path globs (`/Tickets*`, `POST /Actions`); when set, only matching operations are reachable. A pattern whose first segment has no `*` also unblocks `blocked` operations it matches |
+| `HALOPSA_API_DENY` | _(unset)_ | Comma-separated path globs refused outright; deny wins over allow |
 
 ## Caching
 
@@ -311,11 +317,13 @@ In `redis` mode covered reads live for `HALOPSA_CACHE_WEBHOOK_TTL_SECONDS` (15 m
 
 Everything else is uncovered, because HaloPSA has no change events for it: contracts, KB articles, appointments, timesheets, reports, surveys, agents, statuses and outcomes. Uncovered reads are cached only when their tier is in `HALOPSA_CACHE_TIERS`, with the tier TTL.
 
-Never cached: writes, `halopsa_api_call` (any method), `halopsa_auth_status`, `halopsa_whoami`, `halopsa_capabilities`, `halopsa_setup`, and the read-before-write lookups inside update commands.
+`halopsa_api_get` reads are cached by path: the `reference` tier for lookup areas such as statuses, ticket types and priorities, `entity` for paths with an id, `list` for collections. Its `read-sensitive` reads, and `blocked` reads an operator has unlocked, are never cached.
+
+Never cached: writes, `halopsa_api_invoke`, `halopsa_auth_status`, `halopsa_whoami`, `halopsa_capabilities`, `halopsa_setup`, and the read-before-write lookups inside update commands.
 
 **Isolation.** HaloPSA applies permissions per agent, so every cache key includes the tenant (HaloPSA URL) and the caller's sign-in session (the MCP session id from the token store; in desktop stdio, the local session). One user's cached response is never served to another, and two sessions of the same agent don't share entries either. Keying by session needs no extra HaloPSA call to learn who the caller is; the cost is a lower hit rate across sessions.
 
-**Invalidation.** Writes evict by tag, for every user: `halopsa_update_ticket` evicts that ticket, its actions and ticket lists; `halopsa_add_action` also evicts timesheet reads; `halopsa_create_ticket` evicts ticket lists; timesheet and timesheet event writes evict timesheet reads (and the linked ticket); every write evicts cached SQL and report runs. A `POST`/`PUT` through `halopsa_api_call` can change anything, so it evicts every `entity`, `list` and `sql` entry for the tenant plus all of the caller's cached reads. Reference data isn't evicted by writes; it expires after its TTL.
+**Invalidation.** Writes evict by tag, for every user: `halopsa_update_ticket` evicts that ticket, its actions and ticket lists; `halopsa_add_action` also evicts timesheet reads; `halopsa_create_ticket` evicts ticket lists; timesheet and timesheet event writes evict timesheet reads (and the linked ticket); every write evicts cached SQL and report runs. A write through `halopsa_api_invoke` can change anything, so it evicts every `entity`, `list` and `sql` entry for the tenant plus all of the caller's cached reads. Reference data isn't evicted by writes; it expires after its TTL.
 
 **Staleness.** A cached result can be up to one TTL old for changes made outside this server (in the HaloPSA UI, by automations, or through another server). Results served from the cache end with a `[cache] Served from cache: cached_at=… (age …s)` line. `halopsa_clear_cache` clears the caller's cached reads so the next call fetches fresh data.
 
@@ -339,13 +347,50 @@ The server reads the record type from the delivery's `event` name, accepting the
 
 At startup, in the background, the server builds a catalog of every HaloPSA API operation from the instance's own OpenAPI spec (`{HALOPSA_URL}/api/swagger/v2/swagger.json`, public, about 5 MB). The spec isn't shipped in this repo, so the catalog always matches the instance's version. `HALOPSA_SPEC_FILE` reads a local copy instead.
 
-Each operation is keyed `METHOD /path` (for example `GET /Tickets/{id}`) and records its area (HaloPSA tags are database table names, so `Faults` becomes `Tickets`, `Area` becomes `Client`, `Device` becomes `Asset`), parameters, body (none, object or array of objects, with a flattened field list), paging style (`pageinate`, `paginate` or `page`), the list wrapper key (`tickets`, `clients`, ...) and a risk tier: `read`, `read-sensitive` (GETs on secrets and configuration such as `/Control`, mailboxes and integration `*Details`), `write`, `side-effect` (POSTs that void, process, approve, send, import or run something), `admin` (POSTs to configuration areas), `destructive` (DELETEs) and `blocked` (login tokens, impersonation, key vault, credentials, internal test endpoints, `POST /Report*`). Tiers are heuristics for now.
+Each operation is keyed `METHOD /path` (for example `GET /Tickets/{id}`) and records its area (HaloPSA tags are database table names, so `Faults` becomes `Tickets`, `Area` becomes `Client`, `Device` becomes `Asset`), parameters, body (none, object or array of objects, with a flattened field list), paging style (`pageinate`, `paginate` or `page`), the list wrapper key (`tickets`, `clients`, ...) and a risk tier: `read`, `read-sensitive` (GETs on secrets and configuration such as `/Control`, mailboxes and integration `*Details`), `write`, `side-effect` (POSTs that void, process, approve, send, import or run something), `admin` (POSTs to configuration areas), `destructive` (DELETEs) and `blocked` (API application management under `/Application`, reads included; login tokens, impersonation, key vault, credentials, internal test endpoints, `POST /Report*`). Tiers are conservative heuristics; the overlay is where they're corrected. The [raw API tools](#raw-api-access-and-the-write-policy) search and call the catalog under the write policy.
 
 A small overlay embedded in the server (`Modules/HaloPsa/Catalog/api-overlay.json`) fills gaps in the spec: tag aliases and search synonyms, paging and filter parameters the spec leaves out of common list endpoints, wrapper keys, tier rules, the block list, and endpoints the spec omits (`GET /CustomerSatisfaction`, `POST /Report/run`).
 
 **Caching.** The built catalog, not the spec, is cached gzip-compressed and keyed by the spec's SHA-256: in Redis (`halopsa:api-catalog:*`, kept 7 days) when a Redis connection is configured, otherwise in an `api-catalog` folder next to the token store. A catalog fetched less than 24 hours ago is reused on restart, and by other replicas, without fetching the spec. After 24 hours the spec is fetched again and the catalog is rebuilt only if its hash changed. Nothing persisted or logged holds the spec's `servers` or the instance URL.
 
-**Failure.** If the spec can't be fetched or parsed, the server logs one warning, retries hourly and keeps serving everything else; a catalog loaded earlier stays in use. The state (`loaded`, `loading`, `unavailable` or `disabled`), operation count, source, spec hash, API version and load time appear under `checks.api_catalog` in `/ready` when `MCP_READY_VERBOSE=1`, and in the startup log.
+**Failure.** If the spec can't be fetched or parsed, the server logs one warning, retries hourly and keeps serving everything else; a catalog loaded earlier stays in use. The state (`loaded`, `loading`, `unavailable` or `disabled`), operation count, source, spec hash, API version and load time appear under `checks.api_catalog` in `/ready` when `MCP_READY_VERBOSE=1`, and in the startup log. While there's no catalog, the raw API tools say why and refuse the call.
+
+## Raw API access and the write policy
+
+Four tools reach every HaloPSA REST operation the typed tools don't cover, keeping reads and writes separately approvable in MCP clients:
+
+1. `halopsa_api_search` finds operations (`query`, optional `area`, `method`, `tier`) and shows each hit's tier and whether the policy allows it.
+2. `halopsa_api_describe` shows one operation (`op`, e.g. `POST /Actions`): parameters, paging, wrapper key and body fields, common fields first; `fields` filters by substring.
+3. `halopsa_api_get` (`readOnlyHint`) runs GETs. `page` and `page_size` (at most 100) become `pageinate=true&page_no=…&page_size=…` on endpoints with that paging style; other query parameters go in `query`.
+4. `halopsa_api_invoke` (`destructiveHint`) runs POSTs and DELETEs (HaloPSA's API has no PUT; updates are POSTs with the record's `id`).
+
+Both GET and invoke match the path to a catalog operation, refuse anything outside `/api/`, `..`, absolute URLs and writes to `/api/Report*` (use `halopsa_query` or `halopsa_run_report`), and redact secret-like fields in what they return: any property, at any depth, whose name contains password, passwd, passphrase, secret, token, API key, private key, connection string, credential, access key, signing key, encryption key or shared key (ignoring case, spaces and underscores) shows `[redacted]`; nulls, booleans and empty strings are left as they are. Output over about 150,000 characters is trimmed: lists keep their first records, then long text values are cut, with a `truncated` note.
+
+`halopsa_api_invoke` checks the body against the catalog before sending it: a single object is wrapped in an array where the operation takes one; unknown top-level properties are refused with "did you mean" suggestions, because HaloPSA silently drops them; values must fit the field's type (string, number, boolean, object or array); and string values of any property whose name contains `sql`, at any depth, must pass the `halopsa_query` SQL guard.
+
+**Tiers and defaults**
+
+| Tier | Examples | Default |
+|------|----------|---------|
+| `read` | `GET /Tickets`, `GET /Invoice/{id}` | Allowed, cached |
+| `read-sensitive` | `GET /Control`, mailboxes, integration `*Details` | Allowed, never cached, secrets redacted |
+| `write` | `POST /Tickets`, `POST /Actions` | Allowed |
+| `side-effect` | `POST /Invoice/{id}/void`, anything that processes, approves, sends, imports or runs; any `write` whose body sets a send flag | Two-step confirmation |
+| `admin` | `POST /Webhook`, `POST /Workflow`, other configuration areas | Off; `HALOPSA_API_ALLOW_ADMIN=true` enables it with confirmation |
+| `destructive` | every DELETE | Off; `HALOPSA_API_ALLOW_DELETE=true` enables it with confirmation |
+| `blocked` | `/Application` (all methods), login tokens, impersonation, key vault, credentials, `POST /Report*` | Never, unless `HALOPSA_API_ALLOW` names it |
+
+**Send flags.** A `write` whose body sets `sendemail`, `sendack`, `send_survey`, `sendsms`, `smsto`, `sendwelcomeemail`, `send_remoteinvite`, any `emailto*`, `isBulkEmail`, `new_bulkemail` or `bulkemail_*` to a truthy value (`true`, a non-zero number, a non-empty string other than `false`/`0`/`no`) becomes `side-effect`, because HaloPSA then emails, texts or surveys someone. `"sendemail": false` stays a plain write. The list lives in the overlay (`side_effect_body_flags`).
+
+**Switches.** `HALOPSA_API_MAX_TIER` (default `write`) is the highest tier that runs without confirmation: tiers above it need confirmation, and GETs above it are refused because reads have no confirmation step. Admin and delete stay off without their switches whatever the max tier. `HALOPSA_READ_ONLY=true` refuses every POST and DELETE. `HALOPSA_API_ALLOW` and `HALOPSA_API_DENY` take comma-separated globs matched against the operation's path template (`/Tickets/{id}`), optionally with a method (`POST /Actions`); `*` matches anything, including `/`, and a leading `/api` is ignored. Deny wins. When `HALOPSA_API_ALLOW` is set, only matching operations are reachable, so add `*` to keep everything else (`HALOPSA_API_ALLOW=*,/KeyVault`). Invalid values stop the server at startup.
+
+**Unblocking is dangerous.** Blocked operations open only to an allow pattern whose first path segment has no wildcard (`/Application`, `/Application/*`; never `*` or `/App*`), and writes to them still need confirmation. They're blocked because they hand out or change credentials, API applications, impersonation and encryption: anyone who can use the MCP connector could then mint access that outlives their session or escalate to another identity. Unblock one only for a specific, time-limited job, and never on a shared connector.
+
+**Confirmation.** A call that needs confirmation changes nothing and returns a dry run: the operation, its tier and why, the target record when the path or a single body item has an id (fetched fresh, redacted and trimmed), the validated body and a `confirmation_token`. Show it to the user; to execute, repeat the identical call with `confirm=true` and the token. Tokens last 5 minutes, work once, and are bound to the method, normalised path and query, a hash of the validated body, and the caller's sign-in session, so a token for another body, path or session is refused. They're protected with DataProtection, so any replica sharing the key ring verifies them; redeemed tokens are recorded in Redis when a Redis connection is configured (so a token can't run once per replica) and in process otherwise. `confirm=false` returns a dry run of any write without executing it.
+
+**Audit.** Besides the `tool_audit` line, every raw API write logs `api_write op=… tier=… record=… outcome=…` with outcome `ok`, `failed:<status>`, `confirmation_pending`, `dry_run` or `rejected` (with a reason), and refused reads log `api_read … outcome=rejected`. Bodies are never logged.
+
+**Cache.** A write through `halopsa_api_invoke` evicts every `entity`, `list` and `sql` entry for the tenant plus the caller's cached reads, as any untyped write does.
 
 ## Modes
 
@@ -366,6 +411,7 @@ A small overlay embedded in the server (`Modules/HaloPsa/Catalog/api-overlay.jso
 - OAuth/DCR state shared across replicas via Redis (or file + watcher for best-effort HA)
 - Structured `tool_audit` log line per MCP tool call (`user`, `tool`, `args_hash`, `traceId`, `status`)
 - Per-deployment tool allowlist via `MCP_ENABLED_TOOLS`
+- Raw API writes follow a risk-tier policy: side-effect, admin and DELETE operations need a single-use, session-bound confirmation token, admin and DELETE are off by default, and credential endpoints are blocked
 - Gated `/metrics` endpoint when `MCP_METRICS_ENABLED=1`
 - HaloPSA error response bodies redacted from logs
 - Container: non-root UID 1001, no curl/wget, K8s probes only
@@ -385,7 +431,7 @@ This server is designed for **operator-controlled deployments** where the organi
 
 - **OAuth user consent is the primary gate.** Any MCP client that completes Dynamic Client Registration and drives a user through HaloPSA login receives a session scoped to that user's HaloPSA permissions. DCR is rate-limited and must be gated with `MCP_DCR_INITIAL_ACCESS_TOKEN` or restricted with `MCP_DCR_ALLOWED_REDIRECT_URIS`, or `--http` won't start.
 - **The MCP server inherits HaloPSA authorization.** Tools call HaloPSA as the authenticated user. Provision a dedicated low-privilege OAuth application for shared-team or org-wide connectors rather than reusing a super-admin app.
-- **SqlGuard enforces read-only SQL by design.** `halopsa_query` accepts only `SELECT` / `WITH … SELECT` against the reporting database — no DDL, DML, comments, or multi-statement batches. Other tools use typed REST endpoints; restrict surface area with `MCP_ENABLED_TOOLS`.
+- **SqlGuard enforces read-only SQL by design.** `halopsa_query` accepts only `SELECT` / `WITH … SELECT` against the reporting database — no DDL, DML, comments, or multi-statement batches. Other tools use typed REST endpoints, or the API catalog under the [write policy](#raw-api-access-and-the-write-policy); restrict surface area with `MCP_ENABLED_TOOLS`, `HALOPSA_READ_ONLY` and `HALOPSA_API_ALLOW`/`HALOPSA_API_DENY`.
 - **Secrets should use `*_FILE` mounts in production.** Prefer `HALOPSA_REDIS_CONNECTION_FILE` and `MCP_DCR_INITIAL_ACCESS_TOKEN_FILE` over plain env vars so values never appear in `/proc/<pid>/environ` or `kubectl describe`.
 - **Redirect URIs are normalized at registration** (lowercase host, default port stripped, trailing slash removed) so `/cb` and `/cb/` match consistently. Optionally enforce a strict callback allowlist with `MCP_DCR_ALLOWED_REDIRECT_URIS`.
 
@@ -509,11 +555,16 @@ The MCP server ships with an offline dump of the HaloPSA reporting database sche
 
 The schema folder is auto-copied next to the binary at build/publish. Point `HALOPSA_SCHEMA_PATH` at a `catalog.json` file if you keep it elsewhere.
 
-### Escape Hatch
+### Raw API
+
+For endpoints the typed tools don't cover. See [Raw API access and the write policy](#raw-api-access-and-the-write-policy).
 
 | Tool | Description |
 |------|-------------|
-| `halopsa_api_call` | Direct HaloPSA REST call for endpoints not covered by typed tools. Path must start with `/api/` (GET/POST/PUT only). |
+| `halopsa_api_search` | Search the API operation catalog (`query`, optional `area`, `method`, `tier`); each hit shows its risk tier and whether the policy allows it. |
+| `halopsa_api_describe` | Parameters, paging, wrapper key and body fields of one operation (`op`, optional `fields` substring filter). |
+| `halopsa_api_get` | GET any catalog endpoint (`endpoint`, optional `query`, `page`, `page_size`). Read-only, cached, secrets redacted. |
+| `halopsa_api_invoke` | POST or DELETE (`endpoint`, `method`, `body`, `confirm`, `confirmation_token`). Body checked against the catalog; side-effect, admin and destructive operations need a confirmed second call. |
 
 ## Troubleshooting
 

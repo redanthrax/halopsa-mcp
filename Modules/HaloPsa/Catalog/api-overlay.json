@@ -51,6 +51,10 @@
   },
   "side_effect_keywords": ["void", "process", "approval", "pdf", "print", "send", "email", "mail", "sms", "import",
     "export", "run", "script", "automation", "booking"],
+  "side_effect_body_flags": ["sendemail", "sendack", "send_survey", "sendsms", "smsto", "sendwelcomeemail",
+    "send_remoteinvite", "emailto*", "isbulkemail", "new_bulkemail", "bulkemail_*"],
+  "reference_areas": ["Lookup", "Status", "TicketType", "Priority", "Category", "Outcome", "Team", "SLA", "AssetType",
+    "ItemGroup", "Currency", "Tax", "Holiday", "Workday"],
   "tier_overrides": [
     { "pattern": "POST /Automation", "tier": "admin" },
     { "pattern": "GET /Users/me", "tier": "read" },
@@ -58,8 +62,8 @@
     { "pattern": "POST /ServiceRequestDetails*", "tier": "write" }
   ],
   "blocked": [
-    { "pattern": "POST /Application*", "reason": "API application management" },
-    { "pattern": "DELETE /Application*", "reason": "API application management" },
+    { "pattern": "* /Application", "reason": "API application management" },
+    { "pattern": "* /Application/*", "reason": "API application management" },
     { "pattern": "* /LoginToken*", "reason": "login tokens" },
     { "pattern": "* /ImpersonationRequest*", "reason": "impersonation" },
     { "pattern": "* /KeyVault*", "reason": "key vault" },

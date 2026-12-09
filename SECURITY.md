@@ -50,7 +50,7 @@ When reviewing or reporting issues, pay particular attention to:
 - Redis session payloads are **encrypted with DataProtection** before write (same key ring as file backend)
 - Redis keys and values hold only **SHA-256 hashes** of MCP bearer and refresh tokens, never the tokens; OAuth flow entries in Redis are encrypted too
 - MCP bearer tokens **expire** after `MCP_ACCESS_TOKEN_TTL_SECONDS` (default 1 hour) and sessions after `MCP_SESSION_MAX_AGE_DAYS` (default 30); refresh rotates both tokens, and replaying a rotated refresh token revokes the session
-- `halopsa_api_call` is restricted to relative `/api/` paths (GET/POST/PUT only)
+- The raw API tools reach only operations in the instance's API catalog, under relative `/api/` paths, with GETs (`halopsa_api_get`) and POST/DELETE (`halopsa_api_invoke`) in separate tools. Side-effect, admin and destructive writes need a single-use, session-bound confirmation token; admin and DELETE are off unless enabled; `/Application`, credential and impersonation endpoints are blocked. `HALOPSA_READ_ONLY=true` allows only GETs
 - NuGet dependencies are **lockfile-pinned** (`packages.lock.json`); CI restores with `--locked-mode`
 - PR CI runs **Trivy** on a built Docker image; releases no longer publish a `latest` tag
 - GitHub Actions are **pinned to commit SHAs**; Dependabot bumps the `# vN` comment

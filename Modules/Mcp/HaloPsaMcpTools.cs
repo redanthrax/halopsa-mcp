@@ -47,8 +47,10 @@ internal partial class HaloPsaMcpTools {
         return client is null ? HaloPsaMcpConstants.AuthRequiredMessage(appConfig) : await run(client).ConfigureAwait(false);
     }
 
-    internal static string RenderRows(string key, PagedListResult page, string[] fields) {
-        var envelope = new JsonObject { ["count"] = page.Rows.Count, ["more_available"] = page.MoreAvailable };
+    internal static string RenderRows(string key, PagedListResult page, string[]? fields, JsonObject? extra = null) {
+        var envelope = extra ?? [];
+        envelope["count"] = page.Rows.Count;
+        envelope["more_available"] = page.MoreAvailable;
         if (page.DroppedByRecheck > 0) {
             envelope["dropped_by_recheck"] = page.DroppedByRecheck;
             envelope["recheck_note"] = "HaloPSA returned rows that didn't match a filter; they were left out.";
@@ -59,7 +61,7 @@ internal partial class HaloPsaMcpTools {
         if (page.MoreAvailable) {
             envelope["hint"] = "More rows match: raise limit (up to 500) or narrow the filters.";
         }
-        envelope[key] = Trimmed(new JsonArray([.. page.Rows.Select(r => JsonSerializer.SerializeToNode(TrimFields(r, fields)))]));
+        envelope[key] = Trimmed(new JsonArray([.. page.Rows.Select(r => JsonSerializer.SerializeToNode(fields is null ? r : TrimFields(r, fields)))]));
         return ApiOutputLimiter.Render(envelope, key);
     }
 

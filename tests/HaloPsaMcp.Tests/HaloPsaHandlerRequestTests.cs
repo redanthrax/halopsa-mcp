@@ -17,6 +17,7 @@ using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Timesheets;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Users;
 using HaloPsaMcp.Modules.HaloPsa.Services;
+using HaloPsaMcp.Modules.Mcp;
 using HaloPsaMcp.Tests.TestDoubles;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
@@ -44,8 +45,10 @@ public class HaloPsaHandlerRequestTests {
             ["count=5", "client_id=9", "search=renewal"], []),
         ["report definition"] = new(new GetReportDefinitionQuery(42), "GET", "/api/Report/42", [], []),
         ["reports"] = new(new ListReportsQuery(5), "GET", "/api/Report", ["count=5"], []),
-        ["surveys"] = new(new ListSurveysQuery(5, 11), "GET", "/api/CustomerSatisfaction", ["count=5", "ticket_id=11"], []),
-        ["run report"] = new(new RunReportQuery(42), "POST", "/api/Report/run", [], ["\"id\":42"]),
+        ["surveys"] = new(new ListSurveysQuery(5, 11), "GET", "/api/Feedback", [], []),
+        ["run report"] = new(new RunReportQuery(42, 10, "2026-01-01", "2026-01-31", null, 9), "GET", "/api/Report/42",
+            ["loadreport=true", "reportingperiodstartdate=2026-01-01", "reportingperiodenddate=2026-01-31", "client_id=9"], [],
+            Response: """{"id":42,"name":"Open tickets","report":{"loaded":true,"rows":[{"a":1}],"table_html":"<table/>"}}"""),
         ["sites"] = new(new ListSitesQuery(9, 5), "GET", "/api/Site", ["client_id=9", "count=5"], []),
         ["users"] = new(new ListUsersQuery(5, 9, "ann"), "GET", "/api/Users", ["pageinate=true", "page_size=5", "client_id=9", "search=ann"], []),
         ["ticket"] = new(new GetTicketQuery(42), "GET", "/api/Tickets/42", [], []),
@@ -93,6 +96,60 @@ public class HaloPsaHandlerRequestTests {
         foreach (var fragment in expected.Body) {
             Assert.Contains(fragment, handler.LastRequestBody ?? "", StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public async Task Surveys_are_filtered_by_ticket_newest_first_and_cut_to_the_limit() {
+        var handler = new StubHttpHandler {
+            Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) {
+                Content = new StringContent("""
+                    [{"id":1,"ticket_id":11,"score":1},{"id":2,"ticket_id":12,"score":2},{"id":3,"ticket_id":11,"score":3},
+                     {"id":4,"ticket_id":11,"score":4}]
+                    """, Encoding.UTF8, "application/json")
+            }
+        };
+        await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
+
+        var result = (ListSurveysResult)(await InvokeHandlerAsync(new ListSurveysQuery(2, 11), fixture.Factory, fixture.ContextAccessor))!;
+
+        Assert.Equal([4, 3], result.Rows.Select(r => r.GetProperty("id").GetInt32()));
+        Assert.True(result.MoreAvailable);
+        Assert.DoesNotContain("ticket_id", handler.LastRequest!.RequestUri!.Query, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_report_returns_the_rows_cut_to_the_limit_without_the_html() {
+        var rows = string.Join(',', Enumerable.Range(1, 5).Select(i => $$"""{"n":{{i}}}"""));
+        var handler = new StubHttpHandler {
+            Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) {
+                Content = new StringContent($$$"""{"id":42,"name":"Open tickets","report":{"loaded":true,"rows":[{{{rows}}}],"table_html":"<table/>"}}""",
+                    Encoding.UTF8, "application/json")
+            }
+        };
+        await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
+
+        var result = (RunReportResult)(await InvokeHandlerAsync(new RunReportQuery(42, 3), fixture.Factory, fixture.ContextAccessor))!;
+        var text = HaloPsaMcpTools.RenderRows("rows", result, null);
+
+        Assert.Equal("Open tickets", result.Name);
+        Assert.Equal([1, 2, 3], result.Rows.Select(r => r.GetProperty("n").GetInt32()));
+        Assert.True(result.MoreAvailable);
+        Assert.DoesNotContain("table", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""{"report":{"loaded":false,"load_error":"Invalid column name 'x'."}}""", "HaloPSA couldn't run report 42: Invalid column name 'x'.")]
+    [InlineData("""{"report":{"loaded":false}}""", "HaloPSA couldn't run report 42.")]
+    [InlineData("""{"id":42}""", "HaloPSA returned report 42 without its data.")]
+    public async Task Run_report_turns_a_report_HaloPsa_did_not_load_into_an_error(string response, string message) {
+        var handler = new StubHttpHandler {
+            Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(response, Encoding.UTF8, "application/json") }
+        };
+        await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
+
+        var ex = await Assert.ThrowsAsync<HaloPsaApiException>(() => InvokeHandlerAsync(new RunReportQuery(42), fixture.Factory, fixture.ContextAccessor));
+
+        Assert.Equal(message, ex.Message);
     }
 
     [Fact]

@@ -175,25 +175,5 @@
   "common_fields": ["id", "name", "summary", "details", "note", "client_id", "client_name", "site_id", "site_name",
     "user_id", "user_name", "agent_id", "team", "status_id", "tickettype_id", "priority_id", "category_1", "impact",
     "urgency", "ticket_id", "outcome", "outcome_id", "timetaken", "inactive", "email", "phonenumber", "type", "_isnew"],
-  "off_spec": [
-    {
-      "method": "GET",
-      "path": "/CustomerSatisfaction",
-      "area": "CustomerSatisfaction",
-      "summary": "List customer satisfaction survey responses",
-      "parameters": [
-        { "name": "pageinate", "type": "boolean" },
-        { "name": "page_no", "type": "integer" },
-        { "name": "page_size", "type": "integer" }
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/Report/run",
-      "area": "Report",
-      "summary": "Run a report query",
-      "body": "object",
-      "note": "Use halopsa_query or halopsa_run_report."
-    }
-  ]
+  "off_spec": []
 }

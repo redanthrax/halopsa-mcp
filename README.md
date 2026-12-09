@@ -289,8 +289,8 @@ The server ships an offline dump of the reporting database schema in `schema/cat
 | `halopsa_get_contract_utilisation` | R I O | Agreement hours charged per client and contract for a UTC date range, with entitlement and overage. |
 | `halopsa_list_reports` | R I O | Saved report definitions. |
 | `halopsa_get_report_definition` | R I O | A report's parameters, SQL and layout. |
-| `halopsa_run_report` | R I O | Run a saved report; `parameters` as a JSON object. |
-| `halopsa_list_surveys` | R I O | Satisfaction survey responses; optional `ticket_id`. |
+| `halopsa_run_report` | R I O | Run a saved report (`GET /Report/{id}?loadreport=true`) and return its rows; `start_date`/`end_date` set the reporting period, also `reporting_period`, `client_id`, `limit` up to 500. |
+| `halopsa_list_surveys` | R I O | Customer satisfaction feedback (`/Feedback`), newest first; optional `ticket_id`, `limit` up to 500. |
 
 ### sales (opt-in)
 
@@ -349,7 +349,7 @@ At startup, in the background, the server builds a catalog of every HaloPSA API 
 
 Each operation is keyed `METHOD /path` (for example `GET /Tickets/{id}`) and records its area (HaloPSA tags are database table names, so `Faults` becomes `Tickets`, `Area` becomes `Client`, `Device` becomes `Asset`), parameters, body (none, object or array of objects, with a flattened field list), paging style (`pageinate`, `paginate` or `page`), the list wrapper key (`tickets`, `clients`, ...) and a risk tier: `read`, `read-sensitive` (GETs on secrets and configuration such as `/Control`, mailboxes and integration `*Details`), `write`, `side-effect` (POSTs that void, process, approve, send, import or run something), `admin` (POSTs to configuration areas), `destructive` (DELETEs) and `blocked` (API application management under `/Application`, reads included; login tokens, impersonation, key vault, credentials, internal test endpoints, `POST /Report*`). Tiers are conservative heuristics; the overlay is where they're corrected. The [raw API tools](#raw-api-tools-and-the-write-policy) search and call the catalog under the write policy.
 
-A small overlay embedded in the server (`Modules/HaloPsa/Catalog/api-overlay.json`) fills gaps in the spec: tag aliases and search synonyms, paging and filter parameters the spec leaves out of common list endpoints, wrapper keys, tier rules, the block list, and endpoints the spec omits (`GET /CustomerSatisfaction`, `POST /Report/run`).
+A small overlay embedded in the server (`Modules/HaloPsa/Catalog/api-overlay.json`) fills gaps in the spec: tag aliases and search synonyms, paging and filter parameters the spec leaves out of common list endpoints, wrapper keys, tier rules, the block list, and endpoints the spec omits (`off_spec`, empty at the moment).
 
 **Caching.** The built catalog, not the spec, is cached gzip-compressed and keyed by the spec's SHA-256: in Redis (`halopsa:api-catalog:*`, kept 7 days) when a Redis connection is configured, otherwise in an `api-catalog` folder next to the token store. A catalog fetched less than 24 hours ago is reused on restart, and by other replicas, without fetching the spec. After 24 hours the spec is fetched again and the catalog is rebuilt only if its hash changed. Nothing persisted or logged holds the spec's `servers` or the instance URL.
 

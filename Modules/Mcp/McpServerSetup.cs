@@ -60,10 +60,14 @@ internal static class McpServerSetup {
                     $"Invalid request: the server is read-only ({ApiPolicyOptions.ReadOnlyEnv}=true), so {tool} can't change HaloPSA.");
             }
 
+            var limits = services.GetService<McpToolLimits>() ?? McpToolLimits.Default;
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(limits.CallTimeout);
             try {
                 using var cacheObservation = HaloPsaCacheObservation.Begin();
-                var result = await next(context, cancellationToken).ConfigureAwait(false);
+                var result = await next(context, deadline.Token).ConfigureAwait(false);
                 HaloPsaCacheObservation.AppendNotice(result, cacheObservation.OldestHit, DateTimeOffset.UtcNow);
+                McpToolLimits.LimitText(result);
                 var status = result.IsError == true ? "error" : "ok";
                 logger.ToolAudit(user, tool, argsHash, started, traceId, status);
                 Activity.Current?.SetTag("mcp.tool", tool);
@@ -85,6 +89,14 @@ internal static class McpServerSetup {
                     IsError = true,
                     Content = [new TextContentBlock { Text = $"Invalid request: {ex.Message}" }]
                 };
+            } catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested) {
+                logger.ToolAudit(user, tool, argsHash, started, traceId, "timeout");
+                Activity.Current?.SetTag("mcp.tool.status", "timeout");
+                return ErrorResult(limits.CallTimeoutMessage());
+            } catch (TaskCanceledException ex) when (ex.InnerException is TimeoutException && !cancellationToken.IsCancellationRequested) {
+                logger.ToolAudit(user, tool, argsHash, started, traceId, "timeout");
+                Activity.Current?.SetTag("mcp.tool.status", "timeout");
+                return ErrorResult(McpToolLimits.RequestTimeoutMessage());
             } catch (Exception ex) {
                 logger.ToolAuditFailed(ex, user, tool, argsHash, started, traceId, "exception");
                 Activity.Current?.SetTag("mcp.tool.status", "exception");

@@ -58,7 +58,7 @@ internal static class McpSessionInstructions {
 
     private const string WriteNote = """
 
-        Ticket writes: halopsa_create_ticket and halopsa_add_action send no email unless you pass send_email (or email_to on an action). halopsa_add_action keeps the ticket's current status unless you pass new_status_id (an outcome's default status never applies on its own), so a note never reopens a closed ticket by accident. Status changes are read back: when HaloPSA's workflow keeps the old status, the result says so instead of claiming success. Use halopsa_list_lookups for status, outcome, category, priority, impact and urgency values, and halopsa_get_ticket_type for a type's mandatory fields.
+        Ticket writes: halopsa_create_ticket and halopsa_add_action send no email unless you pass send_email (or email_to on an action). halopsa_add_action keeps the ticket's current status unless you pass new_status_id (an outcome's default status never applies on its own), so a note never reopens a closed ticket by accident. Status changes are read back: when HaloPSA's workflow keeps the old status, the result says so instead of claiming success. Use halopsa_list_lookups for status, outcome, category, priority, impact and urgency values, halopsa_get_ticket_type for a ticket type's mandatory fields and halopsa_get_outcome for an outcome's.
         """;
 
     private const string ReadOnlyNote = """

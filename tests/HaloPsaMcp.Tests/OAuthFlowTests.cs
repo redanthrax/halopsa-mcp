@@ -99,7 +99,7 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
             return Json("""[{"id":901,"ticket_id":5}]""");
         }
         if (path == "/api/Tickets" && request.Method == HttpMethod.Post) {
-            return new HttpResponseMessage(HttpStatusCode.BadRequest) {
+            return new HttpResponseMessage(HttpStatusCode.InternalServerError) {
                 Content = new StringContent("secret upstream detail", Encoding.UTF8, "text/plain")
             };
         }
@@ -321,7 +321,7 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         var result = await ToolResultAsync(response);
         Assert.True(result.GetProperty("isError").GetBoolean());
         var text = result.GetProperty("content")[0].GetProperty("text").GetString()!;
-        Assert.StartsWith("HaloPSA error: POST /api/Tickets failed (400).", text, StringComparison.Ordinal);
+        Assert.Equal("HaloPSA error: POST /api/Tickets failed (500).", text);
         Assert.DoesNotContain("secret upstream detail", text, StringComparison.Ordinal);
     }
 

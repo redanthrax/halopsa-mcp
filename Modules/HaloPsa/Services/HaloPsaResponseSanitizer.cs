@@ -17,6 +17,80 @@ internal static class HaloPsaResponseSanitizer {
     internal static HaloPsaApiException ApiException(string operation, HttpStatusCode status) =>
         new(SafeFailureMessage(operation, status), status);
 
+    internal static HaloPsaApiException ApiException(string operation, HttpStatusCode status, string? body) =>
+        ClientErrorMessage(status, body) is { } reason
+            ? new($"{operation} failed ({(int)status}): {reason}", status)
+            : ApiException(operation, status);
+
+    internal const int MaxClientErrorChars = 300;
+    private const int MaxPlainTextBody = 1000;
+
+    /// <summary>
+    /// The human message from a 4xx body: <c>Message</c> of a JSON body (HaloPSA serialises its .NET exception),
+    /// a JSON string, or short plain text. Never HTML, other JSON, stack traces or anything from a 5xx.
+    /// </summary>
+    internal static string? ClientErrorMessage(HttpStatusCode status, string? body) {
+        if ((int)status is < 400 or >= 500 || string.IsNullOrWhiteSpace(body)) {
+            return null;
+        }
+        var text = body.Trim();
+        var message = text[0] is '{' or '[' or '"' ? JsonMessage(text) : PlainText(text);
+        if (string.IsNullOrWhiteSpace(message)) {
+            return null;
+        }
+        var clean = string.Join(' ', RedactText(LogValue.Clean(message.Replace("\n", " ", StringComparison.Ordinal)))
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return clean.Length == 0 ? null
+            : clean.Length <= MaxClientErrorChars ? clean
+            : clean[..MaxClientErrorChars].TrimEnd() + "…";
+    }
+
+    private static string? JsonMessage(string text) {
+        try {
+            var json = System.Text.Json.JsonElement.Parse(text);
+            return json.ValueKind switch {
+                System.Text.Json.JsonValueKind.String => PlainText(json.GetString() ?? ""),
+                System.Text.Json.JsonValueKind.Object => json.EnumerateObject()
+                    .Where(p => string.Equals(p.Name, "Message", StringComparison.OrdinalIgnoreCase)
+                        && p.Value.ValueKind == System.Text.Json.JsonValueKind.String)
+                    .Select(p => p.Value.GetString())
+                    .FirstOrDefault(),
+                _ => null
+            };
+        } catch (System.Text.Json.JsonException) {
+            return null;
+        }
+    }
+
+    private static string? PlainText(string text) {
+        if (text.Length > MaxPlainTextBody || text.StartsWith('<')
+            || text.Contains("<html", StringComparison.OrdinalIgnoreCase) || text.Contains("<!doctype", StringComparison.OrdinalIgnoreCase)) {
+            return null;
+        }
+        var stack = text.IndexOf("   at ", StringComparison.Ordinal);
+        return stack >= 0 ? text[..stack] : text;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex BearerPattern = new(
+        @"(?i)\bbearer\s+\S+", System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly System.Text.RegularExpressions.Regex JwtPattern = new(
+        @"\beyJ[\w-]+\.[\w-]+\.[\w-]*", System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly System.Text.RegularExpressions.Regex LongTokenPattern = new(
+        @"[A-Za-z0-9+/=_-]{40,}", System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly System.Text.RegularExpressions.Regex AssignmentPattern = new(
+        """(?<key>[A-Za-z_][A-Za-z0-9_-]*)(?<sep>"?\s*[:=]\s*"?)(?<value>[^\s",;&]+)""",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    /// <summary>Masks values of secret-like keys, bearer tokens, JWTs and long token-like runs in free text.</summary>
+    internal static string RedactText(string text) {
+        var masked = AssignmentPattern.Replace(text, m => RawApi.ApiRedactor.IsSecretName(m.Groups["key"].Value)
+            ? m.Groups["key"].Value + m.Groups["sep"].Value + RawApi.ApiRedactor.Mask
+            : m.Value);
+        masked = BearerPattern.Replace(masked, "Bearer " + RawApi.ApiRedactor.Mask);
+        masked = JwtPattern.Replace(masked, RawApi.ApiRedactor.Mask);
+        return LongTokenPattern.Replace(masked, RawApi.ApiRedactor.Mask);
+    }
+
     internal static bool IsTokenRefreshFailure(Exception ex) =>
         ex is HttpRequestException { Message: var message } &&
         message.StartsWith("Token refresh failed", StringComparison.Ordinal);

@@ -51,7 +51,7 @@ internal partial class HaloPsaMcpTools {
         IHttpContextAccessor? httpContextAccessor,
         AppConfig appConfig,
         [Description("status, ticket_type, request_type, outcome, category, priority, impact, urgency, team or lookup")] string kind,
-        [Description("category: which category list, 1-4 (for category_1..category_4; default 1)")] int? list = null,
+        [Description("category: which category list, 1-4, the same number as category_1..category_4 on tickets and actions (default 1)")] int? list = null,
         [Description("priority: only this SLA's priorities")] int? sla_id = null,
         [Description("status, outcome: only those for this ticket type")] int? ticket_type_id = null,
         [Description("lookup: the lookup list ID")] int? lookup_id = null,
@@ -173,6 +173,39 @@ internal partial class HaloPsaMcpTools {
             return ApiOutputLimiter.Render(envelope, "fields");
         }, cancellationToken);
 
+    [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
+    [Description("Get a HaloPSA outcome: its default status and email, and the action fields it shows to agents, with which are " +
+                 "mandatory and the halopsa_add_action parameter that sets each. Call before halopsa_add_action with an outcome that " +
+                 "needs fields such as a resolution category.")]
+    public static Task<string> HalopsaGetOutcome(
+        HaloPsaClientFactory clientFactory,
+        IHttpContextAccessor? httpContextAccessor,
+        AppConfig appConfig,
+        [Description("Outcome ID (halopsa_list_lookups kind=outcome)")] int id,
+        CancellationToken cancellationToken = default) =>
+        WithClient(clientFactory, httpContextAccessor, appConfig, async client => {
+            var outcome = await OutcomeFields.LoadAsync(client, id, cancellationToken).ConfigureAwait(false)
+                ?? throw new ToolInputException($"Outcome {id} couldn't be read from HaloPSA.");
+            var envelope = new JsonObject {
+                ["id"] = HaloPsaJson.Int(outcome, "id") ?? id,
+                ["outcome"] = HaloPsaJson.String(outcome, "outcome") ?? HaloPsaJson.String(outcome, "name"),
+                ["buttonname"] = HaloPsaJson.String(outcome, "buttonname"),
+                ["default_status_id"] = HaloPsaJson.Int(outcome, "newstatus"),
+                ["default_status_name"] = HaloPsaJson.String(outcome, "newstatus_name"),
+                ["sendemail"] = HaloPsaJson.Bool(outcome, "sendemail"),
+                ["hiddenfromuser"] = HaloPsaJson.Bool(outcome, "hiddenfromuser"),
+                ["note"] = "halopsa_add_action always sends new_status and sendemail, so the defaults apply only when passed.",
+                ["fields"] = new JsonArray([.. OutcomeFields.Read(outcome).Select(f => (JsonNode)new JsonObject {
+                    ["label"] = f.Label,
+                    ["action_field"] = f.ActionField,
+                    ["parameter"] = f.Parameter,
+                    ["mandatory"] = f.Mandatory,
+                    ["shown"] = f.Shown
+                })])
+            };
+            return ApiOutputLimiter.Render(envelope, "fields");
+        }, cancellationToken);
+
     private static JsonArray FormFields(IEnumerable<JsonElement> fields) =>
         new([.. fields.Select(field => {
             var info = field.TryGetProperty("fieldinfo", out var fi) && fi.ValueKind == JsonValueKind.Object ? fi : default;
@@ -183,7 +216,7 @@ internal partial class HaloPsaMcpTools {
                 ["name"] = name,
                 ["label"] = info.ValueKind == JsonValueKind.Object ? HaloPsaJson.String(info, "label") : null,
                 ["type"] = info.ValueKind == JsonValueKind.Object ? HaloPsaJson.Int(info, "type") : null,
-                ["mandatory"] = techNew == 3 || (info.ValueKind == JsonValueKind.Object && HaloPsaJson.Bool(info, "mandatory") == true),
+                ["mandatory"] = techNew == OutcomeFields.MandatoryFlag || (info.ValueKind == JsonValueKind.Object && HaloPsaJson.Bool(info, "mandatory") == true),
                 ["shown"] = techNew is null or > 0,
                 ["parameter"] = CreateTicketParameter(HaloPsaJson.Int(field, "fieldid"), name, info)
             };

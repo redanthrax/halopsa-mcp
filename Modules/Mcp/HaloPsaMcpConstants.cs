@@ -243,6 +243,7 @@ internal static class HaloPsaMcpConstants
 
     internal const string HalopsaAddActionDescription =
         "Add an action (note, time, status change) to a ticket; needs outcome_id (halopsa_list_lookups kind=outcome). " +
+        "Fields the outcome makes mandatory (halopsa_get_outcome) are checked first and set with category_1..4 or fields. " +
         "Quiet by default: hidden from the end user, sendemail=false, and the ticket keeps its current status, so a note never " +
         "reopens a closed ticket and an outcome's default status (such as a waiting status that pauses the SLA) never applies. " +
         "To close or reopen, pass that outcome and new_status_id: the ticket is read back and the result says if HaloPSA's " +

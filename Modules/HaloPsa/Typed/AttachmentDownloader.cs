@@ -42,7 +42,7 @@ internal sealed record AttachmentOptions(IReadOnlyList<string> HostPatterns, lon
     }
 }
 
-internal sealed record DownloadedFile(byte[] Content, string? ContentType);
+internal sealed record DownloadedFile(byte[] Content, string? ContentType, string? FileName = null);
 
 /// <summary>
 /// Fetches the short-lived file links HaloPSA hands out for attachments. Sends no credentials and follows no
@@ -100,7 +100,9 @@ internal sealed class AttachmentDownloader(IHttpClientFactory httpClientFactory,
                 }
                 await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
             }
-            return new DownloadedFile(buffer.ToArray(), response.Content.Headers.ContentType?.MediaType);
+            var disposition = response.Content.Headers.ContentDisposition;
+            return new DownloadedFile(buffer.ToArray(), response.Content.Headers.ContentType?.MediaType,
+                (disposition?.FileNameStar ?? disposition?.FileName)?.Trim('"'));
         }
     }
 

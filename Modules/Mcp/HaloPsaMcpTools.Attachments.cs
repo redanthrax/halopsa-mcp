@@ -91,8 +91,10 @@ internal partial class HaloPsaMcpTools {
         var meta = await client.GetAsync<JsonElement>($"/api/Attachment/{attachment_id}", cancellationToken: cancellationToken).ConfigureAwait(false);
         var link = HaloPsaJson.String(meta, "link");
         var file = await downloader.DownloadAsync(link, appConfig.HaloPsa.Url, cancellationToken).ConfigureAwait(false);
-        var name = HaloPsaJson.String(meta, "desc") is { Length: > 0 } desc ? desc
-            : HaloPsaJson.String(meta, "filename") ?? $"attachment-{attachment_id}";
+        var name = AttachmentName(meta)
+            ?? AttachmentName(await AttachmentRowAsync(client, attachment_id, cancellationToken).ConfigureAwait(false))
+            ?? (file.FileName is { Length: > 0 } served ? Path.GetFileName(served) : null)
+            ?? $"attachment-{attachment_id}";
         var type = file.ContentType is { Length: > 0 } t && t != "application/octet-stream" ? t : AttachmentData.MediaType(name);
 
         var info = new JsonObject {
@@ -116,6 +118,22 @@ internal partial class HaloPsaMcpTools {
             });
         }
         return result;
+    }
+
+    private static string? AttachmentName(JsonElement row) =>
+        HaloPsaJson.String(row, "desc") is { Length: > 0 } original ? original
+        : HaloPsaJson.String(row, "filename") is { Length: > 0 } stored ? stored
+        : null;
+
+    private static async Task<JsonElement> AttachmentRowAsync(HaloPsaClient client, int attachmentId, CancellationToken cancellationToken) {
+        try {
+            var data = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity, "/api/Attachment",
+                new Dictionary<string, string> { ["one_attachment_id"] = attachmentId.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                [], cancellationToken).ConfigureAwait(false);
+            return HaloPsaJson.Rows(data).FirstOrDefault(r => HaloPsaJson.Int(r, "id") == attachmentId);
+        } catch (HaloPsaApiException) {
+            return default;
+        }
     }
 
     private static bool IsText(string type) =>

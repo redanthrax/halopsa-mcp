@@ -84,6 +84,29 @@ public class CreateUserTests {
         Assert.Equal(0, users.Posts);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.OK, "agent", "/api/Agent/me")]
+    [InlineData(HttpStatusCode.NotFound, "end_user", "/api/Users/me")]
+    [InlineData(HttpStatusCode.Forbidden, "end_user", "/api/Users/me")]
+    public async Task Get_user_without_an_id_returns_the_signed_in_agent_or_end_user(HttpStatusCode agentStatus, string identity, string lastPath) {
+        var handler = new StubHttpHandler {
+            Responder = req => req.RequestUri!.AbsolutePath == "/api/Agent/me"
+                ? new HttpResponseMessage(agentStatus) {
+                    Content = new StringContent("""{"id":5,"name":"Ann Agent","email":"ann@example.com","agentphotodata":"x"}""", Encoding.UTF8, "application/json")
+                }
+                : new HttpResponseMessage(HttpStatusCode.OK) {
+                    Content = new StringContent("""{"id":41,"name":"Bo User","claims":[{"type":"x"}]}""", Encoding.UTF8, "application/json")
+                }
+        };
+        await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
+
+        var json = JsonElement.Parse(await HaloPsaMcpTools.HalopsaGetUser(fixture.Factory, fixture.ContextAccessor, Config));
+
+        Assert.Equal(identity, json.GetProperty("identity").GetString());
+        Assert.Equal(lastPath, handler.LastRequest!.RequestUri!.AbsolutePath);
+        Assert.False(json.GetProperty("data").TryGetProperty("agentphotodata", out _));
+    }
+
     [Fact]
     public async Task Creating_a_user_evicts_cached_user_lists_but_not_other_users() {
         var users = new FakeUsers();

@@ -1,3 +1,5 @@
+using HaloPsaMcp.Modules.HaloPsa.Models;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -19,6 +21,7 @@ namespace HaloPsaMcp.Tests;
 public sealed class OAuthFlowTests : IAsyncLifetime {
     private const string RedirectUri = "https://client.example/callback";
     private const string HaloUrl = "https://tenant.halopsa.example";
+    private const string WebhookSecret = "webhook-test-secret";
 
     private readonly string _tempDir = Path.Combine(Path.GetTempPath(), "halopsa-mcp-oauth-" + Guid.NewGuid().ToString("N"));
     private readonly Dictionary<string, string?> _priorEnv = [];
@@ -38,6 +41,8 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         SetEnv("MCP_HTTP_STATELESS", null);
         SetEnv("HALOPSA_TOKEN_STORE_BACKEND", null);
         SetEnv("HALOPSA_DPKEY_DIR", Path.Combine(_tempDir, "dp-keys"));
+        SetEnv("HALOPSA_WEBHOOK_SECRET", WebhookSecret);
+        SetEnv("HALOPSA_WEBHOOK_USERNAME", null);
 
         var halo = new StubHttpHandler { Responder = RespondAsHaloPsa };
         var config = new AppConfig {
@@ -426,5 +431,49 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
             request.Headers.Add("MCP-Protocol-Version", "2025-06-18");
         }
         return await _client.SendAsync(request);
+    }
+
+    [Fact]
+    public async Task HaloPsa_webhook_requires_its_credentials() {
+        using var anonymous = await _client.PostAsync("/webhooks/halopsa",
+            new StringContent("""{"ticket_id":42}""", Encoding.UTF8, "application/json"));
+        using var wrong = await PostWebhookAsync("""{"ticket_id":42}""", "wrong");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
+    }
+
+    [Fact]
+    public async Task HaloPsa_webhook_evicts_cached_reads_of_the_changed_ticket_only() {
+        var cache = _app!.Services.GetRequiredService<HaloPsaReadCache>();
+        var tenant = HaloPsaReadCache.TenantKey(_app.Services.GetRequiredService<HaloPsaConfig>());
+        var fetches = 0;
+        Task<int> ReadTicket42() => cache.GetOrFetchAsync(tenant, "session-1", HaloPsaCacheTier.Reference,
+            "GET /api/Tickets/42", "", [HaloPsaCacheTags.Ticket(42)], _ => Task.FromResult(++fetches), CancellationToken.None);
+
+        await ReadTicket42();
+        await ReadTicket42();
+        Assert.Equal(1, fetches);
+
+        using var otherTicket = await PostWebhookAsync("""{"ticket_id":7}""", WebhookSecret);
+        using var noTicket = await PostWebhookAsync("""{"client_id":70}""", WebhookSecret);
+        await ReadTicket42();
+        Assert.Equal(HttpStatusCode.NoContent, otherTicket.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, noTicket.StatusCode);
+        Assert.Equal(1, fetches);
+
+        using var thisTicket = await PostWebhookAsync("""[{"ticket_id":"42","client_id":70}]""", WebhookSecret);
+        await ReadTicket42();
+        Assert.Equal(HttpStatusCode.NoContent, thisTicket.StatusCode);
+        Assert.Equal(2, fetches);
+    }
+
+    private Task<HttpResponseMessage> PostWebhookAsync(string json, string password) {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/webhooks/halopsa") {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Basic",
+            Convert.ToBase64String(Encoding.UTF8.GetBytes("halopsa-mcp:" + password)));
+        return _client.SendAsync(request);
     }
 }

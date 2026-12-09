@@ -5,9 +5,15 @@ using HaloPsaMcp.Modules.HaloPsa.Services;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Typed;
 
-internal sealed record AttachmentOptions(IReadOnlyList<string> HostPatterns, long MaxBytes) {
+internal sealed record AttachmentOptions(
+    IReadOnlyList<string> HostPatterns, long MaxBytes,
+    long InlineImageBytes = AttachmentOptions.DefaultInlineImageBytes, long InlineBytes = AttachmentOptions.DefaultInlineBytes) {
     internal const string HostsEnv = "HALOPSA_ATTACHMENT_HOSTS";
     internal const string MaxBytesEnv = "HALOPSA_ATTACHMENT_MAX_BYTES";
+    internal const string InlineImageBytesEnv = "HALOPSA_ATTACHMENT_INLINE_IMAGE_BYTES";
+    internal const string InlineBytesEnv = "HALOPSA_ATTACHMENT_INLINE_BYTES";
+    internal const long DefaultInlineImageBytes = 1024 * 1024;
+    internal const long DefaultInlineBytes = 100 * 1024;
 
     /// <summary>HaloPSA serves attachment downloads from its CDN under this domain.</summary>
     internal static readonly string[] DefaultHostPatterns = ["*.haloservicedesk.com"];
@@ -25,13 +31,24 @@ internal sealed record AttachmentOptions(IReadOnlyList<string> HostPatterns, lon
             throw new InvalidOperationException(
                 $"{HostsEnv}: '{invalid}' isn't a host name or a *.domain pattern (no scheme, port or path).");
         }
-        var maxText = configuration[MaxBytesEnv];
-        var max = AttachmentData.DefaultMaxBytes;
-        if (!string.IsNullOrWhiteSpace(maxText) &&
-            (!long.TryParse(maxText, NumberStyles.Integer, CultureInfo.InvariantCulture, out max) || max < 1)) {
-            throw new InvalidOperationException($"{MaxBytesEnv} must be a positive number of bytes.");
+        var max = ReadBytes(configuration, MaxBytesEnv, AttachmentData.DefaultMaxBytes, long.MaxValue);
+        return new AttachmentOptions(
+            hosts.Count > 0 ? hosts : DefaultHostPatterns, max,
+            ReadBytes(configuration, InlineImageBytesEnv, Math.Min(DefaultInlineImageBytes, max), max),
+            ReadBytes(configuration, InlineBytesEnv, Math.Min(DefaultInlineBytes, max), max));
+    }
+
+    private static long ReadBytes(IConfiguration configuration, string name, long fallback, long max) {
+        var raw = configuration[name];
+        if (string.IsNullOrWhiteSpace(raw)) {
+            return fallback;
         }
-        return new AttachmentOptions(hosts.Count > 0 ? hosts : DefaultHostPatterns, max);
+        if (!long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) || value < 1) {
+            throw new InvalidOperationException($"{name} must be a positive number of bytes.");
+        }
+        return value <= max
+            ? value
+            : throw new InvalidOperationException($"{name} ({value}) can't be more than {MaxBytesEnv} ({max}).");
     }
 
     private static bool IsValidPattern(string pattern) {

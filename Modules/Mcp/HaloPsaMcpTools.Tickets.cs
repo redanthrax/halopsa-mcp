@@ -183,12 +183,10 @@ internal partial class HaloPsaMcpTools {
         AppConfig appConfig,
         IMessageBus bus,
         [Description("Ticket ID")] int ticket_id,
-        [Description("Most actions to return (1-100, default 20)")] int count = 20,
+        [Description("Most actions to return (1-500, default 20)")] int limit = 20,
         CancellationToken cancellationToken = default) =>
-        Invoke<ListActionsResult>(bus, appConfig, new ListActionsQuery(ticket_id, Math.Clamp(count, 1, 100)),
-            r => WithSizeWarning(
-                TrimmedJson(r.Data, ["actions", "items", "results", "data", "value"], HaloPsaMcpConstants.ActionSummaryFields),
-                HaloPsaMcpConstants.ActionsLargeResponseWarningFormat), cancellationToken);
+        Invoke<ListActionsResult>(bus, appConfig, new ListActionsQuery(ticket_id, limit),
+            r => RenderRows("actions", r, HaloPsaMcpConstants.ActionSummaryFields), cancellationToken);
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 

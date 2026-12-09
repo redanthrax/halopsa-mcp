@@ -59,7 +59,7 @@ internal static class HaloPsaPaging {
 internal static class HaloPsaJson {
     private static readonly string[] CollectionKeys = [
         "tickets", "actions", "users", "clients", "sites", "assets", "attachments", "invoices", "quotes", "items",
-        "records", "data", "results", "value"
+        "agents", "appointments", "articles", "contracts", "reports", "records", "data", "results", "value"
     ];
 
     internal static IReadOnlyList<JsonElement> Rows(JsonElement data) {

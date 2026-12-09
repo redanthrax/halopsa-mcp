@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using HaloPsaMcp.Modules.Common.Models;
@@ -15,8 +13,6 @@ namespace HaloPsaMcp.Modules.Mcp;
 /// <see cref="IMessageBus"/> to a handler in <c>Modules/HaloPsa/Handlers</c>, and renders the result.
 /// </summary>
 internal partial class HaloPsaMcpTools {
-    private const double ListSizeWarningKb = 100;
-
     private static readonly JsonSerializerOptions IndentedJsonOptions = HaloPsaMcpConstants.IndentedJsonOptions;
 
     private static async Task<string> Invoke<TResult>(
@@ -78,13 +74,6 @@ internal partial class HaloPsaMcpTools {
 
     internal static string TrimmedJson(JsonElement payload, string[] collectionKeys, string[] fields) =>
         ToJson(TrimFields(UnwrapCollectionPayload(payload, collectionKeys), fields));
-
-    internal static string WithSizeWarning(string json, CompositeFormat warning, double thresholdKb = ListSizeWarningKb) {
-        var sizeKb = Encoding.UTF8.GetByteCount(json) / 1024.0;
-        return sizeKb > thresholdKb
-            ? json + "\n\n" + string.Format(CultureInfo.InvariantCulture, warning, sizeKb)
-            : json;
-    }
 
     private static HttpContext? GetContext(IHttpContextAccessor? accessor) => accessor?.HttpContext;
 

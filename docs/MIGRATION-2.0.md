@@ -49,7 +49,15 @@ Renamed or changed beyond snake_case:
 | `halopsa_list_clients` | `count` (1-100) | `limit` (1-500, default 25); new `include_inactive` |
 | `halopsa_list_users` | `count` | `limit` (1-500, default 25); new `site_id`, `include_inactive` |
 | `halopsa_list_assets` | `count` | `limit` (1-500, default 25); new `site_id`, `user_id` |
-| `halopsa_list_actions` | `ticketId`, `count` default 10 | `ticket_id`, `count` default 20 |
+| `halopsa_list_actions` | `ticketId`, `count` (default 10) | `ticket_id`, `limit` (1-500, default 20) |
+| `halopsa_list_sites` | `clientId`, `count` (1-100) | `client_id`, `limit` (1-500, default 25) |
+| `halopsa_list_agents` | `count` (1-100) | `limit` (1-500, default 25) |
+| `halopsa_list_contracts` | `count` (1-100) | `limit` (1-500, default 25) |
+| `halopsa_list_kb_articles` | `count` (1-100) | `limit` (1-500, default 25) |
+| `halopsa_list_reports` | `count` (1-100) | `limit` (1-500, default 25); new `search` |
+| `halopsa_list_appointments` | `count` (1-100) | `limit` (1-500, default 25) |
+| `halopsa_list_projects` | `count` (1-100) | `limit` (1-500, default 25) |
+| `halopsa_list_opportunities` | `count` (1-100) | `limit` (1-500, default 25) |
 | `halopsa_add_action` | `newStatus`, `hiddenFromUser`, `outcomeId`, `ticketId`, `timeTaken` | `new_status_id`, `hidden_from_user`, `outcome_id`, `ticket_id`, `time_taken`; new `send_email`, `email_to`, `attachments`, `category_1`..`category_4`, `fields` |
 | `halopsa_update_ticket` | `statusId`; `summary` required | no status parameter (use `halopsa_add_action`, below); `summary` optional; new `team`, `category_1`..`category_4`, `impact`, `urgency` |
 | `halopsa_create_ticket` | `category`, `impact=0` for none | `category_1`; omit `impact` for none; new `user_id`, `team`, `category_2`..`category_4`, `urgency`, `custom_fields`, `attachments`, `send_email` |
@@ -58,11 +66,11 @@ Renamed or changed beyond snake_case:
 | `halopsa_whoami` | no arguments | `probe_permissions=true` runs the endpoint probes `halopsa_capabilities` ran |
 | `halopsa_db_reference` | no arguments | `domain` returns that domain's ERD |
 
-Other list tools (`halopsa_list_sites`, `halopsa_list_agents`, `halopsa_list_contracts`, `halopsa_list_kb_articles`, `halopsa_list_reports`, `halopsa_list_appointments`, `halopsa_list_projects`, `halopsa_list_opportunities`) keep `count`.
+No list tool takes `count` any more, and there is no alias: a call with `count` fails. Every list takes `limit`.
 
 ## Result shape changes
 
-- **Lists.** `halopsa_list_tickets`, `halopsa_list_clients`, `halopsa_list_users` and `halopsa_list_assets` (and the new attachment, invoice, item and quote lists) return an object instead of HaloPSA's raw response: `count`, `more_available`, a `hint` when more rows match, and the rows under a named key (`tickets`, `clients`, `users`, `assets`, ...). Rows that didn't match a filter HaloPSA ignored are dropped and counted in `dropped_by_recheck`. Lists page through HaloPSA (`pageinate=true`, at most 100 per page) up to `limit`.
+- **Lists.** Every list tool (tickets, clients, users, assets, actions, sites, agents, contracts, KB articles, reports, appointments, projects, opportunities, and the new attachment, invoice, item and quote lists) returns an object instead of HaloPSA's raw response: `count`, `more_available`, a `hint` when more rows match, and the rows under a named key (`tickets`, `clients`, `users`, `assets`, `actions`, `sites`, `agents`, `contracts`, `articles`, `reports`, `appointments`, `projects`, `opportunities`, ...). `halopsa_list_actions` no longer appends a size warning. Rows that didn't match a filter HaloPSA ignored are dropped and counted in `dropped_by_recheck`. Lists page through HaloPSA (`pageinate=true`, at most 100 per page) up to `limit`.
 - **Reports and feedback.** `halopsa_run_report` returns `report_id`, `name`, `count`, `more_available` and `rows` (the report's rows, never its HTML table); a report HaloPSA can't load is an error with HaloPSA's reason. `halopsa_list_surveys` returns `count`, `more_available` and `feedback`, newest first.
 - **Secrets are masked.** Typed results mask secret-like fields (`password`, `token`, `secret`, API keys and similar) as `[redacted]`, as the raw API tools do.
 - **Size.** Every result's text, notices included, stays under 150,000 characters, and trimmed JSON stays valid: an object keeps whole records and gets a `truncated` field; a top-level array (also after a heading line such as `Query returned N rows:`) keeps its first items and is followed by a `[truncated: showing N of M items …]` line; other text is cut with a `[truncated: …]` note.
@@ -159,11 +167,11 @@ The new values are only rendered when set, so an upgrade with your existing valu
 
 - Clients on MCP revision 2026-07-28 (`server/discover`, no sessions) and clients that use the `initialize` handshake (2025-06-18, 2025-11-25) are both served on `/mcp`; nothing to change.
 - Clients that cache the tool list should refresh it after the upgrade: names, parameters and annotations changed.
-- Saved prompts, scheduled tasks and agent instructions that name removed tools, camelCase parameters, `count` on the four paged lists, or `halopsa_update_ticket` with a status need updating.
+- Saved prompts, scheduled tasks and agent instructions that name removed tools, camelCase parameters, `count` on any list tool, or `halopsa_update_ticket` with a status need updating.
 
 ## Upgrade checklist
 
-1. Search prompts, scheduled tasks, scripts and agent instructions for the removed tool names, camelCase parameters, `statusId` on `halopsa_update_ticket` and `count` on `halopsa_list_tickets`, `halopsa_list_clients`, `halopsa_list_users` and `halopsa_list_assets`, and update them using the tables above.
+1. Search prompts, scheduled tasks, scripts and agent instructions for the removed tool names, camelCase parameters, `statusId` on `halopsa_update_ticket` and `count` on any list tool (it is `limit` everywhere), and update them using the tables above.
 2. Check `MCP_ENABLED_TOOLS`: remove or replace removed names, and make sure every listed tool's toolset is enabled (`MCP_TOOLSETS`), or the server won't start.
 3. If you use projects or opportunities, set `MCP_TOOLSETS=default,sales`; add `billing` for invoices, items and quotes.
 4. To run the workflow worker, set `HALOPSA_WORKFLOW_ENABLED=true` (Helm `halopsa.workflow.enabled`) with its settings; otherwise there's nothing to do.

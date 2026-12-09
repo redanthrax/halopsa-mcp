@@ -1,8 +1,7 @@
-using System.Globalization;
-using System.Text.Json;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Queries.KnowledgeBase;
 using HaloPsaMcp.Modules.HaloPsa.Services;
+using HaloPsaMcp.Modules.HaloPsa.Typed;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Handlers.KnowledgeBase;
 
@@ -13,15 +12,15 @@ public static class ListKbArticlesHandler {
         IHttpContextAccessor contextAccessor,
         CancellationToken cancellationToken) {
         var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
-        var queryParams = new Dictionary<string, string> {
-            ["count"] = Math.Min(query.Count, 100).ToString(CultureInfo.InvariantCulture)
-        };
+        var queryParams = new Dictionary<string, string>();
 
         if (!string.IsNullOrEmpty(query.Search)) {
             queryParams["search"] = query.Search;
         }
 
-        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.List, "/api/KBArticle", queryParams, [HaloPsaCacheTags.Collection("KBArticle")], cancellationToken).ConfigureAwait(false);
-        return new ListKbArticlesResult(result);
+        var page = await HaloPsaPaging.FetchAsync(
+            client, HaloPsaCacheTier.List, "/api/KBArticle", queryParams, query.Count, [HaloPsaCacheTags.Collection("KBArticle")], cancellationToken)
+            .ConfigureAwait(false);
+        return new ListKbArticlesResult(page.Rows, page.MoreAvailable, page.DroppedByRecheck);
     }
 }

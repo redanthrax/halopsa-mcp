@@ -2,4 +2,5 @@ using System.Text.Json;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Queries.Contracts;
 
-public record ListContractsResult(JsonElement Data);
+public record ListContractsResult(IReadOnlyList<JsonElement> Rows, bool MoreAvailable, int DroppedByRecheck)
+    : PagedListResult(Rows, MoreAvailable, DroppedByRecheck);

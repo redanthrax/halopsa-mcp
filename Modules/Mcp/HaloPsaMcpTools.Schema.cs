@@ -5,6 +5,7 @@ using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Contracts;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
+using HaloPsaMcp.Modules.HaloPsa.Typed;
 using ModelContextProtocol.Server;
 using Wolverine;
 
@@ -277,7 +278,7 @@ ORDER BY charge_hours DESC";
 
             var hoursTask = bus.InvokeAsync<ExecuteQueryResult>(new ExecuteQueryQuery(sql), cancellationToken);
             var contractsTask = bus.InvokeAsync<ListContractsResult>(
-                new ListContractsQuery(100, clientId > 0 ? clientId : null, null), cancellationToken);
+                new ListContractsQuery(HaloPsaPaging.MaxLimit, clientId > 0 ? clientId : null, null), cancellationToken);
 
             await Task.WhenAll(hoursTask, contractsTask).ConfigureAwait(false);
 
@@ -287,8 +288,8 @@ ORDER BY charge_hours DESC";
             // Build entitlement lookups: by contract_id (preferred) and by client_id (fallback).
             var entitlementByContract = new Dictionary<int, double>();
             var entitlementByClient = new Dictionary<int, double>();
-            if (contractsResult?.Data.ValueKind == JsonValueKind.Array) {
-                foreach (var c in contractsResult.Data.EnumerateArray()) {
+            if (contractsResult is not null) {
+                foreach (var c in contractsResult.Rows) {
                     var hrs = 0.0;
                     if (c.TryGetProperty("numberofunitsfree", out var u) && u.ValueKind == JsonValueKind.Number) {
                         hrs = u.GetDouble();

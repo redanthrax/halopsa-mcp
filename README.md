@@ -193,7 +193,7 @@ The ticket tools build in how HaloPSA really behaves:
 - **Status is always explicit.** `halopsa_add_action` always sends `new_status`: the ticket's current status unless you pass `new_status_id`. An outcome's default status (such as a waiting status that pauses the SLA and auto-closes the ticket) never applies on its own, and a note on a closed ticket keeps it closed.
 - **Status changes are read back.** Close or reopen with the closing or reopening outcome plus `new_status_id`. HaloPSA silently drops a status the ticket's workflow step doesn't allow, so the ticket is read back and the result reports `status.applied=false` instead of success. `halopsa_update_ticket` reads the ticket back too and lists fields HaloPSA saved differently (`not_applied`); `halopsa_create_ticket` does the same with the saved ticket it returns.
 - **Attachments are data URIs.** Files go to HaloPSA as `data:<type>;base64,…`; plain base64, which HaloPSA silently drops, is converted first.
-- **Paging and filters.** Lists page with `pageinate=true`, `page_no` and `page_size` (at most 100), stop at the first short page, and drop rows that don't match a filter HaloPSA ignored (`dropped_by_recheck`). HaloPSA ignores `user_id` on assets, so `halopsa_list_assets` narrows by the user's name and checks each asset's users.
+- **Paging and filters.** Every list tool takes `limit` (1-500) and returns `count`, `more_available` (with a `hint`) and the rows under a named key. Lists page with `pageinate=true`, `page_no` and `page_size` (at most 100), stop at the first short page, are cut to `limit` even when HaloPSA ignores the paging, and drop rows that don't match a filter HaloPSA ignored (`dropped_by_recheck`). HaloPSA ignores `user_id` on assets, so `halopsa_list_assets` narrows by the user's name and checks each asset's users.
 - **HaloPSA's reason is shown.** When HaloPSA refuses a request with a 4xx, the error includes its message (for example `POST /api/Actions failed (400): Resolution Category is mandatory`), cleaned, with secret-like values masked and cut to 300 characters. 5xx bodies, HTML and stack traces are never shown.
 - **Outcome fields.** An outcome's form can mark fields mandatory, but HaloPSA's API doesn't always enforce that, so `halopsa_add_action` sends only what you pass. When HaloPSA refuses an action for a mandatory field, the error lists the fields the outcome marks mandatory and their parameters (outcome definitions are cached as reference data).
 - **No blind retries.** Writes are never retried. HaloPSA can create a user while answering with an error, so `halopsa_create_user` reads the client's users back and reports what exists.
@@ -228,7 +228,7 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 | `halopsa_get_ticket` | R I O | One ticket's details. |
 | `halopsa_create_ticket` | W O | Create a ticket: `summary`, `details`, client/site/user, agent/team, `ticket_type_id`, priority, `category_1`..`category_4` (text), `impact`, `urgency`, `custom_fields`, `attachments`, `send_email`. |
 | `halopsa_update_ticket` | W I O | Change the fields you pass; reads the ticket back. Status changes go through `halopsa_add_action`. |
-| `halopsa_list_actions` | R I O | A ticket's actions, with each one's old and new status. |
+| `halopsa_list_actions` | R I O | A ticket's actions, with each one's old and new status; `limit` up to 500 (default 20). |
 | `halopsa_add_action` | W O | Note, time, status change, email or files on a ticket: `ticket_id`, `outcome_id`, `note`, `time_taken`, `new_status_id`, `hidden_from_user`, `send_email`, `email_to`, `attachments`, plus the outcome's fields: `category_1`..`category_4` (`new_category1..4`, text) and `fields` for other action fields (checked against HaloPSA's Actions schema). Only what you pass is sent. |
 | `halopsa_get_outcome` | R I O | An outcome's default status and email, and its action fields with which its form marks mandatory (`mandatory_on_form`; not always enforced by the API) and the `halopsa_add_action` parameter for each. |
 | `halopsa_list_lookups` | R I O | Values by `kind`: `status` (with auto-close and SLA-hold settings), `ticket_type`/`request_type`, `outcome` (with default status and email), `category` (`list` 1-4), `priority` (per SLA), `impact`, `urgency`, `team`, or `lookup` by `lookup_id`. |
@@ -243,12 +243,12 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 |------|-------------|-------------|
 | `halopsa_list_clients` | R I O | Clients; `search`, `include_inactive`, `limit`. |
 | `halopsa_get_client` | R I O | One client. |
-| `halopsa_list_sites` | R I O | A client's sites. |
+| `halopsa_list_sites` | R I O | A client's sites; `limit`. |
 | `halopsa_list_users` | R I O | End users by `client_id`, `site_id` or `search`. |
 | `halopsa_get_user` | R I O | One end user with roles; without `id`, the signed-in user's own record (`/Users/me`) with its claims. |
 | `halopsa_create_user` | W O | Create an end user for a client; refuses a duplicate email and confirms by reading back. |
-| `halopsa_list_agents` | R I O | Agents; `search`. |
-| `halopsa_list_contracts` | R I O | Client contracts with budget and usage hours. |
+| `halopsa_list_agents` | R I O | Agents; `search`, `limit`. |
+| `halopsa_list_contracts` | R I O | Client contracts with budget and usage hours; `client_id`, `search`, `limit`. |
 
 ### assets
 
@@ -267,13 +267,13 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 | `halopsa_list_timesheet_events` | R I O | Time entries for a UTC date range (`start_date`, `end_date`, optional `agent_id`). |
 | `halopsa_upsert_timesheet_event` | W O | Create (`id=0`) or update a time entry (`ticket_id`, `agent_id`, `start_date`, `end_date`, `time_taken`, `note`, `subject`, `client_id`, `site_id`). |
 | `halopsa_delete_timesheet_event` | W D I O | Delete a time entry. |
-| `halopsa_list_appointments` | R I O | Appointments by `agent_id` and a UTC date range. |
+| `halopsa_list_appointments` | R I O | Appointments by `agent_id` and a UTC date range; `limit`. |
 
 ### kb
 
 | Tool | Annotations | Description |
 |------|-------------|-------------|
-| `halopsa_list_kb_articles` | R I O | Knowledge base articles; `search`. |
+| `halopsa_list_kb_articles` | R I O | Knowledge base articles; `search`, `limit`. |
 | `halopsa_get_kb_article` | R I O | One article. |
 
 ### reporting
@@ -287,7 +287,7 @@ The server ships an offline dump of the reporting database schema in `schema/cat
 | `halopsa_db_catalog` | R I | Browse the schema catalog: domains (no arguments), tables (`domain`, `search`), one table's columns and foreign keys (`table`, `column_search`), or tables and columns matching `search`. |
 | `halopsa_db_reference` | R I | The reference guide (`schema/reference.md`), or with `domain` that domain's Mermaid ERD. |
 | `halopsa_get_contract_utilisation` | R I O | Agreement hours charged per client and contract for a UTC date range, with entitlement and overage. |
-| `halopsa_list_reports` | R I O | Saved report definitions. |
+| `halopsa_list_reports` | R I O | Saved report definitions; `search`, `limit`. |
 | `halopsa_get_report_definition` | R I O | A report's parameters, SQL and layout. |
 | `halopsa_run_report` | R I O | Run a saved report (`GET /Report/{id}?loadreport=true`) and return its rows; `start_date`/`end_date` set the reporting period, also `reporting_period`, `client_id`, `limit` up to 500. |
 | `halopsa_list_surveys` | R I O | Customer satisfaction feedback (`/Feedback`), newest first; optional `ticket_id`, `limit` up to 500. |
@@ -296,8 +296,8 @@ The server ships an offline dump of the reporting database schema in `schema/cat
 
 | Tool | Annotations | Description |
 |------|-------------|-------------|
-| `halopsa_list_projects` | R I O | Projects from the reporting database (`client_id`, `search`, `open_only`). |
-| `halopsa_list_opportunities` | R I O | Sales opportunities. |
+| `halopsa_list_projects` | R I O | Projects from the reporting database (`client_id`, `search`, `open_only`, `limit`). |
+| `halopsa_list_opportunities` | R I O | Sales opportunities by `client_id` or `search`; `limit`. |
 | `halopsa_list_quotes` | R I O | Quotes by `client_id`, `ticket_id`, `open_only` or `search` (also in `billing`). |
 | `halopsa_get_quote` | R I O | One quote with its lines (also in `billing`). |
 

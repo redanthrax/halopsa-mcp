@@ -2,4 +2,5 @@ using System.Text.Json;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
 
-public record ListActionsResult(JsonElement Data);
+public record ListActionsResult(IReadOnlyList<JsonElement> Rows, bool MoreAvailable, int DroppedByRecheck)
+    : PagedListResult(Rows, MoreAvailable, DroppedByRecheck);

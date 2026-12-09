@@ -4,6 +4,7 @@ using System.Text.Json;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Projects;
 using HaloPsaMcp.Modules.HaloPsa.Services;
+using HaloPsaMcp.Modules.HaloPsa.Typed;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Handlers.Projects;
 
@@ -31,21 +32,19 @@ public static class ListProjectsHandler {
         var queryResult = await client.CachedAsync(
             HaloPsaCacheTier.List, "sql:projects", sql, [HaloPsaCacheTags.Tickets],
             ct => client.ExecuteQueryAsync(sql, ct), cancellationToken).ConfigureAwait(false);
-        var json = JsonSerializer.SerializeToElement(new {
-            count = queryResult.Rows.Count,
-            source = "FAULTS via REQUESTTYPE.RTIsProject = 1",
-            openOnly = query.OpenOnly,
-            rows = queryResult.Rows,
-        });
-        return new ListProjectsResult(json);
+        var limit = Limit(query);
+        var rows = queryResult.Rows.Select(r => JsonSerializer.SerializeToElement(r)).ToList();
+        return new ListProjectsResult([.. rows.Take(limit)], rows.Count > limit, 0);
     }
+
+    private static int Limit(ListProjectsQuery query) => Math.Clamp(query.Count, 1, HaloPsaPaging.MaxLimit);
 
     /// <summary>
     /// Build the SELECT sent to /api/Report. Public for unit testing the
     /// "must use RTIsProject and never the legacy Requesttype column" invariant.
     /// </summary>
     public static string BuildSql(ListProjectsQuery query) {
-        var count = Math.Clamp(query.Count, 1, 100);
+        var count = Limit(query) + 1;
         var sb = new StringBuilder(512);
         sb.Append(CultureInfo.InvariantCulture, $"SELECT TOP {count} ");
         sb.Append("f.Faultid, f.Symptom, f.Status, f.Areaint AS client_id, ");

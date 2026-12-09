@@ -11,7 +11,6 @@ internal sealed class McpToolLimits {
     internal const int MaxCallTimeoutSeconds = 230;
     internal const int HaloPsaRequestTimeoutSeconds = 60;
     internal const int MaxResultChars = ApiOutputLimiter.MaxChars;
-    private const int MinBlockChars = 500;
 
     internal static readonly McpToolLimits Default = new();
 
@@ -40,13 +39,18 @@ internal sealed class McpToolLimits {
 
     /// <summary>Keeps the text blocks of a result within <see cref="MaxResultChars"/> together.</summary>
     internal static void LimitText(CallToolResult result, int maxChars = MaxResultChars) {
-        var used = 0;
-        foreach (var block in result.Content.OfType<TextContentBlock>()) {
-            var text = block.Text ?? "";
-            if (text.Length > Math.Max(maxChars - used, MinBlockChars)) {
-                block.Text = text = ApiOutputLimiter.LimitText(text, Math.Max(maxChars - used, MinBlockChars));
-            }
-            used += text.Length;
+        var blocks = result.Content.OfType<TextContentBlock>().ToList();
+        var total = blocks.Sum(b => b.Text?.Length ?? 0);
+        if (total <= maxChars) {
+            return;
+        }
+        var largest = blocks.MaxBy(b => b.Text?.Length ?? 0)!;
+        var others = total - (largest.Text?.Length ?? 0);
+        largest.Text = ApiOutputLimiter.LimitText(largest.Text ?? "", Math.Max(0, maxChars - others));
+        var used = largest.Text.Length;
+        foreach (var block in blocks.Where(b => b != largest)) {
+            block.Text = ApiOutputLimiter.LimitText(block.Text ?? "", Math.Max(0, maxChars - used));
+            used += block.Text.Length;
         }
     }
 }

@@ -99,7 +99,8 @@ internal partial class HaloPsaMcpTools {
     }
 
     [McpServerTool(Name = CacheWebhookSetup.SetupToolName, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = true)]
-    [Description("Check, create or repair the HaloPSA webhook that evicts this server's read cache when data changes in HaloPSA. " +
+    [Description("Check, create or repair the HaloPSA webhook that evicts this server's read cache when data changes in HaloPSA " +
+                 "and fills the event inbox (halopsa_events_list). " +
                  "Without confirm it only previews what it would create or change. With confirm=true it applies it. " +
                  "Needs the admin:webhooks permission on the server's HaloPSA API application and an agent allowed to manage webhooks; " +
                  "if either is missing it says so instead.")]

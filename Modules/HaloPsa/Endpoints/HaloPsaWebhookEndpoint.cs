@@ -3,7 +3,9 @@ using System.Security.Cryptography;
 using System.Text;
 using HaloPsaMcp.Modules.Common.Security;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
+using HaloPsaMcp.Modules.HaloPsa.Events;
 using HaloPsaMcp.Modules.HaloPsa.Models;
+using HaloPsaMcp.Modules.Mcp;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Endpoints;
 
@@ -30,7 +32,8 @@ internal static class HaloPsaWebhookEndpoint {
     }
 
     private static async Task<IResult> HandleAsync(
-        HttpContext http, HaloPsaReadCache cache, HaloPsaConfig config, ILoggerFactory loggerFactory) {
+        HttpContext http, HaloPsaReadCache cache, HaloPsaConfig config, ILoggerFactory loggerFactory,
+        IEventInbox inbox, EventInboxMetrics metrics, McpToolsets toolsets) {
         var logger = loggerFactory.CreateLogger(typeof(HaloPsaWebhookEndpoint));
         if (!IsAuthorized(http.Request.Headers.Authorization.ToString())) {
             logger.LogWarning("HaloPSA webhook rejected — bad credentials | ip={Ip}",
@@ -46,10 +49,31 @@ internal static class HaloPsaWebhookEndpoint {
             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
 
-        var (records, tenantWide) = await EvictAsync(cache, HaloPsaReadCache.TenantKey(config), body, http.RequestAborted).ConfigureAwait(false);
+        var tenant = HaloPsaReadCache.TenantKey(config);
+        var (records, tenantWide) = await EvictAsync(cache, tenant, body, http.RequestAborted).ConfigureAwait(false);
         logger.LogInformation("HaloPSA webhook | records={Records} tenantWide={TenantWide}",
             records.Count == 0 ? "none" : string.Join(",", records), tenantWide);
+        if (toolsets.EnabledToolsets.Contains(McpToolsets.Events)) {
+            await AppendToInboxAsync(inbox, metrics, logger, tenant, body, http.RequestAborted).ConfigureAwait(false);
+        }
         return Results.NoContent();
+    }
+
+    internal static async Task AppendToInboxAsync(
+        IEventInbox inbox, EventInboxMetrics metrics, ILogger logger, string tenant, byte[] body, CancellationToken cancellationToken) {
+        var deliveries = EventInboxDeliveries.Parse(body);
+        if (deliveries.Count == 0) {
+            return;
+        }
+        try {
+            var result = await inbox.AppendAsync(tenant, deliveries, cancellationToken).ConfigureAwait(false);
+            metrics.Record(result);
+            logger.EventsAppended(result.Added, result.Deduped, result.Trimmed);
+        } catch (Exception ex) when (ex is not OperationCanceledException) {
+            // The delivery already evicted the cache; failing it would only make HaloPSA retry the eviction.
+            metrics.Failure();
+            logger.EventAppendFailed(ex.GetType().Name);
+        }
     }
 
     internal static async Task<(List<WebhookRecord> Records, bool TenantWide)> EvictAsync(

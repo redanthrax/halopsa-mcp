@@ -73,6 +73,22 @@ public class McpToolsetsTests {
         Assert.False(toolsets.IsAllowed("halopsa_get_login_url"));
     }
 
+    [Fact]
+    public void Events_join_the_defaults_only_with_the_webhook_receiver() {
+        static McpToolsets WithReceiver(string? toolsets) =>
+            McpToolsets.FromConfiguration(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> {
+                [McpToolsets.ToolsetsEnv] = toolsets
+            }).Build(), webhookReceiver: true);
+
+        Assert.False(Parse().IsAllowed("halopsa_events_list"));
+        Assert.True(Parse("default,events").IsAllowed("halopsa_events_claim"));
+        Assert.True(WithReceiver(null).IsAllowed("halopsa_events_list"));
+        Assert.True(WithReceiver("default").IsAllowed("halopsa_events_complete"));
+        Assert.False(WithReceiver("core").IsAllowed("halopsa_events_list"));
+        Assert.False(McpToolsets.IsWrite("halopsa_events_claim"));
+        Assert.False(McpToolsets.IsWrite("halopsa_events_complete"));
+    }
+
     [Theory]
     [InlineData("default,billing", "halopsa_list_invoices", true)]
     [InlineData("default,billing", "halopsa_list_quotes", true)]

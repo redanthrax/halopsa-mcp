@@ -47,6 +47,7 @@ internal static class HostingSetup {
     /// for the caller to add its transport.
     /// </summary>
     public static IMcpServerBuilder AddHaloPsaMcpCore(this WebApplicationBuilder builder, AppConfig appConfig, McpHostMode mode) {
+        McpRuntime.HostMode = mode;
         builder.Services.AddSingleton(appConfig);
         builder.Services.AddAllModules(builder.Configuration);
         builder.Services.AddHttpClient();
@@ -96,7 +97,6 @@ internal static class HostingSetup {
         // to the static Handle methods in Modules/HaloPsa/Handlers.
         builder.Host.UseWolverine(WolverineConfiguration.Configure);
 
-        McpRuntime.HostMode = mode;
         builder.Services.AddMcpSessionInstructions();
         return builder.Services.AddMcpServer()
             .WithTools<HaloPsaMcpTools>()

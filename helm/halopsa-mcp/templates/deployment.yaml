@@ -90,6 +90,12 @@ spec:
           value: {{ .Values.halopsa.cache.memoryLimitMb | int | quote }}
         - name: HALOPSA_CACHE_WEBHOOK_TTL_SECONDS
           value: {{ .Values.halopsa.cache.webhookTtlSeconds | int | quote }}
+        - name: HALOPSA_EVENTS_RETENTION_HOURS
+          value: {{ .Values.halopsa.events.retentionHours | int | quote }}
+        - name: HALOPSA_EVENTS_MAX
+          value: {{ .Values.halopsa.events.max | int | quote }}
+        - name: HALOPSA_EVENTS_CLAIM_TIMEOUT_MINUTES
+          value: {{ .Values.halopsa.events.claimTimeoutMinutes | int | quote }}
         - name: HALOPSA_DPKEY_DIR
           value: {{ .Values.halopsa.dpKeyDir | quote }}
         - name: LOG_FORMAT

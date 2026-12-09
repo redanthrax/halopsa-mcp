@@ -19,9 +19,10 @@ internal sealed class McpToolsets {
     internal const string Reporting = "reporting";
     internal const string Sales = "sales";
     internal const string Billing = "billing";
+    internal const string Events = "events";
 
     internal static readonly string[] Defaults = [Core, Api, Tickets, Crm, Assets, Time, Kb, Reporting];
-    internal static readonly string[] OptIn = [Sales, Billing];
+    internal static readonly string[] OptIn = [Events, Sales, Billing];
     internal static readonly string[] All = [.. Defaults, .. OptIn];
 
     internal static readonly IReadOnlyDictionary<string, McpToolInfo> Tools = BuildTools();
@@ -43,17 +44,20 @@ internal sealed class McpToolsets {
 
     internal static bool IsWrite(string toolName) => Tools.TryGetValue(toolName, out var info) && info.Writes;
 
-    internal static McpToolsets FromConfiguration(IConfiguration configuration) {
+    /// <summary>The default toolsets; <see cref="Events"/> joins them when HaloPSA can deliver webhooks here.</summary>
+    internal static string[] DefaultsFor(bool webhookReceiver) => webhookReceiver ? [.. Defaults, Events] : Defaults;
+
+    internal static McpToolsets FromConfiguration(IConfiguration configuration, bool webhookReceiver = false) {
         ArgumentNullException.ThrowIfNull(configuration);
-        var toolsets = ParseToolsets(configuration[ToolsetsEnv]);
+        var toolsets = ParseToolsets(configuration[ToolsetsEnv], DefaultsFor(webhookReceiver));
         var enabled = ParseEnabledTools(configuration[EnabledToolsEnv], toolsets);
         return new McpToolsets(toolsets, enabled);
     }
 
-    private static HashSet<string> ParseToolsets(string? raw) {
+    private static HashSet<string> ParseToolsets(string? raw, string[] defaults) {
         var names = (raw ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (names.Length == 0) {
-            return [.. Defaults];
+            return [.. defaults];
         }
         var result = new HashSet<string>(StringComparer.Ordinal);
         foreach (var name in names.Select(n => n.ToLowerInvariant())) {
@@ -62,7 +66,7 @@ internal sealed class McpToolsets {
                     result.UnionWith(All);
                     break;
                 case "default":
-                    result.UnionWith(Defaults);
+                    result.UnionWith(defaults);
                     break;
                 default:
                     if (!All.Contains(name, StringComparer.Ordinal)) {
@@ -144,6 +148,7 @@ internal sealed class McpToolsets {
             "list_reports", "get_report_definition", "run_report", "list_surveys");
         Add(Sales, false, "list_projects", "list_opportunities");
         Add(Billing, false, "list_invoices", "get_invoice", "list_items");
+        Add(Events, false, "events_list", "events_claim", "events_complete");
         foreach (var quoteTool in new[] { "halopsa_list_quotes", "halopsa_get_quote" }) {
             tools[quoteTool] = new McpToolInfo([Sales, Billing], false);
         }

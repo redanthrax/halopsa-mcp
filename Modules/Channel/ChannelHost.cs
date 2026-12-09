@@ -48,7 +48,7 @@ internal static class ChannelHost {
         services.AddSingleton(TimeProvider.System);
         var ready = new ChannelSessionReady();
         services.AddSingleton(ready);
-        services.AddSingleton(new ChannelCursorStore(Path.Combine(options.DataDir, "cursor.json")));
+        services.AddSingleton(new ChannelCursorStore(Path.Join(options.DataDir, "cursor.json")));
         services.AddSingleton<ITokenCache>(_ => new ChannelTokenCache(options.DataDir));
         services.AddSingleton<IChannelSink, McpServerChannelSink>();
         services.AddSingleton<ChannelSignIn>();

@@ -14,12 +14,12 @@ internal sealed class ChannelTokenCache : ITokenCache, IDisposable {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     internal ChannelTokenCache(string dataDir) {
-        var keyDir = Path.Combine(dataDir, "dp-keys");
+        var keyDir = Path.Join(dataDir, "dp-keys");
         Directory.CreateDirectory(keyDir);
         UnixFilePermissions.TrySetDirectoryUserOnly(dataDir);
         UnixFilePermissions.TrySetDirectoryUserOnly(keyDir);
         _protector = DataProtectionProvider.Create(new DirectoryInfo(keyDir)).CreateProtector(Purpose);
-        _path = Path.Combine(dataDir, "tokens.bin");
+        _path = Path.Join(dataDir, "tokens.bin");
     }
 
     public void Dispose() => _gate.Dispose();

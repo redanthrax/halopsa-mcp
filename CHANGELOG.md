@@ -5,6 +5,15 @@ All notable changes to this project are documented here. Version numbers match [
 ## [Unreleased]
 
 ### Added
+- Toolsets: `MCP_TOOLSETS` picks which groups of tools a deployment offers: `core`, `api`, `tickets`, `crm`, `assets`, `time`, `kb` and `reporting` by default, plus opt-in `sales` and `billing` (`default,billing`, or `all`). `MCP_ENABLED_TOOLS` narrows the selection further. An unknown toolset, an unknown or removed tool name, or a tool whose toolset isn't enabled stops the server at startup
+- `halopsa_list_lookups`: status (with auto-close and SLA-hold settings), ticket type, outcome (with its default status and email), category lists 1-4, priority (per SLA), impact, urgency, team, or any lookup list by id, in one tool
+- `halopsa_get_ticket_type`: a ticket type's agent new-ticket form, with each field's label, type, whether it's mandatory, which `halopsa_create_ticket` parameter sets it, choice values, expanded field groups and category restrictions
+- Attachments: `halopsa_list_attachments` (rows for other tickets are dropped), `halopsa_upload_attachment` and `halopsa_download_attachment`. Downloads follow HaloPSA's short-lived link without credentials, over HTTPS on the HaloPSA host or `HALOPSA_ATTACHMENT_HOSTS` (default `*.haloservicedesk.com`), refuse redirects and stop at `HALOPSA_ATTACHMENT_MAX_BYTES` (default 10 MB); images come back as images, text as text and other files as embedded resources. `halopsa_create_ticket` and `halopsa_add_action` take `attachments` too
+- `halopsa_get_user` (an end user with roles, or without `id` the signed-in user's `/Users/me` record) and `halopsa_create_user`, which refuses a duplicate email and decides the outcome by reading the client's users back, because HaloPSA can create a user while answering with an error; it never retries
+- Read-only `billing` toolset (opt-in): `halopsa_list_invoices`, `halopsa_get_invoice`, `halopsa_list_items`, and `halopsa_list_quotes` / `halopsa_get_quote`, which the opt-in `sales` toolset also offers
+- `halopsa_create_ticket` takes `user_id`, `team`, `category_2`..`category_4`, `urgency` and `custom_fields`; `halopsa_update_ticket` takes `team`, `category_1`..`category_4`, `impact` and `urgency`, and `summary` is optional
+- Every tool carries MCP annotations (read-only, destructive, idempotent, open-world)
+- The session instructions describe the write semantics below, and say so when the server is read-only
 - `halopsa_setup_cache_webhook` creates or repairs the HaloPSA webhook that evicts the read cache (preview first, `confirm=true` to apply; needs `admin:webhooks` on the API application), and `halopsa_auth_status` reports its state under `cache_webhook`, including why it can't be set up
 - HaloPSA webhooks can evict cached reads: with `HALOPSA_WEBHOOK_SECRET` set, `POST /webhooks/halopsa` (Basic auth, HTTP mode) evicts the ticket named by the delivery (`content.ticket_id`, or `object_id` for ticket events), or every non-reference entry when there's none, so changes made in HaloPSA don't wait for a TTL
 - HaloPSA read responses are cached (`Microsoft.Extensions.Caching.Hybrid`), in process by default and in Redis with `HALOPSA_CACHE=redis`. Tiers with their own TTLs: reference data (15 min, the only tier on by default), single records (60 s), lists and report runs (30 s) and `halopsa_query` SQL (opt-in). Entries are keyed per tenant and sign-in session, so one user's cached data is never served to another. Writes evict what they change for every user, across replicas in `redis` mode. In Redis, keys are SHA-256 hashes and values are encrypted with DataProtection. Cached results say so with `cached_at`, and the new `halopsa_clear_cache` tool fetches fresh data. `HALOPSA_CACHE=off` restores uncached reads. Settings: `HALOPSA_CACHE`, `HALOPSA_CACHE_TIERS`, `HALOPSA_CACHE_<TIER>_TTL_SECONDS`, `HALOPSA_CACHE_MAX_ENTRY_BYTES`, `HALOPSA_CACHE_MEMORY_LIMIT_MB`, and `halopsa.cache.*` in the Helm chart
@@ -18,10 +27,40 @@ All notable changes to this project are documented here. Version numbers match [
 - A risk-tier write policy for the raw API tools: reads, redacted sensitive reads and plain writes run; side-effect operations, and writes whose body sets a send flag such as `sendemail`, `sendack` or `emailto*`, need a two-step confirmation (a dry run with a 5-minute, single-use token bound to the request and session, then the same call with `confirm=true`); admin operations and DELETEs are off unless `HALOPSA_API_ALLOW_ADMIN` or `HALOPSA_API_ALLOW_DELETE` is `true`, then need confirmation; blocked operations, now including every `/Application` method, open only to an explicit `HALOPSA_API_ALLOW` pattern. `HALOPSA_API_MAX_TIER`, `HALOPSA_READ_ONLY`, `HALOPSA_API_ALLOW` and `HALOPSA_API_DENY` tune it; invalid values stop the server at startup. Every raw API write is logged with operation, tier, record id and outcome, never the body
 
 ### Removed
+- **BREAKING:** Tools renamed, folded or removed, with no aliases. A removed name in `MCP_ENABLED_TOOLS` now stops the server at startup:
+
+  | Removed | Use instead |
+  |---------|-------------|
+  | `halopsa_get_login_url` | `halopsa_auth_status` (`login_url`) |
+  | `halopsa_capabilities` | `halopsa_whoami` with `probe_permissions=true` |
+  | `halopsa_get_outcomes` | `halopsa_list_lookups` with `kind=outcome` |
+  | `halopsa_list_statuses` | `halopsa_list_lookups` with `kind=status` |
+  | `halopsa_list_request_types` | `halopsa_list_lookups` with `kind=ticket_type`; `halopsa_get_ticket_type` for one type's fields |
+  | `halopsa_db_domains` | `halopsa_db_catalog` with no arguments |
+  | `halopsa_db_tables` | `halopsa_db_catalog` with `domain` and/or `search` |
+  | `halopsa_db_columns` | `halopsa_db_catalog` with `table` (and `column_search`) |
+  | `halopsa_db_search` | `halopsa_db_catalog` with `search` |
+  | `halopsa_db_erd` | `halopsa_db_reference` with `domain` |
+  | `halopsa_update_ticket` `statusId` | `halopsa_add_action` with an outcome and `new_status_id` |
+  | `halopsa_add_action` `newStatus`, `hiddenFromUser`, `outcomeId`, `ticketId`, `timeTaken` | `new_status_id`, `hidden_from_user`, `outcome_id`, `ticket_id`, `time_taken` |
+  | `halopsa_list_tickets` `count`, `status` | `limit`, `status_id` |
+
 - **BREAKING:** `halopsa_api_call` is gone, with no alias. Use `halopsa_api_get` for reads and `halopsa_api_invoke` for writes; the old path guard, SQL guard and `/api/Report` write refusal carry over, and PUT, which HaloPSA's API doesn't have, is no longer accepted
 
 ### Changed
+- **BREAKING:** Ticket writes follow HaloPSA's real behaviour. `halopsa_add_action` always sends `sendemail` (false unless `send_email=true` or `email_to` is given; `hiddenfromuser` never stopped an outcome's email) and always sends `new_status`: the ticket's current status unless `new_status_id` is given, so an outcome's default status no longer applies silently and a note on a closed ticket keeps it closed. `dont_do_rules` is no longer sent, so tenant rules run. Status changes are read back and reported (`status.applied`) when HaloPSA's workflow keeps the old status. `halopsa_create_ticket` sends `sendack:false` unless `send_email=true`
+- **BREAKING:** `halopsa_update_ticket` no longer sets the status (close or reopen with `halopsa_add_action`, an outcome and `new_status_id`), sends only the fields you pass, and reads the ticket back to list fields HaloPSA didn't apply (`not_applied`). `halopsa_create_ticket` lists fields the saved ticket doesn't match, and a 400 points at `halopsa_get_ticket_type`
+- **BREAKING:** Tool parameters are snake_case everywhere (`client_id`, `ticket_id`, `outcome_id`, `time_taken`, `start_date`, ...) and optional ids are omitted rather than passed as 0
+- **BREAKING:** `halopsa_list_tickets`, `halopsa_list_clients`, `halopsa_list_users` and `halopsa_list_assets` take `limit` (up to 500) instead of `count` and page with `pageinate=true`, `page_no` and `page_size` (at most 100), stopping at the first short page. Rows that don't match a filter HaloPSA ignored are dropped and counted (`dropped_by_recheck`). `halopsa_list_assets` with `user_id` narrows by the user's name and checks each asset's users, because HaloPSA ignores `user_id` on assets. List results are an object with `count`, `more_available` and the rows
+- **BREAKING:** `halopsa_whoami` takes `probe_permissions=true` to run the endpoint probes `halopsa_capabilities` ran; `halopsa_auth_status` returns the login URL `halopsa_get_login_url` returned
+- **BREAKING:** `halopsa_db_catalog` replaces the four schema browsing tools, and `halopsa_db_reference` with `domain` returns that domain's ERD
+- **BREAKING:** `halopsa_list_projects` and `halopsa_list_opportunities` are in the opt-in `sales` toolset, so they're off by default
+- `HALOPSA_READ_ONLY=true` now also refuses the typed write tools and applying `halopsa_setup_cache_webhook`
+- Typed results mask secret-like fields like the raw API tools do and are trimmed to the same size budget
 - `scripts/local-mcp.sh` can run several instances at once (Claude Desktop starts one for chats and another for Cowork and Code sessions; the second failed on the fixed container name), and passes `HALOPSA_CACHE_*` settings from `.env`. The README has a macOS / Claude Desktop setup
+
+### Fixed
+- `MCP_ENABLED_TOOLS` refused calls to other tools but still listed them in `tools/list`; the toolset and allowlist filter now applies after the tools are registered
 
 
 ## [1.0.37] - 2026-12-08

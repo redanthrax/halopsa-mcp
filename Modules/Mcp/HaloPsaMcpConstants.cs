@@ -26,15 +26,15 @@ internal static class HaloPsaMcpConstants
         "status_id", "status", "priority_id", "priority",
         "client_id", "client_name", "site_id", "site_name",
         "agent_id", "agent", "user_id", "user_name",
-        "requesttype", "category_1", "category_2", "category_3",
+        "requesttype", "tickettype_id", "category_1", "category_2", "category_3",
         "dateoccurred", "datecreated", "datelogged", "datecleared",
         "sla_id", "team"
     ];
 
     internal static readonly string[] ActionSummaryFields = [
-        "id", "faultid", "actoutcome", "who", "whe_", "whodid",
-        "note", "emailfrom", "emailto", "timetaken",
-        "outcome", "actiontype", "isimportant"
+        "id", "faultid", "ticket_id", "actoutcome", "who", "whe_", "datetime", "whodid",
+        "note", "emailfrom", "emailto", "timetaken", "hiddenfromuser",
+        "outcome", "outcome_id", "old_status", "new_status", "new_status_name", "actiontype", "isimportant"
     ];
 
     internal static readonly string[] TicketDetailFields = [
@@ -42,7 +42,7 @@ internal static class HaloPsaMcpConstants
         "status_id", "status", "priority_id", "priority",
         "client_id", "client_name", "site_id", "site_name",
         "agent_id", "agent", "user_id", "user_name",
-        "requesttype", "category_1", "category_2", "category_3",
+        "requesttype", "tickettype_id", "category_1", "category_2", "category_3", "category_4",
         "dateoccurred", "datecreated", "datelogged", "datecleared",
         "sla_id", "team", "impact", "urgency",
         "deadlinedate", "startdate", "targetdate",
@@ -52,7 +52,8 @@ internal static class HaloPsaMcpConstants
     ];
 
     internal static readonly string[] OutcomeSummaryFields = [
-        "id", "outcome", "buttonname", "name", "colour", "timetaken", "isdefault"
+        "id", "outcome", "buttonname", "name", "colour", "timetaken", "isdefault",
+        "newstatus", "newstatus_name", "sendemail", "hiddenfromuser", "defaultnote"
     ];
 
     internal static string GetLoginUrl(AppConfig appConfig) =>
@@ -88,9 +89,9 @@ internal static class HaloPsaMcpConstants
             var hits = catalog.Search(bad, 8);
             var tableHits = hits.Where(h => h.MatchType == "table").Select(h => h.Table).Distinct().Take(5).ToList();
             if (tableHits.Count > 0) {
-                return $"\ndid_you_mean_table={string.Join(",", tableHits)}\nhint=Call halopsa_db_search('{bad}') or halopsa_db_tables(search='{bad}') to find the right table.";
+                return $"\ndid_you_mean_table={string.Join(",", tableHits)}\nhint=Call halopsa_db_catalog(search='{bad}') to find the right table.";
             }
-            return $"\nhint=Table '{bad}' not in catalog. Call halopsa_db_search('{bad}') to find similar names.";
+            return $"\nhint=Table '{bad}' not in catalog. Call halopsa_db_catalog(search='{bad}') to find similar names.";
         }
 
         var colMatch = InvalidColumnRegex.Match(errorMessage);
@@ -123,10 +124,10 @@ internal static class HaloPsaMcpConstants
 
         if (suggestions.Count == 0) {
             var checkedHint = tablesChecked.Count > 0 ? $" Checked tables: {string.Join(",", tablesChecked)}." : "";
-            return $"\nhint=Column '{badCol}' not found.{checkedHint} Call halopsa_db_columns('<table>') to list the real columns, or halopsa_db_search('{badCol}') to find it elsewhere.";
+            return $"\nhint=Column '{badCol}' not found.{checkedHint} Call halopsa_db_catalog(table='<table>') to list the real columns, or halopsa_db_catalog(search='{badCol}') to find it elsewhere.";
         }
 
-        return $"\ndid_you_mean={string.Join(",", suggestions.Take(5))}\nhint=Use one of the suggested columns or call halopsa_db_columns('<table>') to see the full list.";
+        return $"\ndid_you_mean={string.Join(",", suggestions.Take(5))}\nhint=Use one of the suggested columns or call halopsa_db_catalog(table='<table>') to see the full list.";
     }
 
     /// <summary>
@@ -182,11 +183,11 @@ internal static class HaloPsaMcpConstants
     internal const string HalopsaQueryDescription = $"""
         PREFERRED TOOL for all HaloPSA data questions: ticket counts, filtering, aggregation, reports, client lookups, agent stats, status breakdowns, satisfaction surveys, timesheet hours, and date-based analysis. Executes a SQL SELECT query against the HaloPSA reporting database.
 
-        REQUIRED: if you do not already have the exact column name from THIS conversation, call halopsa_get_schema (cheat sheet + status IDs) or halopsa_db_columns(table) BEFORE writing SQL. Do NOT guess column names from memory — HaloPSA columns use unusual casing (e.g. Status, FDeleted, Areaint, Assignedtoint, dateoccured) and a wrong guess wastes a round trip.
+        REQUIRED: if you do not already have the exact column name from THIS conversation, call halopsa_get_schema (cheat sheet + status IDs) or halopsa_db_catalog(table=...) BEFORE writing SQL. Do NOT guess column names from memory — HaloPSA columns use unusual casing (e.g. Status, FDeleted, Areaint, Assignedtoint, dateoccured) and a wrong guess wastes a round trip.
 
         QUICK FACTS for the FAULTS (tickets) table: open tickets filter = `FDeleted='False' AND Status NOT IN (8,9)`; closed = Status=9; cancelled = Status=8; client FK = Areaint -> AREA.Aarea; site FK = sitenumber -> SITE.Ssitenum; assigned agent = Assignedtoint -> UNAME.Unum; created date = datecreated; closed date = datecleared (NOT Closeddate); request type = RequestTypeNew -> REQUESTTYPE.RTid (NEVER use the legacy `Requesttype` column — it is unreliably populated). For projects, join REQUESTTYPE on RTIsProject = 1; for opportunities, RTIsOpportunity = 1.
 
-        WORKFLOW for unfamiliar fields: when you don't know which table or column holds a concept, call halopsa_db_search BEFORE writing information_schema queries (e.g. db_search('elapsed'), db_search('contract hours')). For canonical joins or cross-domain mapping, call halopsa_db_reference. For visual ERD of one domain, call halopsa_db_erd.
+        WORKFLOW for unfamiliar fields: when you don't know which table or column holds a concept, call halopsa_db_catalog(search=...) BEFORE writing information_schema queries (e.g. search='elapsed', search='contract hours'). For canonical joins or cross-domain mapping, call halopsa_db_reference; for one domain's ERD, halopsa_db_reference(domain=...).
 
         FOR PER-CLIENT BILLABLE HOURS / CONTRACT UTILISATION: do NOT hand-write SQL — call halopsa_get_contract_utilisation, which collapses the workflow into one tool call.
 
@@ -204,25 +205,23 @@ internal static class HaloPsaMcpConstants
     internal const string HalopsaGetSchemaDescription = $"""
         Get the HaloPSA database schema cheat sheet plus live lookup IDs (statuses, agents). ALWAYS call this before writing SQL. Returns key tables, common joins, and example queries.
 
-        For deeper schema browsing — full column lists, foreign keys, or finding tables by keyword — use the catalog tools: halopsa_db_domains, halopsa_db_tables, halopsa_db_columns, halopsa_db_search.
+        For deeper schema browsing — domains, tables, full column lists, foreign keys, or finding tables by keyword — use halopsa_db_catalog.
 
-        For the canonical reference doc (key entities, common joins, per-domain notes) call halopsa_db_reference. For per-domain Mermaid ERDs call halopsa_db_erd.
+        For the canonical reference doc (key entities, common joins, per-domain notes) call halopsa_db_reference; pass domain for that domain's Mermaid ERD.
 
         {AuthNotice}
         """;
 
     internal const string HalopsaAuthStatusDescription = $"""
-        Check the current authentication status with HaloPSA. ALWAYS call this first when the user asks anything about HaloPSA data. Times out after 10 seconds if HaloPSA server is unresponsive.
+        Check the current authentication status with HaloPSA and return this server's login URL (it differs between local, staging and production; don't reuse one from an earlier session). ALWAYS call this first when the user asks anything about HaloPSA data. Times out after 10 seconds if HaloPSA server is unresponsive.
 
         {AuthNotice}
         """;
 
     internal const string HalopsaListTicketsDescription = $"""
-        Search HaloPSA tickets by keyword or filters. Returns summary fields only.
+        Search HaloPSA tickets by filters or text. Returns summary fields. Rows that don't match a filter (HaloPSA ignores some) are dropped and counted.
 
         Use halopsa_query for counts, date filtering, or aggregation. Use halopsa_get_ticket for full ticket detail by ID.
-
-        WARN: Large responses (>100KB) may impact context — reduce count or add filters.
 
         {AuthNotice}
         """;
@@ -234,21 +233,23 @@ internal static class HaloPsaMcpConstants
         """;
 
     internal const string HalopsaCreateTicketDescription =
-        "Create new ticket. Use 0 for optional fields to use defaults.";
+        "Create a ticket. Sends no email unless send_email=true. Tenants often require ticket_type_id, category_1 and impact: " +
+        "halopsa_get_ticket_type lists a type's mandatory fields and halopsa_list_lookups the allowed values (categories are text). " +
+        "The result lists fields HaloPSA saved differently. Not retried on failure: check halopsa_list_tickets before trying again.";
 
     internal const string HalopsaUpdateTicketDescription =
-        "Update existing ticket. Use 0 for optional fields to leave unchanged.";
-
-    internal const string HalopsaGetOutcomesDescription =
-        "Get valid outcome IDs for actions. Call before halopsa_add_action.";
+        "Update ticket fields; only those you pass change. The ticket is read back and fields HaloPSA didn't apply are listed. " +
+        "To change status, close or reopen, use halopsa_add_action with an outcome and new_status_id.";
 
     internal const string HalopsaAddActionDescription =
-        "Add action/note to ticket. REQUIRES outcome_id. Use halopsa_get_outcomes.";
+        "Add an action (note, time, status change) to a ticket; needs outcome_id (halopsa_list_lookups kind=outcome). " +
+        "Quiet by default: hidden from the end user, sendemail=false, and the ticket keeps its current status, so a note never " +
+        "reopens a closed ticket and an outcome's default status (such as a waiting status that pauses the SLA) never applies. " +
+        "To close or reopen, pass that outcome and new_status_id: the ticket is read back and the result says if HaloPSA's " +
+        "workflow kept the old status. Not retried on failure.";
 
     internal const string HalopsaListActionsDescription = $"""
-        List actions (notes/updates) for a specific HaloPSA ticket. Returns summary fields only.
-
-        WARN: Large responses (>100KB) may impact context — reduce count or narrow ticket scope.
+        List actions (notes/updates) for a specific HaloPSA ticket, with each action's old and new status. Returns summary fields only.
 
         {AuthNotice}
         """;
@@ -291,7 +292,7 @@ internal static class HaloPsaMcpConstants
 
         To create: omit id or set id=0. To update: provide the existing event id.
 
-        All datetimes must be in UTC ISO 8601 format (e.g. 2026-03-05T01:00:00Z). Convert the user's local times to UTC before calling. ticket_id links the entry to a ticket; timetaken is hours (e.g. 0.5 = 30 min).
+        All datetimes must be in UTC ISO 8601 format (e.g. 2026-03-05T01:00:00Z). Convert the user's local times to UTC before calling. ticket_id links the entry to a ticket; time_taken is hours (e.g. 0.5 = 30 min).
 
         {AuthNotice}
         """;

@@ -3,6 +3,7 @@ using System.Globalization;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Commands.Timesheets;
 using HaloPsaMcp.Modules.HaloPsa.Models;
+using HaloPsaMcp.Modules.HaloPsa.Queries.Appointments;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Timesheets;
 using ModelContextProtocol.Server;
 using Wolverine;
@@ -10,35 +11,35 @@ using Wolverine;
 namespace HaloPsaMcp.Modules.Mcp;
 
 internal partial class HaloPsaMcpTools {
-    [McpServerTool]
+    [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaGetTimesheetDescription)]
     public static Task<string> HalopsaGetTimesheet(
         AppConfig appConfig,
         IMessageBus bus,
         [Description("Timesheet ID")] int id,
-        [Description("Agent ID (0 = omit, uses current user context)")] int agentId = 0,
+        [Description("Agent ID (omit for the current user)")] int? agent_id = null,
         [Description("Date to retrieve (UTC ISO 8601, e.g. 2026-03-02T00:00:00Z)")] string? date = null,
         CancellationToken cancellationToken = default) =>
         InvokeJson<GetTimesheetQuery, GetTimesheetResult>(bus, appConfig,
-            new GetTimesheetQuery(id, agentId != 0 ? agentId : null, string.IsNullOrEmpty(date) ? null : date),
+            new GetTimesheetQuery(id, agent_id is > 0 ? agent_id : null, string.IsNullOrEmpty(date) ? null : date),
             r => r.Data, cancellationToken);
 
-    [McpServerTool]
+    [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaUpdateTimesheetDescription)]
     public static Task<string> HalopsaUpdateTimesheet(
         AppConfig appConfig,
         IMessageBus bus,
         [Description("Timesheet ID (get from halopsa_get_timesheet or halopsa_query)")] int id,
-        [Description("Minutes behind UTC (UTC-8 = 480, UTC+1 = -60). Omit to use the server's configured time zone, or UTC")] int? utcOffset = null,
-        [Description("Shift start time in UTC ISO 8601 (e.g. 2026-03-02T15:30:00Z)")] string? startTime = null,
-        [Description("Shift end time in UTC ISO 8601 (e.g. 2026-03-02T23:30:00Z)")] string? endTime = null,
-        [Description("Submit timesheet for manager approval")] bool submitApproval = false,
+        [Description("Minutes behind UTC (UTC-8 = 480, UTC+1 = -60). Omit to use the server's configured time zone, or UTC")] int? utc_offset = null,
+        [Description("Shift start time in UTC ISO 8601 (e.g. 2026-03-02T15:30:00Z)")] string? start_time = null,
+        [Description("Shift end time in UTC ISO 8601 (e.g. 2026-03-02T23:30:00Z)")] string? end_time = null,
+        [Description("Submit timesheet for manager approval")] bool submit_approval = false,
         [Description("Approve the timesheet (manager action)")] bool approve = false,
         [Description("Reject the timesheet (manager action)")] bool reject = false,
-        [Description("Revert a previously submitted approval")] bool revertApproval = false,
+        [Description("Revert a previously submitted approval")] bool revert_approval = false,
         CancellationToken cancellationToken = default) =>
         Invoke<UpdateTimesheetResult>(bus, appConfig,
-            new UpdateTimesheetCommand(id, utcOffset ?? OrgTimeZone.UtcOffsetMinutes(DateTimeOffset.UtcNow), startTime, endTime, submitApproval, approve, reject, revertApproval),
+            new UpdateTimesheetCommand(id, utc_offset ?? OrgTimeZone.UtcOffsetMinutes(DateTimeOffset.UtcNow), start_time, end_time, submit_approval, approve, reject, revert_approval),
             r => !r.Exists
                 ? ToJson(new {
                     success = false,
@@ -47,81 +48,81 @@ internal partial class HaloPsaMcpTools {
                 : ToJson(new {
                     success = true,
                     timesheet_id = id,
-                    message = submitApproval ? $"Timesheet #{id} submitted for approval"
+                    message = submit_approval ? $"Timesheet #{id} submitted for approval"
                             : approve ? $"Timesheet #{id} approved"
                             : reject ? $"Timesheet #{id} rejected"
-                            : revertApproval ? $"Timesheet #{id} approval reverted"
+                            : revert_approval ? $"Timesheet #{id} approval reverted"
                             : $"Timesheet #{id} updated"
                 }), cancellationToken);
 
-    [McpServerTool]
+    [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaListTimesheetEventsDescription)]
     public static Task<string> HalopsaListTimesheetEvents(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("Start datetime in UTC ISO 8601 (e.g. 2026-03-05T00:00:00Z)")] string? startDate = null,
-        [Description("End datetime in UTC ISO 8601 (e.g. 2026-03-06T00:00:00Z)")] string? endDate = null,
-        [Description("Filter by agent ID (0 = current user's entries)")] int agentId = 0,
+        [Description("Start datetime in UTC ISO 8601 (e.g. 2026-03-05T00:00:00Z)")] string? start_date = null,
+        [Description("End datetime in UTC ISO 8601 (e.g. 2026-03-06T00:00:00Z)")] string? end_date = null,
+        [Description("Agent ID (omit for the current user's entries)")] int? agent_id = null,
         CancellationToken cancellationToken = default) =>
         Invoke<ListTimesheetEventsResult>(bus, appConfig,
-            new ListTimesheetEventsQuery(startDate, endDate, agentId != 0 ? agentId : null),
+            new ListTimesheetEventsQuery(start_date, end_date, agent_id is > 0 ? agent_id : null),
             r => TrimmedJson(r.Data, ["timesheetevents", "events", "items", "results", "data", "value"],
                 HaloPsaMcpConstants.TimesheetEventSummaryFields), cancellationToken);
 
-    [McpServerTool]
+    [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaUpsertTimesheetEventDescription)]
     public static Task<string> HalopsaUpsertTimesheetEvent(
         AppConfig appConfig,
         IMessageBus bus,
         [Description("Event ID to update (0 = create new)")] int id = 0,
-        [Description("Ticket ID to link this time entry to")] int? ticketId = null,
-        [Description("Agent ID (defaults to current user if omitted)")] int? agentId = null,
-        [Description("Start datetime in UTC ISO 8601 (e.g. 2026-03-05T01:00:00Z)")] string? startDate = null,
-        [Description("End datetime in UTC ISO 8601 (e.g. 2026-03-05T01:30:00Z)")] string? endDate = null,
-        [Description("Time taken in hours (e.g. 0.5 = 30 min)")] double? timeTaken = null,
+        [Description("Ticket ID to link this time entry to")] int? ticket_id = null,
+        [Description("Agent ID (defaults to current user if omitted)")] int? agent_id = null,
+        [Description("Start datetime in UTC ISO 8601 (e.g. 2026-03-05T01:00:00Z)")] string? start_date = null,
+        [Description("End datetime in UTC ISO 8601 (e.g. 2026-03-05T01:30:00Z)")] string? end_date = null,
+        [Description("Time taken in hours (e.g. 0.5 = 30 min)")] double? time_taken = null,
         [Description("Note / description for this time entry")] string? note = null,
         [Description("Subject / title for this time entry")] string? subject = null,
-        [Description("Client ID (0 = no client)")] int? clientId = null,
-        [Description("Site ID (0 = no site)")] int? siteId = null,
+        [Description("Client ID")] int? client_id = null,
+        [Description("Site ID")] int? site_id = null,
         CancellationToken cancellationToken = default) =>
         Invoke<UpsertTimesheetEventResult>(bus, appConfig,
             new UpsertTimesheetEventCommand(new TimesheetEventRequest(
                 Id: id,
-                TicketId: ticketId,
-                AgentId: agentId is not (null or 0) ? agentId : null,
-                StartDate: startDate,
-                EndDate: endDate,
-                TimeTaken: timeTaken,
+                TicketId: ticket_id,
+                AgentId: agent_id is not (null or 0) ? agent_id : null,
+                StartDate: start_date,
+                EndDate: end_date,
+                TimeTaken: time_taken,
                 Note: note,
                 Subject: subject,
-                ClientId: clientId is not (null or 0) ? clientId : null,
-                SiteId: siteId is not (null or 0) ? siteId : null)),
+                ClientId: client_id is not (null or 0) ? client_id : null,
+                SiteId: site_id is not (null or 0) ? site_id : null)),
             r => ToJson(new {
                 success = true,
                 event_id = r.EventId,
-                ticket_id = ticketId,
+                ticket_id,
                 message = id == 0
                     ? $"Timesheet event created{(r.EventId.HasValue ? $" (ID: {r.EventId})" : "")}"
                     : $"Timesheet event #{id} updated"
             }), cancellationToken);
 
-    [McpServerTool]
+    [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaCreateTimesheetDescription)]
     public static Task<string> HalopsaCreateTimesheet(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("Agent ID (required)")] int agentId,
+        [Description("Agent ID (required)")] int agent_id,
         [Description("Date of the timesheet day in UTC ISO 8601 (e.g. 2026-03-04T00:00:00Z)")] string date,
-        [Description("Shift start time in UTC ISO 8601 (e.g. 2026-03-04T15:30:00Z)")] string? startTime = null,
-        [Description("Shift end time in UTC ISO 8601 (e.g. 2026-03-04T23:30:00Z)")] string? endTime = null,
-        [Description("Minutes behind UTC (UTC-8 = 480, UTC+1 = -60). Omit to use the server's configured time zone, or UTC")] int? utcOffset = null,
+        [Description("Shift start time in UTC ISO 8601 (e.g. 2026-03-04T15:30:00Z)")] string? start_time = null,
+        [Description("Shift end time in UTC ISO 8601 (e.g. 2026-03-04T23:30:00Z)")] string? end_time = null,
+        [Description("Minutes behind UTC (UTC-8 = 480, UTC+1 = -60). Omit to use the server's configured time zone, or UTC")] int? utc_offset = null,
         CancellationToken cancellationToken = default) =>
         InvokeJson<CreateTimesheetCommand, CreateTimesheetResult>(bus, appConfig,
-            new CreateTimesheetCommand(agentId, date, startTime, endTime, utcOffset ?? OrgTimeZone.UtcOffsetMinutes(
+            new CreateTimesheetCommand(agent_id, date, start_time, end_time, utc_offset ?? OrgTimeZone.UtcOffsetMinutes(
                 DateTimeOffset.TryParse(date, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var day) ? day : DateTimeOffset.UtcNow)),
             r => r.Data, cancellationToken);
 
-    [McpServerTool]
+    [McpServerTool(ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaDeleteTimesheetEventDescription)]
     public static Task<string> HalopsaDeleteTimesheetEvent(
         AppConfig appConfig,
@@ -134,4 +135,23 @@ internal partial class HaloPsaMcpTools {
                 event_id = r.Id,
                 message = $"Timesheet event #{r.Id} deleted"
             }), cancellationToken);
+
+    [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
+    [Description("List HaloPSA appointments. Filter by agent and a UTC ISO 8601 date range.")]
+    public static Task<string> HalopsaListAppointments(
+        AppConfig appConfig,
+        IMessageBus bus,
+        [Description("Max appointments to return (1-100)")] int count = 25,
+        [Description("Agent ID")] int? agent_id = null,
+        [Description("Start datetime in UTC ISO 8601 (optional)")] string? start_date = null,
+        [Description("End datetime in UTC ISO 8601 (optional)")] string? end_date = null,
+        CancellationToken cancellationToken = default) =>
+        InvokeJson<ListAppointmentsQuery, ListAppointmentsResult>(
+            bus, appConfig,
+            new ListAppointmentsQuery(
+                Math.Clamp(count, 1, 100),
+                agent_id is > 0 ? agent_id : null,
+                string.IsNullOrEmpty(start_date) ? null : start_date,
+                string.IsNullOrEmpty(end_date) ? null : end_date),
+            r => r.Data, cancellationToken);
 }

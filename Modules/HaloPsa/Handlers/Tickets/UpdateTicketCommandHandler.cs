@@ -2,6 +2,7 @@ using System.Text.Json;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Commands.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
+using HaloPsaMcp.Modules.HaloPsa.Typed;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Handlers.Tickets;
 
@@ -26,10 +27,11 @@ public static class UpdateTicketCommandHandler {
         }
 
         var payload = new[] { request };
-        var result = await client.PostAsync<JsonElement>("/api/Tickets", payload, cancellationToken: cancellationToken).ConfigureAwait(false);
+        _ = await client.PostAsync<JsonElement>("/api/Tickets", payload, cancellationToken: cancellationToken).ConfigureAwait(false);
         await client.InvalidateCacheAsync(
             [HaloPsaCacheTags.Ticket(request.Id), HaloPsaCacheTags.Tickets], cancellationToken).ConfigureAwait(false);
-        return new UpdateTicketResult(Data: result);
+        var saved = await client.GetAsync<JsonElement>($"/api/Tickets/{request.Id}", cancellationToken: cancellationToken).ConfigureAwait(false);
+        return new UpdateTicketResult(Data: saved, NotApplied: TicketFieldCheck.Compare(request, saved));
     }
 
     private static int? TryGetInt(JsonElement element, string property) =>

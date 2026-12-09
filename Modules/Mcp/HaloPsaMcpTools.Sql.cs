@@ -12,7 +12,7 @@ using Wolverine;
 namespace HaloPsaMcp.Modules.Mcp;
 
 internal partial class HaloPsaMcpTools {
-    [McpServerTool]
+    [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaQueryDescription)]
     public static async Task<string> HalopsaQuery(
         AppConfig appConfig,
@@ -59,7 +59,7 @@ internal partial class HaloPsaMcpTools {
         }
     }
 
-    [McpServerTool]
+    [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaGetSchemaDescription)]
     public static async Task<string> HalopsaGetSchema(
         HaloPsaClientFactory clientFactory,

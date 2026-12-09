@@ -8,6 +8,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using HaloPsaMcp.Modules.Common;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
+using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
 namespace HaloPsaMcp.Modules.Mcp;
@@ -15,7 +16,7 @@ namespace HaloPsaMcp.Modules.Mcp;
 internal static class McpServerSetup {
     internal static IServiceCollection AddMcpSessionInstructions(this IServiceCollection services) {
         services.AddSingleton<IConfigureOptions<McpServerOptions>, McpServerInstructionsConfigurer>();
-        services.AddSingleton<IConfigureOptions<McpServerOptions>, McpToolAllowlistConfigurer>();
+        services.AddSingleton<IPostConfigureOptions<McpServerOptions>, McpToolsetConfigurer>();
         return services;
     }
 
@@ -28,8 +29,9 @@ internal static class McpServerSetup {
         options.ConfigureSessionOptions = async (context, mcpOptions, cancellationToken) => {
             var config = context.RequestServices.GetRequiredService<AppConfig>();
             var tokenStore = context.RequestServices.GetRequiredService<ITokenStore>();
+            var readOnly = context.RequestServices.GetService<ApiPolicy>()?.Options.ReadOnly ?? false;
             mcpOptions.ServerInstructions = await McpSessionInstructions
-                .BuildForHttpSessionAsync(context, config, tokenStore, cancellationToken).ConfigureAwait(false);
+                .BuildForHttpSessionAsync(context, config, tokenStore, readOnly, cancellationToken).ConfigureAwait(false);
         };
     }
 
@@ -37,15 +39,12 @@ internal static class McpServerSetup {
         next => async (context, cancellationToken) => {
             var request = context.Params!;
             var tool = request.Name ?? "unknown";
-            if (!McpToolAllowlist.IsAllowed(tool)) {
-                return new CallToolResult {
-                    IsError = true,
-                    Content = [new TextContentBlock { Text = $"Tool '{tool}' is not enabled on this deployment." }]
-                };
-            }
-
             var services = context.Services ?? context.Server.Services
                 ?? throw new InvalidOperationException("MCP tool call has no service provider.");
+            if (!services.GetRequiredService<McpToolsets>().IsAllowed(tool)) {
+                return ErrorResult($"Tool '{tool}' is not enabled on this deployment.");
+            }
+
             var logger = services.GetRequiredService<ILogger<ToolAuditMarker>>();
             var tokenStore = services.GetRequiredService<ITokenStore>();
             var httpAccessor = services.GetService<IHttpContextAccessor>();
@@ -53,6 +52,13 @@ internal static class McpServerSetup {
             var argsHash = ToolAuditHelper.HashArgs(request.Arguments);
             var traceId = Activity.Current?.TraceId.ToString() ?? "none";
             var started = DateTimeOffset.UtcNow;
+
+            if (McpToolsets.IsWrite(tool) && services.GetRequiredService<ApiPolicy>().Options.ReadOnly) {
+                logger.ToolAudit(user, tool, argsHash, started, traceId, "rejected");
+                Activity.Current?.SetTag("mcp.tool.status", "rejected");
+                return ErrorResult(
+                    $"Invalid request: the server is read-only ({ApiPolicyOptions.ReadOnlyEnv}=true), so {tool} can't change HaloPSA.");
+            }
 
             try {
                 using var cacheObservation = HaloPsaCacheObservation.Begin();
@@ -86,23 +92,33 @@ internal static class McpServerSetup {
             }
         };
 
+    private static CallToolResult ErrorResult(string text) =>
+        new() { IsError = true, Content = [new TextContentBlock { Text = text }] };
+
     private sealed class McpServerInstructionsConfigurer(
         AppConfig config,
-        ITokenStore tokenStore) : IConfigureOptions<McpServerOptions> {
+        ITokenStore tokenStore,
+        ApiPolicy policy) : IConfigureOptions<McpServerOptions> {
         public void Configure(McpServerOptions options) {
             // IConfigureOptions is synchronous and runs once at stdio startup.
             var authenticated = tokenStore.HasValidTokensAsync().GetAwaiter().GetResult();
-            options.ServerInstructions = McpSessionInstructions.Build(config, authenticated, McpRuntime.HostMode);
+            options.ServerInstructions = McpSessionInstructions.Build(config, authenticated, McpRuntime.HostMode, policy.Options.ReadOnly);
         }
     }
 
-    private sealed class McpToolAllowlistConfigurer(HaloPsaCacheOptions cacheOptions) : IConfigureOptions<McpServerOptions> {
-        public void Configure(McpServerOptions options) {
-            McpToolAllowlist.FilterToolCollection(options);
-            if (!cacheOptions.IsEnabled && options.ToolCollection is { } tools) {
-                foreach (var tool in tools.Where(t => t.ProtocolTool.Name == HaloPsaCacheObservation.ClearCacheToolName).ToList()) {
-                    tools.Remove(tool);
-                }
+    private sealed class McpToolsetConfigurer(HaloPsaCacheOptions cacheOptions, McpToolsets toolsets) : IPostConfigureOptions<McpServerOptions> {
+        public void PostConfigure(string? name, McpServerOptions options) {
+            if (options.ToolCollection is not { } tools) {
+                return;
+            }
+            var unmapped = tools.Select(t => t.ProtocolTool.Name).Where(n => !McpToolsets.Tools.ContainsKey(n)).ToList();
+            if (unmapped.Count > 0) {
+                throw new InvalidOperationException($"MCP tools without a toolset: {string.Join(", ", unmapped)}.");
+            }
+            var hidden = tools.Where(t => !toolsets.IsAllowed(t.ProtocolTool.Name) ||
+                (!cacheOptions.IsEnabled && t.ProtocolTool.Name == HaloPsaCacheObservation.ClearCacheToolName)).ToList();
+            foreach (var tool in hidden) {
+                tools.Remove(tool);
             }
         }
     }

@@ -5,10 +5,8 @@ using HaloPsaMcp.Modules.Common.Metrics;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Commands.Tickets;
-using HaloPsaMcp.Modules.HaloPsa.Handlers.Outcomes;
 using HaloPsaMcp.Modules.HaloPsa.Handlers.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Models;
-using HaloPsaMcp.Modules.HaloPsa.Queries.Outcomes;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
 using HaloPsaMcp.Modules.Mcp;
 using HaloPsaMcp.Tests.TestDoubles;
@@ -72,12 +70,12 @@ public class HaloPsaReadCacheTests {
         await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(halo.Handler, readCache: cache);
         using var observation = HaloPsaCacheObservation.Begin();
 
-        var first = await ListStatusesQueryHandler.Handle(new ListStatusesQuery(0), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
+        var first = await ReadStatuses(fixture);
         Assert.Null(observation.OldestHit);
-        var second = await ListStatusesQueryHandler.Handle(new ListStatusesQuery(0), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
+        var second = await ReadStatuses(fixture);
 
         Assert.Equal(1, halo.Calls);
-        Assert.Equal(first.Data.GetRawText(), second.Data.GetRawText());
+        Assert.Equal(first, second);
         Assert.NotNull(observation.OldestHit);
         Assert.Equal(1, cache.Metrics.Hits(HaloPsaCacheTier.Reference));
         Assert.Equal(1, cache.Metrics.Misses(HaloPsaCacheTier.Reference));
@@ -90,13 +88,13 @@ public class HaloPsaReadCacheTests {
         await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(halo.Handler, readCache: cache);
         var appConfig = new AppConfig { AuthBaseUrl = "http://localhost:3000", PublicBaseUrl = "http://localhost:3000" };
 
-        await ListStatusesQueryHandler.Handle(new ListStatusesQuery(0), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
+        await ReadStatuses(fixture);
         var cleared = await HaloPsaMcpTools.HalopsaClearCache(fixture.Factory, fixture.ContextAccessor, appConfig);
-        var fresh = await ListStatusesQueryHandler.Handle(new ListStatusesQuery(0), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
+        var fresh = await ReadStatuses(fixture);
 
         Assert.True(JsonElement.Parse(cleared).GetProperty("success").GetBoolean());
         Assert.Equal(2, halo.Calls);
-        Assert.Equal(2, fresh.Data.GetProperty("call").GetInt32());
+        Assert.Contains("\"kind\": \"status\"", fresh, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -147,12 +145,12 @@ public class HaloPsaReadCacheTests {
         await UpdateTicketCommandHandler.Handle(
             new UpdateTicketCommand(new UpdateTicketRequest(Id: 42, Summary: "s")),
             fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
-        Assert.Equal(4, halo.Calls);
+        Assert.Equal(5, halo.Calls);
 
         await GetAs(alice, 42);
         await GetAs(bob, 42);
         await GetAs(alice, 43);
-        Assert.Equal(6, halo.Calls);
+        Assert.Equal(7, halo.Calls);
     }
 
     [Fact]
@@ -164,11 +162,11 @@ public class HaloPsaReadCacheTests {
         await ListActionsQueryHandler.Handle(new ListActionsQuery(11, 5), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
         await ListActionsQueryHandler.Handle(new ListActionsQuery(11, 5), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
         await AddActionCommandHandler.Handle(
-            new AddActionCommand(new AddActionRequest(TicketId: 11, OutcomeId: 3)),
+            new AddActionCommand(TicketId: 11, OutcomeId: 3, NewStatusId: 5),
             fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
         await ListActionsQueryHandler.Handle(new ListActionsQuery(11, 5), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
 
-        Assert.Equal(3, halo.Calls);
+        Assert.Equal(5, halo.Calls);
         Assert.True(cache.Metrics.Evictions > 0);
     }
 
@@ -192,9 +190,15 @@ public class HaloPsaReadCacheTests {
         Assert.Equal(3, halo.Calls);
     }
 
-    private static async Task<JsonElement> GetOutcomes(HaloPsaTestHelpers.Fixture fixture) =>
-        (await GetOutcomesQueryHandler.Handle(
-            new GetOutcomesQuery(), fixture.Factory, fixture.ContextAccessor, CancellationToken.None)).Data;
+    private static async Task<JsonElement> GetOutcomes(HaloPsaTestHelpers.Fixture fixture) {
+        var client = await fixture.Factory.CreateClientOrThrowAsync(fixture.ContextAccessor.HttpContext);
+        return await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, "/api/Outcome", null, null, CancellationToken.None);
+    }
+
+    private static readonly AppConfig ToolConfig = new() { AuthBaseUrl = "http://localhost:3000", PublicBaseUrl = "http://localhost:3000" };
+
+    private static Task<string> ReadStatuses(HaloPsaTestHelpers.Fixture fixture) =>
+        HaloPsaMcpTools.HalopsaListLookups(fixture.Factory, fixture.ContextAccessor, ToolConfig, "status");
 
     [Fact]
     public async Task Cache_off_sends_every_read_to_HaloPsa() {
@@ -204,7 +208,7 @@ public class HaloPsaReadCacheTests {
         using var observation = HaloPsaCacheObservation.Begin();
 
         for (var i = 0; i < 3; i++) {
-            await ListStatusesQueryHandler.Handle(new ListStatusesQuery(0), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
+            await ReadStatuses(fixture);
             await GetTicketQueryHandler.Handle(new GetTicketQuery(42), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
             await ExecuteQueryQueryHandler.Handle(new ExecuteQueryQuery("SELECT TOP 1 Faultid FROM FAULTS"), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
         }
@@ -222,7 +226,7 @@ public class HaloPsaReadCacheTests {
         await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(halo.Handler, readCache: cache);
 
         for (var i = 0; i < 2; i++) {
-            await ListStatusesQueryHandler.Handle(new ListStatusesQuery(0), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
+            await ReadStatuses(fixture);
             await GetTicketQueryHandler.Handle(new GetTicketQuery(42), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
             await ListTicketsQueryHandler.Handle(new ListTicketsQuery(5), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
             await ExecuteQueryQueryHandler.Handle(new ExecuteQueryQuery("SELECT TOP 1 Faultid FROM FAULTS"), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);

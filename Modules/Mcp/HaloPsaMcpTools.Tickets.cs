@@ -3,37 +3,36 @@ using System.Text.Json;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Commands.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Models;
-using HaloPsaMcp.Modules.HaloPsa.Queries.Outcomes;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
+using HaloPsaMcp.Modules.HaloPsa.Services;
+using HaloPsaMcp.Modules.HaloPsa.Typed;
 using ModelContextProtocol.Server;
 using Wolverine;
 
 namespace HaloPsaMcp.Modules.Mcp;
 
 internal partial class HaloPsaMcpTools {
-    [McpServerTool]
+    [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaListTicketsDescription)]
     public static Task<string> HalopsaListTickets(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("Maximum number of tickets to return (1-50)")] int count = 10,
-        [Description("Filter by status ID (0 = no filter)")] int status = 0,
-        [Description("Filter by client ID (0 = no filter)")] int clientId = 0,
-        [Description("Filter by agent ID (0 = no filter)")] int agentId = 0,
-        [Description("Search query")] string? search = null,
+        [Description("Most tickets to return (1-500, default 25); pages of 100 are fetched until a short page")] int limit = 25,
+        [Description("Status ID (halopsa_list_lookups kind=status)")] int? status_id = null,
+        [Description("Client ID")] int? client_id = null,
+        [Description("Site ID")] int? site_id = null,
+        [Description("Assigned agent ID")] int? agent_id = null,
+        [Description("End user ID")] int? user_id = null,
+        [Description("Ticket type ID")] int? ticket_type_id = null,
+        [Description("Only open tickets")] bool open_only = false,
+        [Description("Search text")] string? search = null,
         CancellationToken cancellationToken = default) =>
         Invoke<ListTicketsResult>(bus, appConfig,
-            new ListTicketsQuery(
-                Math.Min(count, 50),
-                status != 0 ? status : null,
-                clientId != 0 ? clientId : null,
-                agentId != 0 ? agentId : null,
-                string.IsNullOrEmpty(search) ? null : search),
-            r => WithSizeWarning(
-                TrimmedJson(r.Data, ["tickets", "items", "results", "data", "value"], HaloPsaMcpConstants.TicketSummaryFields),
-                HaloPsaMcpConstants.ListLargeResponseWarningFormat), cancellationToken);
+            new ListTicketsQuery(limit, status_id, client_id, agent_id, string.IsNullOrWhiteSpace(search) ? null : search,
+                site_id, user_id, ticket_type_id, open_only),
+            r => RenderRows("tickets", r, HaloPsaMcpConstants.TicketSummaryFields), cancellationToken);
 
-    [McpServerTool]
+    [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaGetTicketDescription)]
     public static Task<string> HalopsaGetTicket(
         AppConfig appConfig,
@@ -43,179 +42,227 @@ internal partial class HaloPsaMcpTools {
         Invoke<GetTicketResult>(bus, appConfig, new GetTicketQuery(id),
             r => TrimmedJson(r.Data, ["ticket", "tickets", "item", "result", "data", "value"], HaloPsaMcpConstants.TicketDetailFields), cancellationToken);
 
-    [McpServerTool]
+    [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaCreateTicketDescription)]
     public static Task<string> HalopsaCreateTicket(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("Ticket summary/title")] string summary,
-        [Description("Ticket details/description")] string? details = null,
-        [Description("Client ID (0 = no client)")] int clientId = 0,
-        [Description("Agent ID to assign (0 = unassigned)")] int agentId = 0,
-        [Description("Status ID (0 = default status)")] int statusId = 0,
-        [Description("Priority ID (0 = default priority)")] int priorityId = 0,
-        [Description("Ticket type ID (0 = default type)")] int ticketTypeId = 0,
-        [Description("Site ID (0 = no site)")] int siteId = 0,
-        [Description("First-level category name, e.g. as shown on existing tickets (empty = none). Some tenants require it.")] string? category = null,
-        [Description("Impact (0 = none; HaloPSA defaults: 1 = whole company, 2 = multiple users, 3 = single user). Some tenants require it.")] int impact = 0,
-        CancellationToken cancellationToken = default) =>
-        Invoke<CreateTicketResult>(bus, appConfig,
-            new CreateTicketCommand(new CreateTicketRequest {
-                Summary = summary,
-                Details = details,
-                ClientId = clientId != 0 ? clientId : null,
-                AgentId = agentId != 0 ? agentId : null,
-                StatusId = statusId != 0 ? statusId : null,
-                PriorityId = priorityId != 0 ? priorityId : null,
-                TicketTypeId = ticketTypeId != 0 ? ticketTypeId : null,
-                SiteId = siteId != 0 ? siteId : null,
-                Category = string.IsNullOrWhiteSpace(category) ? null : category,
-                Impact = impact != 0 ? impact : null
-            }),
-            r => FormatCreateTicketResponse(r.Data), cancellationToken);
+        AttachmentOptions attachmentOptions,
+        [Description("Summary (title)")] string summary,
+        [Description("Details (plain text or HTML)")] string? details = null,
+        [Description("Client ID")] int? client_id = null,
+        [Description("Site ID")] int? site_id = null,
+        [Description("End user ID")] int? user_id = null,
+        [Description("Agent ID to assign")] int? agent_id = null,
+        [Description("Team name to assign")] string? team = null,
+        [Description("Ticket type ID (halopsa_get_ticket_type shows its mandatory fields)")] int? ticket_type_id = null,
+        [Description("Priority ID")] int? priority_id = null,
+        [Description("Initial status ID; omit for the ticket type's default")] int? status_id = null,
+        [Description("Category 1 value as text (halopsa_list_lookups kind=category list=1)")] string? category_1 = null,
+        [Description("Category 2 value as text")] string? category_2 = null,
+        [Description("Category 3 value as text")] string? category_3 = null,
+        [Description("Category 4 value as text")] string? category_4 = null,
+        [Description("Impact ID (halopsa_list_lookups kind=impact)")] int? impact = null,
+        [Description("Urgency ID (halopsa_list_lookups kind=urgency)")] int? urgency = null,
+        [Description("Custom field values as a JSON array, e.g. [{\"id\":12,\"value\":\"x\"}]")] JsonElement? custom_fields = null,
+        [Description("Files as a JSON array of {filename, data, content_type?}; data is base64 or a data URI")] JsonElement? attachments = null,
+        [Description("Let HaloPSA email the end user an acknowledgement (default false: no email)")] bool send_email = false,
+        CancellationToken cancellationToken = default) {
+        var files = Uploads(attachments, attachmentOptions);
+        var request = new CreateTicketRequest {
+            Summary = string.IsNullOrWhiteSpace(summary) ? throw new ToolInputException("summary is required") : summary,
+            Details = details,
+            ClientId = client_id,
+            SiteId = site_id,
+            UserId = user_id,
+            AgentId = agent_id,
+            Team = Blank(team),
+            TicketTypeId = ticket_type_id,
+            PriorityId = priority_id,
+            StatusId = status_id,
+            Category = Blank(category_1),
+            Category2 = Blank(category_2),
+            Category3 = Blank(category_3),
+            Category4 = Blank(category_4),
+            Impact = impact,
+            Urgency = urgency,
+            CustomFields = CustomFields(custom_fields),
+            SendAck = send_email,
+            Attachments = files.Count > 0 ? files : null
+        };
+        return Invoke<CreateTicketResult>(bus, appConfig, new CreateTicketCommand(request),
+            r => FormatCreateTicketResponse(r.Data, r.NotApplied), cancellationToken);
+    }
 
-    [McpServerTool]
+    [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaUpdateTicketDescription)]
     public static Task<string> HalopsaUpdateTicket(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("Ticket ID to update")] int id,
-        [Description("Updated ticket summary/title")] string summary,
-        [Description("Updated ticket details/description")] string? details = null,
-        [Description("Client ID (0 = no change)")] int clientId = 0,
-        [Description("Agent ID to assign (0 = no change)")] int agentId = 0,
-        [Description("Status ID (0 = no change)")] int statusId = 0,
-        [Description("Priority ID (0 = no change)")] int priorityId = 0,
-        [Description("Ticket type ID (0 = no change)")] int ticketTypeId = 0,
-        [Description("Site ID (0 = no change)")] int siteId = 0,
-        [Description("End user ID (0 = no change)")] int userId = 0,
+        [Description("Ticket ID")] int id,
+        [Description("New summary")] string? summary = null,
+        [Description("New details")] string? details = null,
+        [Description("Client ID")] int? client_id = null,
+        [Description("Site ID")] int? site_id = null,
+        [Description("End user ID (also sets the user's client and site)")] int? user_id = null,
+        [Description("Agent ID")] int? agent_id = null,
+        [Description("Team name")] string? team = null,
+        [Description("Ticket type ID")] int? ticket_type_id = null,
+        [Description("Priority ID")] int? priority_id = null,
+        [Description("Category 1 value as text")] string? category_1 = null,
+        [Description("Category 2 value as text")] string? category_2 = null,
+        [Description("Category 3 value as text")] string? category_3 = null,
+        [Description("Category 4 value as text")] string? category_4 = null,
+        [Description("Impact ID")] int? impact = null,
+        [Description("Urgency ID")] int? urgency = null,
         CancellationToken cancellationToken = default) =>
         Invoke<UpdateTicketResult>(bus, appConfig,
             new UpdateTicketCommand(new UpdateTicketRequest(
                 Id: id,
-                Summary: summary,
+                Summary: Blank(summary),
                 Details: details,
-                ClientId: clientId != 0 ? clientId : null,
-                AgentId: agentId != 0 ? agentId : null,
-                StatusId: statusId != 0 ? statusId : null,
-                PriorityId: priorityId != 0 ? priorityId : null,
-                TicketTypeId: ticketTypeId != 0 ? ticketTypeId : null,
-                SiteId: siteId != 0 ? siteId : null,
-                UserId: userId != 0 ? userId : null)),
-            r => FormatUpdateTicketResponse(r.Data, id), cancellationToken);
+                ClientId: client_id,
+                AgentId: agent_id,
+                PriorityId: priority_id,
+                TicketTypeId: ticket_type_id,
+                SiteId: site_id,
+                UserId: user_id,
+                Team: Blank(team),
+                Category1: Blank(category_1),
+                Category2: Blank(category_2),
+                Category3: Blank(category_3),
+                Category4: Blank(category_4),
+                Impact: impact,
+                Urgency: urgency)),
+            r => FormatUpdateTicketResponse(r, id), cancellationToken);
 
-    [McpServerTool]
+    [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaAddActionDescription)]
     public static Task<string> HalopsaAddAction(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("Ticket ID to add action to")] int ticketId,
-        [Description("Outcome ID (REQUIRED - use halopsa_get_schema for IDs)")] int outcomeId,
-        [Description("Action note (plain text or HTML)")] string? note = null,
-        [Description("Time taken in hours (e.g., 0.5 for 30 minutes)")] double? timeTaken = null,
-        [Description("New status ID to change ticket to (use halopsa_get_schema for IDs)")] int? newStatus = null,
-        [Description("Hide from end user (default: true)")] bool hiddenFromUser = true,
-        CancellationToken cancellationToken = default) =>
-        Invoke<AddActionResult>(bus, appConfig,
-            new AddActionCommand(new AddActionRequest(
-                TicketId: ticketId,
-                OutcomeId: outcomeId,
+        AttachmentOptions attachmentOptions,
+        [Description("Ticket ID")] int ticket_id,
+        [Description("Outcome ID (halopsa_list_lookups kind=outcome)")] int outcome_id,
+        [Description("Note (plain text or HTML)")] string? note = null,
+        [Description("Time taken in hours, e.g. 0.5")] double? time_taken = null,
+        [Description("Status to move the ticket to; omit to keep the current status (an outcome's default status is not applied)")] int? new_status_id = null,
+        [Description("Hide the action from the end user (default true)")] bool hidden_from_user = true,
+        [Description("Let HaloPSA send the outcome's email (default false: no email)")] bool send_email = false,
+        [Description("Email the action to these addresses (semicolon-separated); implies send_email")] string? email_to = null,
+        [Description("Files as a JSON array of {filename, data, content_type?}; data is base64 or a data URI")] JsonElement? attachments = null,
+        CancellationToken cancellationToken = default) {
+        var files = Uploads(attachments, attachmentOptions);
+        return Invoke<AddActionResult>(bus, appConfig,
+            new AddActionCommand(
+                TicketId: ticket_id,
+                OutcomeId: outcome_id,
                 Note: note,
-                TimeTaken: timeTaken,
-                HiddenFromUser: hiddenFromUser,
-                NewStatus: newStatus)),
-            r => FormatAddActionResponse(r.Data, ticketId), cancellationToken);
+                TimeTaken: time_taken,
+                NewStatusId: new_status_id,
+                HiddenFromUser: hidden_from_user,
+                SendEmail: send_email,
+                EmailTo: email_to,
+                Attachments: files),
+            r => FormatAddActionResponse(r, ticket_id), cancellationToken);
+    }
 
-    [McpServerTool]
-    [Description(HaloPsaMcpConstants.HalopsaGetOutcomesDescription)]
-    public static Task<string> HalopsaGetOutcomes(
-        AppConfig appConfig,
-        IMessageBus bus,
-        CancellationToken cancellationToken = default) =>
-        Invoke<GetOutcomesResult>(bus, appConfig, new GetOutcomesQuery(),
-            r => TrimmedJson(r.Data, ["outcomes", "items", "results", "data", "value"], HaloPsaMcpConstants.OutcomeSummaryFields), cancellationToken);
-
-    [McpServerTool]
+    [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaListActionsDescription)]
     public static Task<string> HalopsaListActions(
         AppConfig appConfig,
         IMessageBus bus,
-        [Description("Ticket ID")] int ticketId,
-        [Description("Maximum number of actions to return (1-50)")] int count = 10,
+        [Description("Ticket ID")] int ticket_id,
+        [Description("Most actions to return (1-100, default 20)")] int count = 20,
         CancellationToken cancellationToken = default) =>
-        Invoke<ListActionsResult>(bus, appConfig, new ListActionsQuery(ticketId, Math.Min(count, 50)),
+        Invoke<ListActionsResult>(bus, appConfig, new ListActionsQuery(ticket_id, Math.Clamp(count, 1, 100)),
             r => WithSizeWarning(
                 TrimmedJson(r.Data, ["actions", "items", "results", "data", "value"], HaloPsaMcpConstants.ActionSummaryFields),
                 HaloPsaMcpConstants.ActionsLargeResponseWarningFormat), cancellationToken);
 
-    internal static string FormatCreateTicketResponse(JsonElement result) {
-        int? ticketId = null;
-        string? summary = null;
-        int? statusId = null;
+    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-        if (FirstObject(result) is { } ticket) {
-            if (ticket.TryGetProperty("id", out var id)) {
-                ticketId = id.GetInt32();
-            }
+    private static List<AttachmentUpload> Uploads(JsonElement? attachments, AttachmentOptions options) =>
+        [.. AttachmentData.ParseList(attachments).Select(a => AttachmentData.ToUpload(a, options.MaxBytes))];
 
-            if (ticket.TryGetProperty("summary", out var s)) {
-                summary = s.GetString();
-            }
-
-            if (ticket.TryGetProperty("status_id", out var st)) {
-                statusId = st.GetInt32();
+    private static JsonElement? CustomFields(JsonElement? value) {
+        if (value is not { } fields || fields.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) {
+            return null;
+        }
+        if (fields.ValueKind == JsonValueKind.String) {
+            try {
+                return CustomFields(JsonElement.Parse(fields.GetString() ?? "null"));
+            } catch (JsonException) {
+                throw new ToolInputException("custom_fields must be a JSON array of {id, value} objects");
             }
         }
+        return fields.ValueKind == JsonValueKind.Array && fields.EnumerateArray().All(f => f.ValueKind == JsonValueKind.Object)
+            ? fields
+            : throw new ToolInputException("custom_fields must be a JSON array of {id, value} objects");
+    }
 
+    internal static string FormatCreateTicketResponse(JsonElement result, IReadOnlyList<FieldMismatch>? notApplied = null) {
+        var ticket = HaloPsaJson.First(result);
+        var ticketId = ticket is { } t ? HaloPsaJson.Int(t, "id") : null;
+        var mismatches = notApplied ?? [];
         return ToJson(new {
-            success = true,
+            success = ticketId.HasValue && mismatches.Count == 0,
             ticket_id = ticketId,
-            summary,
-            status_id = statusId,
-            message = ticketId.HasValue ? $"Ticket #{ticketId} created successfully" : "Ticket created"
+            summary = ticket is { } s ? HaloPsaJson.String(s, "summary") : null,
+            status_id = ticket is { } st ? HaloPsaJson.Int(st, "status_id") : null,
+            not_applied = mismatches.Count > 0 ? mismatches.Select(Mismatch) : null,
+            message = !ticketId.HasValue
+                ? "HaloPSA didn't return the new ticket's ID. Check with halopsa_list_tickets before trying again: it may have been created."
+                : mismatches.Count > 0
+                    ? $"Ticket #{ticketId} was created, but HaloPSA saved some fields differently (see not_applied)."
+                    : $"Ticket #{ticketId} created successfully"
         });
     }
 
-    private static string FormatUpdateTicketResponse(JsonElement result, int ticketId) {
-        var first = FirstObject(result);
-        var summary = first?.TryGetProperty("summary", out var sv) == true ? sv.GetString() : null;
-        int? statusId = first?.TryGetProperty("status_id", out var stv) == true ? stv.GetInt32() : null;
+    private static string FormatUpdateTicketResponse(UpdateTicketResult result, int ticketId) {
+        var ticket = HaloPsaJson.First(result.Data);
         return ToJson(new {
-            success = true,
+            success = result.NotApplied.Count == 0,
             ticket_id = ticketId,
-            summary,
-            status_id = statusId,
-            message = $"Ticket #{ticketId} updated successfully"
+            summary = ticket is { } s ? HaloPsaJson.String(s, "summary") : null,
+            status_id = ticket is { } st ? HaloPsaJson.Int(st, "status_id") : null,
+            not_applied = result.NotApplied.Count > 0 ? result.NotApplied.Select(Mismatch) : null,
+            message = result.NotApplied.Count == 0
+                ? $"Ticket #{ticketId} updated; the saved ticket was read back and matches."
+                : $"Ticket #{ticketId} was saved, but reading it back shows HaloPSA kept other values for some fields (see not_applied)."
         });
     }
 
-    private static string FormatAddActionResponse(JsonElement result, int ticketId) {
-        int? actionId = null;
-        string? outcome = null;
-        double? timeTaken = null;
+    private static object Mismatch(FieldMismatch m) => new { field = m.Field, requested = m.Requested, saved = m.Actual };
 
-        var first = FirstObject(result);
-        if (first.HasValue) {
-            if (first.Value.TryGetProperty("id", out var id)) {
-                actionId = id.GetInt32();
-            }
-
-            if (first.Value.TryGetProperty("outcome", out var o)) {
-                outcome = o.GetString();
-            }
-
-            if (first.Value.TryGetProperty("timetaken", out var t)) {
-                timeTaken = t.GetDouble();
-            }
+    internal static string FormatAddActionResponse(AddActionResult result, int ticketId) {
+        var action = HaloPsaJson.First(result.Data);
+        var actionId = action is { } a ? HaloPsaJson.Int(a, "id") : null;
+        var statusChange = result.StatusBefore != result.StatusRequested;
+        string message;
+        if (!result.StatusApplied) {
+            message = $"Action{(actionId is { } id ? $" #{id}" : "")} was added to ticket #{ticketId}, but the ticket's status is " +
+                      $"{result.StatusAfter?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unknown"}, not {result.StatusRequested}: " +
+                      "HaloPSA drops a status the ticket's workflow step doesn't allow. Move the workflow on in HaloPSA, or use a status it allows.";
+        } else if (statusChange) {
+            message = $"Action added to ticket #{ticketId}; status changed from {result.StatusBefore} to {result.StatusRequested} (read back).";
+        } else {
+            message = $"Action added to ticket #{ticketId}; status kept at {result.StatusRequested}" +
+                      (TicketStatuses.IsClosed(result.StatusRequested) ? " (the ticket stays closed)." : ".");
         }
-
         return ToJson(new {
-            success = true,
+            success = actionId.HasValue && result.StatusApplied,
             ticket_id = ticketId,
             action_id = actionId,
-            outcome,
-            time_taken_hours = timeTaken,
-            message = $"Action added to ticket #{ticketId}"
+            outcome = action is { } o ? HaloPsaJson.String(o, "outcome") : null,
+            status = new {
+                before = result.StatusBefore,
+                requested = result.StatusRequested,
+                after = result.StatusAfter,
+                applied = result.StatusApplied
+            },
+            sendemail = result.EmailRequested,
+            message
         });
     }
 }

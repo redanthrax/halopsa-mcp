@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
@@ -17,6 +19,12 @@ internal partial class HaloPsaMcpTools {
         "isimportantcontact", "roles", "role_ids", "role_list", "claims", "notes", "datecreated", "lastupdated"
     ];
 
+    internal static readonly string[] AgentDetailFields = [
+        "id", "name", "firstname", "surname", "initials", "email", "jobtitle", "team", "teams", "department", "departments",
+        "default_team_id", "role_list", "roles", "claims", "is_admin", "isdisabled", "isapiagent", "licence_type", "linemanager",
+        "linemanager_name", "timezone", "workday_id", "workday_name"
+    ];
+
     private sealed record NewUser(
         [property: JsonPropertyName("client_id")] int ClientId,
         [property: JsonPropertyName("name")] string Name,
@@ -29,22 +37,40 @@ internal partial class HaloPsaMcpTools {
         [property: JsonPropertyName("jobtitle"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? JobTitle);
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
-    [Description("Get an end user with their roles and contact details. Omit id for the signed-in user's own record (/Users/me), " +
-                 "which also lists their effective permissions (claims).")]
+    [Description("Get an end user with their roles and contact details. Omit id for whoever is signed in: an agent gets their agent " +
+                 "record (/Agent/me), an end user their own record with its effective permissions (/Users/me); identity says which.")]
     public static Task<string> HalopsaGetUser(
         HaloPsaClientFactory clientFactory,
         IHttpContextAccessor? httpContextAccessor,
         AppConfig appConfig,
-        [Description("User ID; omit for the signed-in user")] int? id = null,
+        [Description("End user ID; omit for the signed-in agent or user")] int? id = null,
         CancellationToken cancellationToken = default) =>
         WithClient(clientFactory, httpContextAccessor, appConfig, async client => {
-            var data = id is { } userId
-                ? await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity, $"/api/Users/{userId}",
-                    new Dictionary<string, string> { ["includedetails"] = "true" }, [HaloPsaCacheTags.User(userId)], cancellationToken).ConfigureAwait(false)
-                : await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity, "/api/Users/me", null, [HaloPsaCacheTags.Users], cancellationToken)
-                    .ConfigureAwait(false);
+            if (id is not { } userId) {
+                return await SignedInIdentityAsync(client, cancellationToken).ConfigureAwait(false);
+            }
+            var data = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity, $"/api/Users/{userId}",
+                new Dictionary<string, string> { ["includedetails"] = "true" }, [HaloPsaCacheTags.User(userId)], cancellationToken).ConfigureAwait(false);
             return RenderData(data, UserDetailFields);
         }, cancellationToken);
+
+    internal static async Task<string> SignedInIdentityAsync(HaloPsaClient client, CancellationToken cancellationToken) {
+        if (await SignedInAgentAsync(client, cancellationToken).ConfigureAwait(false) is { } agent && HaloPsaJson.Int(agent, "id") is > 0) {
+            return RenderData(agent, AgentDetailFields, new JsonObject { ["identity"] = "agent" });
+        }
+        var user = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity, "/api/Users/me", null, [HaloPsaCacheTags.Users], cancellationToken)
+            .ConfigureAwait(false);
+        return RenderData(user, UserDetailFields, new JsonObject { ["identity"] = "end_user" });
+    }
+
+    private static async Task<JsonElement?> SignedInAgentAsync(HaloPsaClient client, CancellationToken cancellationToken) {
+        try {
+            return await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity, "/api/Agent/me", null,
+                [HaloPsaCacheTags.Collection("Agent")], cancellationToken).ConfigureAwait(false);
+        } catch (HaloPsaApiException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound) {
+            return null;
+        }
+    }
 
     [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
     [Description("Create an end user for a client. Refuses when the client already has a user with that email. HaloPSA can create " +

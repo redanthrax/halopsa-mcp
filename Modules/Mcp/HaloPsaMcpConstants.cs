@@ -294,6 +294,9 @@ internal static class HaloPsaMcpConstants
 
         All datetimes must be in UTC ISO 8601 format (e.g. 2026-03-05T01:00:00Z). Convert the user's local times to UTC before calling. ticket_id links the entry to a ticket; time_taken is hours (e.g. 0.5 = 30 min).
 
+        A new entry needs ticket_id, or an explicit event_type for time that isn't on a ticket: HaloPSA records type 0 without a ticket as a new closed ticket.
+        On a ticket, HaloPSA adds a "Log Time" action for every save. Updating an entry adds another action instead of changing the first, and deleting the entry leaves them, so correct the ticket's time on the ticket itself.
+
         {AuthNotice}
         """;
 
@@ -309,6 +312,7 @@ internal static class HaloPsaMcpConstants
 
     internal const string HalopsaDeleteTimesheetEventDescription = $"""
         Delete a timesheet event (time entry) by ID. Use halopsa_list_timesheet_events or halopsa_get_timesheet to find event IDs first.
+        For an entry on a ticket, HaloPSA keeps the "Log Time" actions it added to the ticket; remove that time on the ticket itself.
 
         {AuthNotice}
         """;

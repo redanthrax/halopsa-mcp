@@ -64,7 +64,11 @@ public class HaloPsaHandlerRequestTests {
         ["create timesheet"] = new(new CreateTimesheetCommand(7, "2026-01-01", null, null, 480),
             "POST", "/api/Timesheet", ["utcoffset=480"], ["\"agent_id\":7", "\"date\":\"2026-01-01\""]),
         ["upsert timesheet event"] = new(new UpsertTimesheetEventCommand(new TimesheetEventRequest(TicketId: 11, TimeTaken: 0.5)),
-            "POST", "/api/TimesheetEvent", [], ["\"ticket_id\":11", "\"timetaken\":0.5"]),
+            "POST", "/api/TimesheetEvent", [], ["\"ticket_id\":11", "\"timetaken\":0.5", "\"event_type\":0"]),
+        ["update timesheet event keeps its type"] = new(new UpsertTimesheetEventCommand(new TimesheetEventRequest(Id: 5, Note: "x")),
+            "POST", "/api/TimesheetEvent", [], ["\"id\":5", "\"event_type\":null"]),
+        ["upsert timesheet event with a type"] = new(new UpsertTimesheetEventCommand(new TimesheetEventRequest(EventType: 3, Note: "x")),
+            "POST", "/api/TimesheetEvent", [], ["\"event_type\":3"]),
         ["update timesheet"] = new(new UpdateTimesheetCommand(42, 480, "2026-01-01T08:00:00Z", null, false, true, false, false),
             "POST", "/api/Timesheet", [], ["\"start_time\":\"2026-01-01T08:00:00Z\"", "\"_approve\":true"],
             Response: """{"id":42,"agent_id":7}"""),
@@ -98,6 +102,18 @@ public class HaloPsaHandlerRequestTests {
         foreach (var fragment in expected.Body) {
             Assert.Contains(fragment, handler.LastRequestBody ?? "", StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public async Task A_new_timesheet_event_without_a_ticket_or_type_is_refused_before_HaloPSA() {
+        var handler = new StubHttpHandler();
+        await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
+
+        var ex = await Assert.ThrowsAsync<ToolInputException>(() =>
+            InvokeHandlerAsync(new UpsertTimesheetEventCommand(new TimesheetEventRequest(Note: "x")), fixture.Factory, fixture.ContextAccessor));
+
+        Assert.Contains("ticket_id", ex.Message, StringComparison.Ordinal);
+        Assert.Null(handler.LastRequest);
     }
 
     [Fact]

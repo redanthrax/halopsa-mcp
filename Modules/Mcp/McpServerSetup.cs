@@ -7,6 +7,7 @@ using ModelContextProtocol.AspNetCore;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using HaloPsaMcp.Modules.Common;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
 namespace HaloPsaMcp.Modules.Mcp;
@@ -54,7 +55,9 @@ internal static class McpServerSetup {
             var started = DateTimeOffset.UtcNow;
 
             try {
+                using var cacheObservation = HaloPsaCacheObservation.Begin();
                 var result = await next(context, cancellationToken).ConfigureAwait(false);
+                HaloPsaCacheObservation.AppendNotice(result, cacheObservation.OldestHit, DateTimeOffset.UtcNow);
                 var status = result.IsError == true ? "error" : "ok";
                 logger.ToolAudit(user, tool, argsHash, started, traceId, status);
                 Activity.Current?.SetTag("mcp.tool", tool);
@@ -93,8 +96,15 @@ internal static class McpServerSetup {
         }
     }
 
-    private sealed class McpToolAllowlistConfigurer : IConfigureOptions<McpServerOptions> {
-        public void Configure(McpServerOptions options) => McpToolAllowlist.FilterToolCollection(options);
+    private sealed class McpToolAllowlistConfigurer(HaloPsaCacheOptions cacheOptions) : IConfigureOptions<McpServerOptions> {
+        public void Configure(McpServerOptions options) {
+            McpToolAllowlist.FilterToolCollection(options);
+            if (!cacheOptions.IsEnabled && options.ToolCollection is { } tools) {
+                foreach (var tool in tools.Where(t => t.ProtocolTool.Name == HaloPsaCacheObservation.ClearCacheToolName).ToList()) {
+                    tools.Remove(tool);
+                }
+            }
+        }
     }
 
     private sealed class ToolAuditMarker { }

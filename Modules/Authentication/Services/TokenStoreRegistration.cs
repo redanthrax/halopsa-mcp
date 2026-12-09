@@ -47,15 +47,18 @@ internal static class TokenStoreRegistration {
     /// </summary>
     internal static void AddRedisConnectionIfNeeded(this IServiceCollection services, IConfiguration configuration) {
         var backend = configuration["HALOPSA_TOKEN_STORE_BACKEND"] ?? "file";
-        if (!string.Equals(backend, "redis", StringComparison.OrdinalIgnoreCase)) {
+        var tokenStoreUsesRedis = string.Equals(backend, "redis", StringComparison.OrdinalIgnoreCase);
+        var cacheUsesRedis = string.Equals(configuration["HALOPSA_CACHE"]?.Trim(), "redis", StringComparison.OrdinalIgnoreCase);
+        if (!tokenStoreUsesRedis && !cacheUsesRedis) {
             return;
         }
 
         services.AddSingleton<IConnectionMultiplexer>(sp => {
             var appConfig = sp.GetRequiredService<AppConfig>();
             if (string.IsNullOrWhiteSpace(appConfig.HaloPsa.RedisConnection)) {
-                throw new InvalidOperationException(
-                    "HALOPSA_TOKEN_STORE_BACKEND=redis requires HALOPSA_REDIS_CONNECTION.");
+                throw new InvalidOperationException(tokenStoreUsesRedis
+                    ? "HALOPSA_TOKEN_STORE_BACKEND=redis requires HALOPSA_REDIS_CONNECTION."
+                    : "HALOPSA_CACHE=redis requires HALOPSA_REDIS_CONNECTION.");
             }
             return ConnectionMultiplexer.Connect(appConfig.HaloPsa.RedisConnection);
         });

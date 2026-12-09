@@ -1,4 +1,5 @@
 using HaloPsaMcp.Modules.Authentication.Services;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Services;
@@ -18,6 +19,7 @@ public class HaloPsaClientFactory {
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly HaloPsaTokenRefresher _tokenRefresher;
     private readonly ILoggerFactory _loggerFactory;
+    private readonly HaloPsaReadCache? _readCache;
 
     public HaloPsaClientFactory(
         HaloPsaConfig baseConfig,
@@ -25,13 +27,15 @@ public class HaloPsaClientFactory {
         ITokenStore tokenStorage,
         IHttpClientFactory httpClientFactory,
         HaloPsaTokenRefresher tokenRefresher,
-        ILoggerFactory loggerFactory) {
+        ILoggerFactory loggerFactory,
+        HaloPsaReadCache? readCache = null) {
         _baseConfig = baseConfig;
         _authService = authService;
         _tokenStorage = tokenStorage;
         _httpClientFactory = httpClientFactory;
         _tokenRefresher = tokenRefresher;
         _loggerFactory = loggerFactory;
+        _readCache = readCache;
     }
 
     /// <summary>
@@ -100,7 +104,8 @@ public class HaloPsaClientFactory {
             _tokenRefresher,
             sessionLockKey: capturedSessionId,
             sessionId: capturedSessionId,
-            logger: _loggerFactory.CreateLogger<HaloPsaClient>());
+            logger: _loggerFactory.CreateLogger<HaloPsaClient>(),
+            readCache: _readCache);
     }
 
     /// <summary>

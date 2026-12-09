@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Commands.Timesheets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -13,6 +14,12 @@ public static class UpsertTimesheetEventCommandHandler {
         var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
         var payload = new[] { query.Request };
         var result = await client.PostAsync<JsonElement>("/api/TimesheetEvent", payload, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        await client.InvalidateCacheAsync(
+            query.Request.TicketId is int ticketId
+                ? [HaloPsaCacheTags.Timesheets, HaloPsaCacheTags.Ticket(ticketId)]
+                : [HaloPsaCacheTags.Timesheets],
+            cancellationToken).ConfigureAwait(false);
 
         int? eventId = null;
         var created = result.ValueKind == JsonValueKind.Array && result.GetArrayLength() > 0 ? result[0] : result;

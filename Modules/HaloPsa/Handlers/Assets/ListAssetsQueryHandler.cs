@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Assets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -29,7 +30,7 @@ public static class ListAssetsQueryHandler
             queryParams["search"] = query.Search;
         }
 
-        var result = await client.GetAsync<JsonElement>("/api/Asset", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.List, "/api/Asset", queryParams, null, cancellationToken).ConfigureAwait(false);
         return new ListAssetsResult(result);
     }
 }

@@ -18,7 +18,7 @@ public static class ListSitesHandler {
             ["count"] = Math.Min(query.Count, 100).ToString(CultureInfo.InvariantCulture)
         };
 
-        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, "/api/Site", queryParams, null, cancellationToken).ConfigureAwait(false);
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, "/api/Site", queryParams, [HaloPsaCacheTags.Sites], cancellationToken).ConfigureAwait(false);
         return new ListSitesResult(result);
     }
 }

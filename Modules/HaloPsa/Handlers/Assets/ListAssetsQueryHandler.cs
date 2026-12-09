@@ -30,7 +30,7 @@ public static class ListAssetsQueryHandler
             queryParams["search"] = query.Search;
         }
 
-        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.List, "/api/Asset", queryParams, null, cancellationToken).ConfigureAwait(false);
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.List, "/api/Asset", queryParams, [HaloPsaCacheTags.Assets], cancellationToken).ConfigureAwait(false);
         return new ListAssetsResult(result);
     }
 }

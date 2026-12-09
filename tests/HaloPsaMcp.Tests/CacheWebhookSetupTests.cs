@@ -86,7 +86,9 @@ public sealed class CacheWebhookSetupTests : IAsyncLifetime {
         Assert.Equal("ticket_id", (string?)webhookPost["mappings"]![0]!["key"]);
         Assert.Null(webhookPost["id"]);
         var events = JsonNode.Parse(Assert.Single(_requests, r => r.Path == "/api/Notification").Body!)!.AsArray();
-        Assert.Equal([39, 76, 1032, 19], events.Select(e => (int)e!["eventno"]!).ToArray());
+        Assert.Equal([3, 19, 39, 76, 1032, 1072, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1024, 1025, 1026, 1198, 1199, 1200],
+            events.Select(e => (int)e!["eventno"]!).ToArray());
+        Assert.Contains(events, e => (string?)e!["name"] == "Client Updated");
         Assert.All(events, e => Assert.Equal(FakeHaloWebhooks.NewId, (string?)e!["webhook_id"]));
         Assert.Contains("\"created\"", applied, StringComparison.Ordinal);
         Assert.Contains("\"active\"", applied, StringComparison.Ordinal);
@@ -96,13 +98,15 @@ public sealed class CacheWebhookSetupTests : IAsyncLifetime {
     public async Task Repairs_an_existing_webhook_and_adds_only_missing_events() {
         var client = await ClientAsync();
         var halo = new FakeHaloWebhooks();
-        halo.Seed("hook-1", WebhookUrl, active: false, events: [76]);
+        halo.Seed("hook-1", WebhookUrl, active: false, events: [76, 1011]);
         _halo = halo.Respond;
 
         var status = await CacheWebhookSetup.CheckAsync(client, _config, default);
         Assert.Equal("needs_update", status.State);
         Assert.Contains("webhook is disabled", status.Problems!);
         Assert.Contains("missing event: Closed", status.Problems!);
+        Assert.Contains("missing event: Asset Updated", status.Problems!);
+        Assert.DoesNotContain("missing event: Client Updated", status.Problems!);
 
         await CacheWebhookSetup.SetupAsync(client, _config, confirm: true, default);
         var body = JsonNode.Parse(Assert.Single(_requests, r => r.Path == "/api/Webhook" && r.Method == HttpMethod.Post).Body!)![0]!;
@@ -110,7 +114,8 @@ public sealed class CacheWebhookSetupTests : IAsyncLifetime {
         Assert.True((bool)body["active"]!);
         Assert.Single(body["mappings"]!.AsArray());
         var added = JsonNode.Parse(Assert.Single(_requests, r => r.Path == "/api/Notification").Body!)!.AsArray();
-        Assert.Equal([39, 1032, 19], added.Select(e => (int)e!["eventno"]!).ToArray());
+        Assert.Equal(CacheWebhookSetup.Events.Select(e => e.Number).Where(n => n is not (76 or 1011)).ToArray(),
+            added.Select(e => (int)e!["eventno"]!).ToArray());
         Assert.Equal("active", (await CacheWebhookSetup.CheckAsync(client, _config, default)).State);
     }
 

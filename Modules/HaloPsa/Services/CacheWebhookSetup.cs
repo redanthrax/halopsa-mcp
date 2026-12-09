@@ -13,12 +13,30 @@ internal static class CacheWebhookSetup {
     internal const string WebhookName = "HaloPSA MCP cache invalidation";
     internal const string SetupToolName = "halopsa_setup_cache_webhook";
 
-    // HaloPSA event numbers (Configuration > Integrations > Webhooks > Events).
-    private static readonly (int Number, string Name)[] Events = [
+    // HaloPSA event numbers (Configuration > Integrations > Webhooks > Events). Not 61 or 1004: HaloPSA
+    // rejects them without criteria or a chosen action, and 19/1032 already cover those changes.
+    internal static readonly (int Number, string Name)[] Events = [
+        (3, "New Ticket Logged"),
+        (19, "Ticket Updated by User"),
         (39, "Closed"),
         (76, "Ticket Status Changed"),
         (1032, "Ticket Updated by Agent"),
-        (19, "Ticket Updated by User")
+        (1072, "Ticket Deleted"),
+        (1010, "Client Created"),
+        (1011, "Client Updated"),
+        (1012, "Client Deleted"),
+        (1013, "Site Created"),
+        (1014, "Site Updated"),
+        (1015, "Site Deleted"),
+        (1016, "User Created"),
+        (1017, "User Updated"),
+        (1018, "User Deleted"),
+        (1024, "Asset Created"),
+        (1025, "Asset Updated"),
+        (1026, "Asset Deleted"),
+        (1198, "Ticket Type Created"),
+        (1199, "Ticket Type Updated"),
+        (1200, "Ticket Type Deleted")
     ];
 
     internal sealed record Status(string State, string Message, string? NextStep = null, string? WebhookId = null, IReadOnlyList<string>? Problems = null) {

@@ -148,6 +148,8 @@ halopsa:
       sql: 60
     maxEntryBytes: 1048576
     memoryLimitMb: 64
+    # TTL for reads a HaloPSA webhook evicts, in redis mode with the webhook enabled. 0 turns it off.
+    webhookTtlSeconds: 900
   # HaloPSA webhook that evicts cached reads (Basic auth); see README "Caching".
   webhook:
     secret: ""

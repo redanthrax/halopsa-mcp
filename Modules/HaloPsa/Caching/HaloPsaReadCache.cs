@@ -22,7 +22,7 @@ public sealed class HaloPsaReadCache : IDisposable {
     private readonly HybridCache? _hybrid;
     private readonly ICacheGenerations? _generations;
     private readonly MemoryCacheGenerations? _memoryGenerations;
-    private readonly Dictionary<HaloPsaCacheTier, HybridCacheEntryOptions> _entryOptions;
+    private readonly Dictionary<TimeSpan, HybridCacheEntryOptions> _entryOptions;
 
     internal HaloPsaReadCache(
         HaloPsaCacheOptions options,
@@ -34,9 +34,9 @@ public sealed class HaloPsaReadCache : IDisposable {
         ArgumentNullException.ThrowIfNull(loggerFactory);
         _options = options;
         _clock = clock ?? TimeProvider.System;
-        _entryOptions = options.Ttls.ToDictionary(kv => kv.Key, kv => new HybridCacheEntryOptions {
-            Expiration = kv.Value,
-            LocalCacheExpiration = kv.Value
+        _entryOptions = options.Ttls.Values.Append(options.WebhookTtl).Distinct().ToDictionary(ttl => ttl, ttl => new HybridCacheEntryOptions {
+            Expiration = ttl,
+            LocalCacheExpiration = ttl
         });
 
         if (!options.IsEnabled) {
@@ -68,6 +68,7 @@ public sealed class HaloPsaReadCache : IDisposable {
         logger.CacheConfigured(
             options.Mode.ToString().ToLowerInvariant(),
             string.Join(',', options.Tiers.Order().Select(t => t.ToString().ToLowerInvariant())),
+            WebhookReads(options),
             options.MaxEntryBytes,
             options.MemoryLimitBytes);
     }
@@ -86,7 +87,9 @@ public sealed class HaloPsaReadCache : IDisposable {
         Func<CancellationToken, Task<T>> fetch,
         CancellationToken cancellationToken) {
         ArgumentNullException.ThrowIfNull(fetch);
-        if (_hybrid is null || _generations is null || string.IsNullOrEmpty(sessionId) || !_options.Tiers.Contains(tier)) {
+        ArgumentNullException.ThrowIfNull(tags);
+        if (_hybrid is null || _generations is null || string.IsNullOrEmpty(sessionId) ||
+            _options.EntryTtl(tier, HaloPsaCacheTags.IsWebhookCovered(tags)) is not { } ttl) {
             return await fetch(cancellationToken).ConfigureAwait(false);
         }
 
@@ -96,7 +99,7 @@ public sealed class HaloPsaReadCache : IDisposable {
             return await fetch(cancellationToken).ConfigureAwait(false);
         }
 
-        var key = EntryKey(tenant, sessionId, tier, operation, keyMaterial, stamps);
+        var key = EntryKey(tenant, sessionId, tier, ttl, operation, keyMaterial, stamps);
         var state = new FetchState<T>(fetch, _clock, _options.MaxEntryBytes);
         var entry = await _hybrid.GetOrCreateAsync(
             key,
@@ -112,7 +115,7 @@ public sealed class HaloPsaReadCache : IDisposable {
                 }
                 return read;
             },
-            _entryOptions[tier],
+            _entryOptions[ttl],
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         if (state.Fetched) {
@@ -126,6 +129,11 @@ public sealed class HaloPsaReadCache : IDisposable {
         }
         return entry.Value;
     }
+
+    private static string WebhookReads(HaloPsaCacheOptions options) =>
+        !options.CachesWebhookCoveredReads ? "off"
+        : options.Mode == HaloPsaCacheMode.Redis ? ((long)options.WebhookTtl.TotalSeconds).ToString(CultureInfo.InvariantCulture) + "s"
+        : "tier-ttl";
 
     internal static string TenantKey(HaloPsaConfig config) => config.Url + "|" + config.GetTenant();
 
@@ -168,14 +176,14 @@ public sealed class HaloPsaReadCache : IDisposable {
     internal static List<string> TagKeys(string tenant, IReadOnlyList<string> tags) =>
         tags.Select(tag => Hash("g", tenant, tag)).ToList();
 
-    private string EntryKey(
-        string tenant, string sessionId, HaloPsaCacheTier tier, string operation, string keyMaterial, string[] stamps) =>
+    private static string EntryKey(
+        string tenant, string sessionId, HaloPsaCacheTier tier, TimeSpan ttl, string operation, string keyMaterial, string[] stamps) =>
         "hc:" + Hash(
             "e",
             tenant,
             sessionId,
             tier.ToString(),
-            ((long)_options.Ttls[tier].TotalSeconds).ToString(CultureInfo.InvariantCulture),
+            ((long)ttl.TotalSeconds).ToString(CultureInfo.InvariantCulture),
             operation,
             keyMaterial,
             string.Join(',', stamps));

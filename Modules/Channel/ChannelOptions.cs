@@ -56,8 +56,8 @@ internal sealed record ChannelOptions {
     private static string DefaultDataDir() {
         var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return string.IsNullOrEmpty(root)
-            ? Path.Combine("data", "channel")
-            : Path.Combine(root, "halopsa-mcp", "channel");
+            ? Path.Join("data", "channel")
+            : Path.Join(root, "halopsa-mcp", "channel");
     }
 
     private static Uri ReadServerUrl(string? raw) {

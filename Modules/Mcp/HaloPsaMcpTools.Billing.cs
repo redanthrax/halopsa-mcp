@@ -50,7 +50,7 @@ internal partial class HaloPsaMcpTools {
             AddText(parameters, "invoicedatestart", start_date);
             AddText(parameters, "invoicedateend", end_date);
             AddText(parameters, "search", search);
-            var page = (await HaloPsaPaging.FetchAsync(client, HaloPsaCacheTier.List, "/api/Invoice", parameters, limit, [], cancellationToken)
+            var page = (await HaloPsaPaging.FetchAsync(client, HaloPsaCacheTier.List, "/api/Invoice", parameters, limit, [HaloPsaCacheTags.Collection("Invoice")], cancellationToken)
                     .ConfigureAwait(false))
                 .RecheckField("client_id", client_id)
                 .RecheckField("ticket_id", ticket_id);
@@ -67,7 +67,7 @@ internal partial class HaloPsaMcpTools {
         CancellationToken cancellationToken = default) =>
         WithClient(clientFactory, httpContextAccessor, appConfig, async client => {
             var invoice = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity, $"/api/Invoice/{id}",
-                new Dictionary<string, string> { ["includedetails"] = "true" }, [], cancellationToken).ConfigureAwait(false);
+                new Dictionary<string, string> { ["includedetails"] = "true" }, [HaloPsaCacheTags.Entity("Invoice", id)], cancellationToken).ConfigureAwait(false);
             return RenderData(invoice, [.. InvoiceSummaryFields, "lines", .. InvoiceLineFields, "internal_note", "notes"]);
         }, cancellationToken);
 
@@ -87,7 +87,7 @@ internal partial class HaloPsaMcpTools {
             if (recurring_only) {
                 parameters["recurringonly"] = "true";
             }
-            var page = await HaloPsaPaging.FetchAsync(client, HaloPsaCacheTier.List, "/api/Item", parameters, limit, [], cancellationToken)
+            var page = await HaloPsaPaging.FetchAsync(client, HaloPsaCacheTier.List, "/api/Item", parameters, limit, [HaloPsaCacheTags.Collection("Item")], cancellationToken)
                 .ConfigureAwait(false);
             return RenderRows("items", new PagedListResult(page.Rows, page.MoreAvailable, page.DroppedByRecheck), ItemSummaryFields);
         }, cancellationToken);
@@ -110,7 +110,7 @@ internal partial class HaloPsaMcpTools {
             if (open_only) {
                 parameters["open"] = "true";
             }
-            var page = (await HaloPsaPaging.FetchAsync(client, HaloPsaCacheTier.List, "/api/Quotation", parameters, limit, [], cancellationToken)
+            var page = (await HaloPsaPaging.FetchAsync(client, HaloPsaCacheTier.List, "/api/Quotation", parameters, limit, [HaloPsaCacheTags.Collection("Quotation")], cancellationToken)
                     .ConfigureAwait(false))
                 .RecheckField("client_id", client_id)
                 .RecheckField("ticket_id", ticket_id);
@@ -127,7 +127,7 @@ internal partial class HaloPsaMcpTools {
         CancellationToken cancellationToken = default) =>
         WithClient(clientFactory, httpContextAccessor, appConfig, async client => {
             var quote = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity, $"/api/Quotation/{id}",
-                new Dictionary<string, string> { ["includedetails"] = "true" }, [], cancellationToken).ConfigureAwait(false);
+                new Dictionary<string, string> { ["includedetails"] = "true" }, [HaloPsaCacheTags.Entity("Quotation", id)], cancellationToken).ConfigureAwait(false);
             return RenderData(quote, [.. QuoteSummaryFields, "lines", .. InvoiceLineFields, "note"]);
         }, cancellationToken);
 

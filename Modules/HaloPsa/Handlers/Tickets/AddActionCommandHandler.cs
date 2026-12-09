@@ -51,7 +51,8 @@ public static class AddActionCommandHandler
                 : ". halopsa_get_outcome lists the outcome's fields."), HttpStatusCode.BadRequest);
         }
         await client.InvalidateCacheAsync(
-            [HaloPsaCacheTags.Ticket(query.TicketId), HaloPsaCacheTags.Tickets, HaloPsaCacheTags.Timesheets],
+            [HaloPsaCacheTags.Actions, HaloPsaCacheTags.Ticket(query.TicketId), HaloPsaCacheTags.Tickets,
+             HaloPsaCacheTags.Resource(HaloPsaCacheTags.TimesheetArea)],
             cancellationToken).ConfigureAwait(false);
 
         var after = target == before

@@ -21,7 +21,7 @@ public static class ListSurveysHandler {
             queryParams["ticket_id"] = query.TicketId.Value.ToString(CultureInfo.InvariantCulture);
         }
 
-        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.List, "/api/CustomerSatisfaction", queryParams, null, cancellationToken).ConfigureAwait(false);
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.List, "/api/CustomerSatisfaction", queryParams, [HaloPsaCacheTags.Collection("CustomerSatisfaction")], cancellationToken).ConfigureAwait(false);
         return new ListSurveysResult(result);
     }
 }

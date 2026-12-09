@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using HaloPsaMcp.Modules.Common.Security;
-using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Catalog;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using Microsoft.AspNetCore.WebUtilities;
@@ -22,7 +21,7 @@ internal sealed class ApiRawAccess {
     private const int MaxRecordIdChars = 64;
 
     private readonly ApiCatalogService _catalogs;
-    private readonly HashSet<string> _referenceAreas;
+    private readonly ApiCachePolicy _cachePolicy;
     private readonly IReadOnlyList<string> _bodyFlags;
     private readonly IApiWriteConfirmer _confirmer;
     private readonly ILogger _logger;
@@ -31,7 +30,7 @@ internal sealed class ApiRawAccess {
         ApiCatalogService catalogs, ApiCatalogOverlay overlay, ApiPolicy policy, IApiWriteConfirmer confirmer, ILogger<ApiRawAccess> logger) {
         ArgumentNullException.ThrowIfNull(overlay);
         _catalogs = catalogs;
-        _referenceAreas = new HashSet<string>(overlay.ReferenceAreas, StringComparer.OrdinalIgnoreCase);
+        _cachePolicy = new ApiCachePolicy(overlay);
         _bodyFlags = overlay.SideEffectBodyFlags;
         Policy = policy;
         _confirmer = confirmer;
@@ -121,10 +120,9 @@ internal sealed class ApiRawAccess {
 
         var parameters = Query(endpoint, query);
         ApplyPaging(op, parameters, page, pageSize);
-        var sensitive = op.Tier >= ApiRiskTier.ReadSensitive;
-        var data = sensitive
-            ? await client.GetAsync<JsonElement>(path, parameters, cancellationToken).ConfigureAwait(false)
-            : await client.GetCachedAsync<JsonElement>(CacheTier(op, match), path, parameters, [], cancellationToken).ConfigureAwait(false);
+        var data = _cachePolicy.Read(op, match) is { } caching
+            ? await client.GetCachedAsync<JsonElement>(caching.Tier, path, parameters, caching.Tags, cancellationToken).ConfigureAwait(false)
+            : await client.GetAsync<JsonElement>(path, parameters, cancellationToken).ConfigureAwait(false);
 
         var node = JsonSerializer.SerializeToNode(data);
         var redacted = ApiRedactor.Redact(node);
@@ -197,12 +195,13 @@ internal sealed class ApiRawAccess {
             return await DryRunAsync(client, catalog, op, tierName, why, record, path, validated, null, cancellationToken).ConfigureAwait(false);
         }
 
-        return await ExecuteAsync(client, op, tierName, record, verb, path, parameters, validated, cancellationToken).ConfigureAwait(false);
+        return await ExecuteAsync(client, match, tierName, record, verb, path, parameters, validated, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<string> ExecuteAsync(
-        HaloPsaClient client, ApiOperation op, string tierName, string record, string verb, string path,
+        HaloPsaClient client, ApiPathMatch match, string tierName, string record, string verb, string path,
         Dictionary<string, string> parameters, JsonNode? body, CancellationToken cancellationToken) {
+        var op = match.Operation;
         JsonNode? result;
         try {
             if (verb == "DELETE") {
@@ -216,7 +215,7 @@ internal sealed class ApiRawAccess {
             _logger.ApiWrite(op.Id, tierName, record, ex.StatusCode is { } status ? "failed:" + (int)status : "failed", TraceId());
             throw;
         }
-        await client.InvalidateCacheAfterUntypedWriteAsync(cancellationToken).ConfigureAwait(false);
+        await EvictAsync(client, match, body, cancellationToken).ConfigureAwait(false);
         if (record == "new" && SavedId(result) is { } saved) {
             record = saved;
         }
@@ -292,6 +291,17 @@ internal sealed class ApiRawAccess {
         } catch (HaloPsaApiException ex) {
             return new JsonObject { ["endpoint"] = target.Path, ["error"] = ex.Message };
         }
+    }
+
+    private async Task EvictAsync(HaloPsaClient client, ApiPathMatch match, JsonNode? body, CancellationToken cancellationToken) {
+        var eviction = _cachePolicy.Write(match.Operation, match, body);
+        if (eviction.Tags is { } tags) {
+            await client.InvalidateCacheAsync(tags, cancellationToken).ConfigureAwait(false);
+        } else {
+            await client.InvalidateCacheAfterUntypedWriteAsync(cancellationToken).ConfigureAwait(false);
+        }
+        _logger.ApiCacheEvicted(match.Operation.Id, eviction.Scope,
+            eviction.Resources.Count == 0 ? "-" : string.Join(',', eviction.Resources), TraceId());
     }
 
     private ApiCatalog RequireCatalog() {
@@ -424,11 +434,6 @@ internal sealed class ApiRawAccess {
             : new ToolInputException($"No {method} operation matches {path} in the API catalog. Use {SearchTool} to find the right endpoint.");
     }
 
-    private HaloPsaCacheTier CacheTier(ApiOperation op, ApiPathMatch match) =>
-        _referenceAreas.Contains(op.Area) ? HaloPsaCacheTier.Reference
-        : match.PathValues.Count > 0 ? HaloPsaCacheTier.Entity
-        : HaloPsaCacheTier.List;
-
     private static void ApplyPaging(ApiOperation op, Dictionary<string, string> parameters, int? page, int? pageSize) {
         var wantsPage = page is not null || pageSize is not null;
         if (op.Paging != ApiPagingStyle.Pageinate) {
@@ -511,13 +516,13 @@ internal sealed class ApiRawAccess {
         }
     }
 
-    private static IEnumerable<JsonObject> Items(JsonNode? body) => body switch {
+    internal static IEnumerable<JsonObject> Items(JsonNode? body) => body switch {
         JsonObject single => [single],
         JsonArray array => array.OfType<JsonObject>(),
         _ => []
     };
 
-    private static string? IdText(JsonNode? value) {
+    internal static string? IdText(JsonNode? value) {
         if (value is not JsonValue v || v.GetValueKind() is not (JsonValueKind.Number or JsonValueKind.String)) {
             return null;
         }

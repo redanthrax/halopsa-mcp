@@ -21,9 +21,9 @@ internal readonly record struct WebhookRecord(WebhookRecordType Type, int? Id) {
         (WebhookRecordType.Ticket, { } id) => [HaloPsaCacheTags.Ticket(id), HaloPsaCacheTags.Tickets],
         (WebhookRecordType.Client, { } id) => [HaloPsaCacheTags.Client(id), HaloPsaCacheTags.Clients],
         (WebhookRecordType.Asset, { } id) => [HaloPsaCacheTags.Asset(id), HaloPsaCacheTags.Assets],
-        (WebhookRecordType.Site, _) => [HaloPsaCacheTags.Sites],
-        (WebhookRecordType.User, _) => [HaloPsaCacheTags.Users],
-        (WebhookRecordType.TicketType, _) => [HaloPsaCacheTags.RequestTypes],
+        (WebhookRecordType.Site, _) => [HaloPsaCacheTags.Resource(HaloPsaCacheTags.SiteArea)],
+        (WebhookRecordType.User, _) => [HaloPsaCacheTags.Resource(HaloPsaCacheTags.UsersArea)],
+        (WebhookRecordType.TicketType, _) => [HaloPsaCacheTags.Resource(HaloPsaCacheTags.TicketTypeArea)],
         _ => null
     };
 

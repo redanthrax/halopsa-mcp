@@ -27,7 +27,7 @@ public static class ListTimesheetEventsQueryHandler {
             queryParams["agent_id"] = query.AgentId.Value.ToString(CultureInfo.InvariantCulture);
         }
 
-        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.List, "/api/TimesheetEvent", queryParams, [HaloPsaCacheTags.Timesheets], cancellationToken).ConfigureAwait(false);
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.List, "/api/TimesheetEvent", queryParams, [HaloPsaCacheTags.TimesheetEvents], cancellationToken).ConfigureAwait(false);
         return new ListTimesheetEventsResult(result);
     }
 }

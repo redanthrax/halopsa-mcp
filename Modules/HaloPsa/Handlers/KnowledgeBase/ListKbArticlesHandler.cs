@@ -21,7 +21,7 @@ public static class ListKbArticlesHandler {
             queryParams["search"] = query.Search;
         }
 
-        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.List, "/api/KBArticle", queryParams, null, cancellationToken).ConfigureAwait(false);
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.List, "/api/KBArticle", queryParams, [HaloPsaCacheTags.Collection("KBArticle")], cancellationToken).ConfigureAwait(false);
         return new ListKbArticlesResult(result);
     }
 }

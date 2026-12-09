@@ -12,7 +12,7 @@ public static class GetReportDefinitionHandler {
         IHttpContextAccessor contextAccessor,
         CancellationToken cancellationToken) {
         var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
-        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity, $"/api/Report/{query.Id}", null, null, cancellationToken).ConfigureAwait(false);
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity, $"/api/Report/{query.Id}", null, [HaloPsaCacheTags.Entity("Report", query.Id)], cancellationToken).ConfigureAwait(false);
         return new GetReportDefinitionResult(result);
     }
 }

@@ -139,27 +139,29 @@ public sealed class HaloPsaReadCache : IDisposable {
 
     /// <summary>Evicts entries carrying any of <paramref name="tags"/>, and all SQL results.</summary>
     internal Task<bool> InvalidateAsync(string tenant, IEnumerable<string> tags, CancellationToken cancellationToken) =>
-        BumpAsync(tenant, tags.Append(HaloPsaCacheTags.Sql), cancellationToken);
+        BumpAsync(tenant, tags.Append(HaloPsaCacheTags.Sql), HaloPsaEvictionScope.Resource, cancellationToken);
 
     /// <summary>Evicts every non-reference entry for the tenant plus everything cached for the session.</summary>
     internal Task<bool> InvalidateAfterUntypedWriteAsync(string tenant, string? sessionId, CancellationToken cancellationToken) =>
         BumpAsync(tenant,
             string.IsNullOrEmpty(sessionId) ? [HaloPsaCacheTags.Mutable] : [HaloPsaCacheTags.Mutable, HaloPsaCacheTags.Identity(sessionId)],
+            HaloPsaEvictionScope.Global,
             cancellationToken);
 
     internal Task<bool> ClearSessionAsync(string tenant, string? sessionId, CancellationToken cancellationToken) =>
         string.IsNullOrEmpty(sessionId)
             ? Task.FromResult(false)
-            : BumpAsync(tenant, [HaloPsaCacheTags.Identity(sessionId)], cancellationToken);
+            : BumpAsync(tenant, [HaloPsaCacheTags.Identity(sessionId)], HaloPsaEvictionScope.Session, cancellationToken);
 
-    private async Task<bool> BumpAsync(string tenant, IEnumerable<string> tags, CancellationToken cancellationToken) {
+    private async Task<bool> BumpAsync(
+        string tenant, IEnumerable<string> tags, HaloPsaEvictionScope scope, CancellationToken cancellationToken) {
         if (_generations is null) {
             return false;
         }
         var keys = TagKeys(tenant, tags.Distinct(StringComparer.Ordinal).ToList());
         var bumped = await _generations.BumpAsync(keys, cancellationToken).ConfigureAwait(false);
         if (bumped) {
-            Metrics.Evicted(keys.Count);
+            Metrics.Evicted(keys.Count, scope);
         }
         return bumped;
     }
@@ -169,7 +171,9 @@ public sealed class HaloPsaReadCache : IDisposable {
         if (tier != HaloPsaCacheTier.Reference) {
             scope.Add(HaloPsaCacheTags.Mutable);
         }
-        scope.AddRange(tags.Where(t => !scope.Contains(t, StringComparer.Ordinal)));
+        scope.AddRange(tags
+            .Concat(tags.Select(HaloPsaCacheTags.ResourceOf).OfType<string>().Select(HaloPsaCacheTags.Resource))
+            .Where(t => !scope.Contains(t, StringComparer.Ordinal)));
         return scope;
     }
 

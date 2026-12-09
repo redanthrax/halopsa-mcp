@@ -40,7 +40,7 @@ public static class ListAssetsQueryHandler
         {
             // HaloPSA ignores user_id on /Asset; username narrows the list and each asset's users confirm it.
             var user = await client.GetCachedAsync<JsonElement>(
-                HaloPsaCacheTier.Entity, $"/api/Users/{userId}", null, [HaloPsaCacheTags.Users], cancellationToken).ConfigureAwait(false);
+                HaloPsaCacheTier.Entity, $"/api/Users/{userId}", null, [HaloPsaCacheTags.User(userId)], cancellationToken).ConfigureAwait(false);
             queryParams["username"] = HaloPsaJson.String(user, "name")
                 ?? throw new ToolInputException($"User {userId} has no name to look up assets by.");
             limit = Math.Min(limit, MaxUserChecks);

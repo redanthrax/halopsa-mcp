@@ -62,6 +62,8 @@ internal static class MetricsEndpoint {
         AppendLabelledCounter(sb, "halopsa_mcp_cache_hits_total", tiers.Select(t => (TierLabel(t), metrics.Hits(t))));
         AppendLabelledCounter(sb, "halopsa_mcp_cache_misses_total", tiers.Select(t => (TierLabel(t), metrics.Misses(t))));
         AppendCounter(sb, "halopsa_mcp_cache_evictions_total", metrics.Evictions);
+        AppendLabelledCounter(sb, "halopsa_mcp_cache_invalidations_total", Enum.GetValues<HaloPsaEvictionScope>()
+            .Select(s => ("scope=\"" + s.ToString().ToLowerInvariant() + "\"", metrics.Invalidations(s))));
         AppendCounter(sb, "halopsa_mcp_cache_oversize_total", metrics.Oversize);
         AppendCounter(sb, "halopsa_mcp_cache_bypassed_total", metrics.Bypassed);
     }

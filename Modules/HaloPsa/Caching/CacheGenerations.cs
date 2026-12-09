@@ -5,10 +5,8 @@ using StackExchange.Redis;
 namespace HaloPsaMcp.Modules.HaloPsa.Caching;
 
 /// <summary>
-/// Per-tag generation stamps. Entry keys include the current stamps of their tags, so bumping a
-/// tag makes every entry carrying it unreachable on every replica at once. HybridCache's own tag
-/// invalidation is not used: each process reads a tag's invalidation time from L2 only once, so
-/// later invalidations from other replicas would go unseen.
+/// Per-tag stamps that are part of entry keys. Not HybridCache tags: a process reads a tag's
+/// invalidation time from L2 only once, so other replicas' later invalidations would be missed.
 /// </summary>
 internal interface ICacheGenerations {
     /// <summary>Current stamps in <paramref name="tagKeys"/> order, or null when they can't be read.</summary>
@@ -20,8 +18,7 @@ internal interface ICacheGenerations {
 internal static class CacheGeneration {
     internal const string Initial = "0";
 
-    // Must outlive every cache entry: once a stamp expires its tag reverts to Initial, which is safe
-    // only if no entry created under the old Initial stamp can still be alive.
+    // Must outlive every entry: an expired stamp reverts to Initial and could revive older entries.
     internal static TimeSpan Lifetime(HaloPsaCacheOptions options) {
         var longest = options.Ttls.Values.DefaultIfEmpty(TimeSpan.Zero).Max();
         var lifetime = longest + TimeSpan.FromMinutes(1);

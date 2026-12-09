@@ -2,10 +2,7 @@ using System.Globalization;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Caching;
 
-/// <summary>
-/// Invalidation tags. Tags are scoped to the tenant but not to the agent, so one agent's
-/// write evicts every agent's cached copy of the affected data.
-/// </summary>
+/// <summary>Tenant-wide invalidation tags: one agent's write evicts every agent's cached copy.</summary>
 internal static class HaloPsaCacheTags {
     internal const string Tickets = "c:ticket";
     internal const string Timesheets = "c:timesheet";

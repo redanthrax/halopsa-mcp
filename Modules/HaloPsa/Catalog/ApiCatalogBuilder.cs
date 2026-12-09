@@ -53,10 +53,11 @@ internal sealed partial class ApiCatalogBuilder {
             }
             var path = NormalizePath(pathItem.Name);
             pathItem.Value.TryGetProperty("parameters", out var shared);
-            foreach (var method in Methods) {
-                if (pathItem.Value.TryGetProperty(method, out var op) && op.ValueKind == JsonValueKind.Object) {
-                    raw.Add(ReadOperation(method.ToUpperInvariant(), path, op, shared));
-                }
+            foreach (var (method, op) in Methods
+                         .Select(m => (Method: m, Found: pathItem.Value.TryGetProperty(m, out var o), Op: o))
+                         .Where(x => x.Found && x.Op.ValueKind == JsonValueKind.Object)
+                         .Select(x => (x.Method, x.Op))) {
+                raw.Add(ReadOperation(method.ToUpperInvariant(), path, op, shared));
             }
         }
 
@@ -166,12 +167,10 @@ internal sealed partial class ApiCatalogBuilder {
             if (list.ValueKind != JsonValueKind.Array) {
                 continue;
             }
-            foreach (var item in list.EnumerateArray()) {
-                var parameter = ReadParameter(item);
-                if (parameter is not null && names.Add(parameter.In + ":" + parameter.Name)) {
-                    parameters.Add(parameter);
-                }
-            }
+            parameters.AddRange(list.EnumerateArray()
+                .Select(ReadParameter)
+                .OfType<ApiParameter>()
+                .Where(p => names.Add(p.In + ":" + p.Name)));
         }
 
         return new RawOperation(method, path, tag, Clean(Str(op, "summary")), parameters, ReadBody(method, path, op),

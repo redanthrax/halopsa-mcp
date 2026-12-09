@@ -78,10 +78,9 @@ internal sealed class FileApiCatalogCache : IApiCatalogCache {
         }
         await WriteAtomicAsync(Path.Join(Directory, LatestFile), ApiCatalogSerializer.SerializePointer(pointer), cancellationToken)
             .ConfigureAwait(false);
-        foreach (var stale in System.IO.Directory.EnumerateFiles(Directory, "*" + Extension)) {
-            if (!string.Equals(Path.GetFileName(stale), pointer.SpecHash + Extension, StringComparison.OrdinalIgnoreCase)) {
-                File.Delete(stale);
-            }
+        foreach (var stale in System.IO.Directory.EnumerateFiles(Directory, "*" + Extension)
+                     .Where(f => !string.Equals(Path.GetFileName(f), pointer.SpecHash + Extension, StringComparison.OrdinalIgnoreCase))) {
+            File.Delete(stale);
         }
     }
 

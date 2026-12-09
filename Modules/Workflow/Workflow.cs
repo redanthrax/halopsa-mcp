@@ -31,11 +31,12 @@ internal sealed class WorkflowModuleRegistrar : IModuleRegistrar {
         services.AddSingleton(sp => new WorkflowHalo(
             sp.GetRequiredService<HaloPsaConfig>(), options, sp.GetRequiredService<WorkflowTokenProvider>(),
             sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<ILoggerFactory>(), sp.GetService<HaloPsaReadCache>()));
-        services.AddSingleton<IWorkflowModelClient>(_ => new AnthropicWorkflowModelClient(new AnthropicClient {
+        services.AddSingleton(_ => new AnthropicClient {
             ApiKey = options.ApiKey,
             MaxRetries = 2,
             Timeout = TimeSpan.FromMinutes(5)
-        }));
+        });
+        services.AddSingleton<IWorkflowModelClient>(sp => new AnthropicWorkflowModelClient(sp.GetRequiredService<AnthropicClient>()));
         services.AddSingleton(sp => new WorkflowPolicy(sp.GetRequiredService<ApiPolicy>(), sp.GetRequiredService<ApiCatalogService>()));
         services.AddSingleton(sp => new WorkflowAgent(
             sp.GetRequiredService<IWorkflowModelClient>(), sp.GetRequiredService<WorkflowHalo>(), options, sp.GetRequiredService<ILogger<WorkflowAgent>>()));

@@ -19,6 +19,7 @@ internal static class HaloPsaWebhookEndpoint {
     internal const string DefaultUsername = "halopsa-mcp";
     internal const string RateLimitPolicy = "halopsa-webhook";
     private const int MaxBodyBytes = 64 * 1024;
+    private static readonly string[] TicketIdKeys = ["ticket_id", "faultid", "Faultid"];
 
     internal static bool IsEnabled => SecretEnv.IsSet(WebhookSecretEnv);
 
@@ -80,7 +81,9 @@ internal static class HaloPsaWebhookEndpoint {
             return false;
         }
         var username = Environment.GetEnvironmentVariable(UsernameEnv) is { Length: > 0 } u ? u : DefaultUsername;
-        return SameSecret(decoded[..separator], username) & SameSecret(decoded[(separator + 1)..], secret);
+        var userMatches = SameSecret(decoded[..separator], username);
+        var secretMatches = SameSecret(decoded[(separator + 1)..], secret);
+        return userMatches && secretMatches;
     }
 
     internal static List<int> TicketIds(byte[] body) {
@@ -90,11 +93,7 @@ internal static class HaloPsaWebhookEndpoint {
             var items = doc.RootElement.ValueKind == JsonValueKind.Array
                 ? doc.RootElement.EnumerateArray().ToList()
                 : [doc.RootElement];
-            foreach (var item in items.Where(i => i.ValueKind == JsonValueKind.Object)) {
-                if (TicketId(item) is { } id) {
-                    ids.Add(id);
-                }
-            }
+            ids.AddRange(items.Where(i => i.ValueKind == JsonValueKind.Object).Select(TicketId).OfType<int>());
         } catch (JsonException) {
             return [];
         }
@@ -102,7 +101,7 @@ internal static class HaloPsaWebhookEndpoint {
     }
 
     private static int? TicketId(JsonElement item) {
-        foreach (var name in (string[])["ticket_id", "faultid", "Faultid"]) {
+        foreach (var name in TicketIdKeys) {
             if (item.TryGetProperty(name, out var value)) {
                 return value.ValueKind switch {
                     JsonValueKind.Number when value.TryGetInt32(out var n) && n > 0 => n,

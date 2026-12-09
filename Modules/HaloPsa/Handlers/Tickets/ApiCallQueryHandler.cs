@@ -22,6 +22,10 @@ public static class ApiCallQueryHandler
         }
 
         var result = await client.MakeApiCallAsync(query.Endpoint, query.Method, bodyObj, cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (!string.Equals(query.Method, "GET", StringComparison.OrdinalIgnoreCase))
+        {
+            await client.InvalidateCacheAfterUntypedWriteAsync(cancellationToken).ConfigureAwait(false);
+        }
         return new ApiCallResult(result);
     }
 }

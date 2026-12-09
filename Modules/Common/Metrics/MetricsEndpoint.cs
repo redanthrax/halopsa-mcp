@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using HaloPsaMcp.Modules.Authentication.Services;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 
 namespace HaloPsaMcp.Modules.Common.Metrics;
 
@@ -23,6 +24,7 @@ internal static class MetricsEndpoint {
             ITokenStore tokens,
             IOAuthFlowStore oauth,
             ClientRegistrationStore clients,
+            HaloPsaReadCache readCache,
             HttpContext http) => {
             if (!IsAuthorized(http)) {
                 return Results.Unauthorized();
@@ -36,6 +38,9 @@ internal static class MetricsEndpoint {
             AppendGauge(sb, "halopsa_mcp_oauth_pending", oauth.PendingCount);
             AppendGauge(sb, "halopsa_mcp_oauth_completed", oauth.CompletedCount);
             AppendGauge(sb, "halopsa_mcp_dcr_clients", clients.Count);
+            if (readCache.IsActive) {
+                AppendCacheCounters(sb, readCache.Metrics);
+            }
             return Results.Text(sb.ToString(), "text/plain; version=0.0.4; charset=utf-8");
         });
     }
@@ -50,6 +55,30 @@ internal static class MetricsEndpoint {
             && CryptographicOperations.FixedTimeEquals(
                 SHA256.HashData(Encoding.UTF8.GetBytes(auth["Bearer ".Length..])),
                 SHA256.HashData(Encoding.UTF8.GetBytes(required)));
+    }
+
+    internal static void AppendCacheCounters(StringBuilder sb, HaloPsaCacheMetrics metrics) {
+        var tiers = Enum.GetValues<HaloPsaCacheTier>();
+        AppendLabelledCounter(sb, "halopsa_mcp_cache_hits_total", tiers.Select(t => (TierLabel(t), metrics.Hits(t))));
+        AppendLabelledCounter(sb, "halopsa_mcp_cache_misses_total", tiers.Select(t => (TierLabel(t), metrics.Misses(t))));
+        AppendCounter(sb, "halopsa_mcp_cache_evictions_total", metrics.Evictions);
+        AppendCounter(sb, "halopsa_mcp_cache_oversize_total", metrics.Oversize);
+        AppendCounter(sb, "halopsa_mcp_cache_bypassed_total", metrics.Bypassed);
+    }
+
+    private static string TierLabel(HaloPsaCacheTier tier) => "tier=\"" + tier.ToString().ToLowerInvariant() + "\"";
+
+    private static void AppendCounter(StringBuilder sb, string name, long value) {
+        sb.Append("# TYPE ").Append(name).AppendLine(" counter");
+        sb.Append(name).Append(' ').Append(value.ToString(CultureInfo.InvariantCulture)).AppendLine();
+    }
+
+    private static void AppendLabelledCounter(StringBuilder sb, string name, IEnumerable<(string Labels, long Value)> series) {
+        sb.Append("# TYPE ").Append(name).AppendLine(" counter");
+        foreach (var (labels, value) in series) {
+            sb.Append(name).Append('{').Append(labels).Append("} ")
+                .Append(value.ToString(CultureInfo.InvariantCulture)).AppendLine();
+        }
     }
 
     private static void AppendGauge(StringBuilder sb, string name, long value) {

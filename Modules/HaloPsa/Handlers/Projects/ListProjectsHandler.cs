@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Projects;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -27,7 +28,9 @@ public static class ListProjectsHandler {
             throw new InvalidOperationException("Internal projects SQL failed guard: " + guard.Reason);
         }
 
-        var queryResult = await client.ExecuteQueryAsync(sql, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var queryResult = await client.CachedAsync(
+            HaloPsaCacheTier.List, "sql:projects", sql, [HaloPsaCacheTags.Tickets],
+            ct => client.ExecuteQueryAsync(sql, ct), cancellationToken).ConfigureAwait(false);
         var json = JsonSerializer.SerializeToElement(new {
             count = queryResult.Rows.Count,
             source = "FAULTS via REQUESTTYPE.RTIsProject = 1",

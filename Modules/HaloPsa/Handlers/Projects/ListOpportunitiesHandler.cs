@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Projects;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -24,7 +25,7 @@ public static class ListOpportunitiesHandler {
             queryParams["search"] = query.Search;
         }
 
-        var result = await client.GetAsync<JsonElement>("/api/Opportunities", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.List, "/api/Opportunities", queryParams, null, cancellationToken).ConfigureAwait(false);
         return new ListOpportunitiesResult(result);
     }
 }

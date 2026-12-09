@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Outcomes;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -12,7 +13,7 @@ public static class GetOutcomesQueryHandler {
         CancellationToken cancellationToken) {
         _ = query;
         var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
-        var result = await client.GetAsync<JsonElement>("/api/Outcome", null, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, "/api/Outcome", null, null, cancellationToken).ConfigureAwait(false);
         return new GetOutcomesResult(result);
     }
 }

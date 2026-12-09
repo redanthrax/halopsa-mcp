@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Sites;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -17,7 +18,7 @@ public static class ListSitesHandler {
             ["count"] = Math.Min(query.Count, 100).ToString(CultureInfo.InvariantCulture)
         };
 
-        var result = await client.GetAsync<JsonElement>("/api/Site", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, "/api/Site", queryParams, null, cancellationToken).ConfigureAwait(false);
         return new ListSitesResult(result);
     }
 }

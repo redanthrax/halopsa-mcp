@@ -328,7 +328,9 @@ internal static class HaloPsaMcpConstants
     ];
 
     // Error messages and responses
-    internal const string QueryZeroRowsMessage = "Query returned 0 rows.\nRaw API response (for debugging):\n";
+    internal const string SqlRejectedHint =
+        "\nhint=HaloPSA runs the query as a subquery, so ORDER BY needs TOP N. Column names are database names, not API field names; "
+        + "see halopsa_get_schema or halopsa_db_catalog.";
     internal const string QueryResultTemplate = "Query returned {0}:{1}\n{2}";
     internal const string QueryTimeoutMessage = "Query timed out after 30 seconds. Try simplifying your query or " +
                                                 "reducing the date range.";

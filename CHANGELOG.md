@@ -69,6 +69,7 @@ All notable changes to this project are documented here. Version numbers match [
 ### Fixed
 - `MCP_ENABLED_TOOLS` refused calls to other tools but still listed them in `tools/list`; the toolset and allowlist filter now applies after the tools are registered
 - Setting `HALOPSA_PUBLIC_URL` (or `PUBLIC_BASE_URL`) to a different address than `AUTH_BASE_URL` also moved the OAuth protected resource and the HaloPSA redirect URI to it, so sign-ins failed with `invalid_target` or a redirect HaloPSA rejected. The authorization server, discovery metadata, the canonical resource (`${AUTH_BASE_URL}/mcp`) and the HaloPSA callback now follow `AUTH_BASE_URL`; `${HALOPSA_PUBLIC_URL}/mcp` is also accepted as a resource. Login links and the `halopsa_setup_cache_webhook` target use the public URL. Deployments that set both to the same value are unchanged
+- `halopsa_query` reported SQL that HaloPSA rejected as "Query returned 0 rows" and dumped the raw report. HaloPSA answers such queries with `report.loaded=false` and `report.load_error`; the tool now returns a HaloPSA error with that message (redacted and capped like other HaloPSA 4xx reasons), a column suggestion for an invalid column name, and a hint that `ORDER BY` needs `TOP N` and that column names are database names. An empty result no longer includes the raw report either
 
 
 ## [1.0.37] - 2026-12-08

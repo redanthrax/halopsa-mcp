@@ -252,6 +252,9 @@ public class HaloPsaClient {
 
         if (elements.Count > 0) {
             var first = elements[0];
+            if (ReportLoadError(first) is { } loadError) {
+                throw HaloPsaResponseSanitizer.SqlRejected(loadError);
+            }
             if (first.TryGetProperty("rows", out var rowsElement) ||
                 (first.TryGetProperty("report", out var report) && report.ValueKind == JsonValueKind.Object &&
                  report.TryGetProperty("rows", out rowsElement))) {
@@ -269,9 +272,21 @@ public class HaloPsaClient {
         return new QueryResult {
             Rows = rows,
             Count = rows.Count,
-            Columns = columns,
-            RawResponse = rows.Count == 0 ? rawText : null
+            Columns = columns
         };
+    }
+
+    private static string? ReportLoadError(JsonElement element) {
+        if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty("report", out var report)) {
+            return null;
+        }
+        if (report.ValueKind != JsonValueKind.Object || !report.TryGetProperty("loaded", out var loaded)) {
+            return null;
+        }
+        if (loaded.ValueKind != JsonValueKind.False || !report.TryGetProperty("load_error", out var error)) {
+            return null;
+        }
+        return error.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(error.GetString()) ? error.GetString() : null;
     }
 
     // -------------------------------------------------------------------------

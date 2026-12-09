@@ -34,7 +34,22 @@ internal static class HaloPsaResponseSanitizer {
             return null;
         }
         var text = body.Trim();
-        var message = text[0] is '{' or '[' or '"' ? JsonMessage(text) : PlainText(text);
+        return CleanReason(text[0] is '{' or '[' or '"' ? JsonMessage(text) : PlainText(text));
+    }
+
+    internal const string SqlRejectedPrefix = "HaloPSA rejected the SQL";
+
+    /// <summary>The report endpoint answers 200 with <c>report.loaded=false</c> and <c>report.load_error</c> for SQL it rejects.</summary>
+    internal static HaloPsaApiException SqlRejected(string? loadError) =>
+        CleanReason(loadError is null ? null : PlainText(loadError.Trim())) is { } reason
+            ? new($"{SqlRejectedPrefix}: {reason}")
+            : new($"{SqlRejectedPrefix}.");
+
+    internal static bool IsSqlRejection(Exception ex) =>
+        ex is HaloPsaApiException { Message: var message } &&
+        message.StartsWith(SqlRejectedPrefix, StringComparison.Ordinal);
+
+    private static string? CleanReason(string? message) {
         if (string.IsNullOrWhiteSpace(message)) {
             return null;
         }

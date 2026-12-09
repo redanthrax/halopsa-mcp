@@ -32,6 +32,45 @@ public class HaloPsaClientErrorMessageTests {
     public void Ignores_html_and_json_without_a_message(string body) => Assert.Null(Message(body));
 
     [Theory]
+    [InlineData("")]
+    [InlineData("<html><body>Forbidden</body></html>")]
+    public void A_403_without_a_message_says_it_is_a_permission_issue(string body) =>
+        Assert.Equal(
+            "GET /api/Opportunities failed (403): your HaloPSA account isn't allowed to do this (check the agent's role or the API application's permissions).",
+            HaloPsaResponseSanitizer.ApiException("GET /api/Opportunities", HttpStatusCode.Forbidden, body).Message);
+
+    [Fact]
+    public async Task A_403_from_HaloPsa_reaches_the_tool_as_a_permission_error() {
+        var handler = new StubHttpHandler { Responder = _ => new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("") } };
+        await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
+        var client = await fixture.Factory.CreateClientOrThrowAsync(null);
+
+        var ex = await Assert.ThrowsAsync<HaloPsaApiException>(() => client.GetAsync<System.Text.Json.JsonElement>("/api/Opportunities"));
+
+        Assert.EndsWith("failed (403): " + HaloPsaResponseSanitizer.ForbiddenReason, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Permission_probes_ask_for_one_row_and_cover_sales_quotes_projects_timesheets_and_feedback() {
+        var handler = new StubHttpHandler { Responder = _ => new HttpResponseMessage(HttpStatusCode.Forbidden) };
+        await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
+        var client = await fixture.Factory.CreateClientOrThrowAsync(null);
+
+        var status = await client.ProbeAsync("/api/Feedback");
+
+        Assert.Equal(403, status);
+        Assert.Contains("pageinate=true", handler.LastRequest!.RequestUri!.Query, StringComparison.Ordinal);
+        Assert.Contains("page_size=1", handler.LastRequest.RequestUri.Query, StringComparison.Ordinal);
+        var endpoints = Modules.Mcp.HaloPsaMcpTools.PermissionProbes.Select(p => p.Endpoint).ToList();
+        Assert.Subset(endpoints.ToHashSet(), new HashSet<string> { "/api/Opportunities", "/api/Quotation", "/api/Projects", "/api/TimesheetEvent", "/api/Feedback" });
+    }
+
+    [Fact]
+    public void A_403_with_a_message_keeps_HaloPsas_reason() =>
+        Assert.Equal("GET /api/Quotation failed (403): You do not have access to Quotes",
+            HaloPsaResponseSanitizer.ApiException("GET /api/Quotation", HttpStatusCode.Forbidden, "You do not have access to Quotes").Message);
+
+    [Theory]
     [InlineData(HttpStatusCode.InternalServerError)]
     [InlineData(HttpStatusCode.BadGateway)]
     public void Never_surfaces_server_error_bodies(HttpStatusCode status) =>

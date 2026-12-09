@@ -96,13 +96,15 @@ public class HaloPsaClient {
     public async Task<int> ProbeAsync(string endpoint, CancellationToken cancellationToken = default) {
         try {
             var token = await GetAccessTokenAsync(cancellationToken).ConfigureAwait(false);
-            var url = BuildUrl(endpoint, new Dictionary<string, string> { ["count"] = "1", ["page_size"] = "1" });
+            var url = BuildUrl(endpoint, new Dictionary<string, string> {
+                ["count"] = "1", ["pageinate"] = "true", ["page_no"] = "1", ["page_size"] = "1"
+            });
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(TimeSpan.FromSeconds(8));
-            var response = await _httpClient.SendAsync(request, cts.Token).ConfigureAwait(false);
+            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
             return (int)response.StatusCode;
         } catch (TaskCanceledException) {
             return 408;

@@ -17,8 +17,11 @@ internal static class HaloPsaResponseSanitizer {
     internal static HaloPsaApiException ApiException(string operation, HttpStatusCode status) =>
         new(SafeFailureMessage(operation, status), status);
 
+    internal const string ForbiddenReason =
+        "your HaloPSA account isn't allowed to do this (check the agent's role or the API application's permissions).";
+
     internal static HaloPsaApiException ApiException(string operation, HttpStatusCode status, string? body) =>
-        ClientErrorMessage(status, body) is { } reason
+        (ClientErrorMessage(status, body) ?? (status == HttpStatusCode.Forbidden ? ForbiddenReason : null)) is { } reason
             ? new($"{operation} failed ({(int)status}): {reason}", status)
             : ApiException(operation, status);
 

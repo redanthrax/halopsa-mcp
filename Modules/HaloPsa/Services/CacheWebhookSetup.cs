@@ -13,14 +13,13 @@ internal static class CacheWebhookSetup {
     internal const string WebhookName = "HaloPSA MCP cache invalidation";
     internal const string SetupToolName = "halopsa_setup_cache_webhook";
 
-    // HaloPSA event numbers (Configuration > Integrations > Webhooks > Events).
+    // HaloPSA event numbers (Configuration > Integrations > Webhooks > Events). Not 61 or 1004: HaloPSA
+    // rejects them without criteria or a chosen action, and 19/1032 already cover those changes.
     internal static readonly (int Number, string Name)[] Events = [
         (3, "New Ticket Logged"),
         (19, "Ticket Updated by User"),
         (39, "Closed"),
-        (61, "Ticket Changed"),
         (76, "Ticket Status Changed"),
-        (1004, "Action Added by Agent"),
         (1032, "Ticket Updated by Agent"),
         (1072, "Ticket Deleted"),
         (1010, "Client Created"),

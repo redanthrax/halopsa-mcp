@@ -24,6 +24,8 @@ public class HaloPsaWebhookEndpointTests {
     [InlineData("""{"event":"job changed","object_id":82,"content":{"ticket_id":82}}""", "ticket:82")]
     [InlineData("""{"event":"ticket deleted","object_id":83,"content":{}}""", "ticket:83")]
     [InlineData("""{"event":"client updated","object_id":70,"content":{}}""", "client:70")]
+    [InlineData("""{"event":"client updated","object_id":70,"content":{"ticket_id":[]}}""", "client:70")]
+    [InlineData("""{"event":"new ticket logged","object_id":24212,"content":{"ticket_id":24212}}""", "ticket:24212")]
     [InlineData("""{"event":"customer   Updated","object_id":71,"content":{}}""", "client:71")]
     [InlineData("""{"event":"client deleted","content":{}}""", "client")]
     [InlineData("""{"event":"site created","object_id":5,"content":{}}""", "site")]

@@ -86,7 +86,7 @@ public sealed class CacheWebhookSetupTests : IAsyncLifetime {
         Assert.Equal("ticket_id", (string?)webhookPost["mappings"]![0]!["key"]);
         Assert.Null(webhookPost["id"]);
         var events = JsonNode.Parse(Assert.Single(_requests, r => r.Path == "/api/Notification").Body!)!.AsArray();
-        Assert.Equal([3, 19, 39, 61, 76, 1004, 1032, 1072, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1024, 1025, 1026, 1198, 1199, 1200],
+        Assert.Equal([3, 19, 39, 76, 1032, 1072, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1024, 1025, 1026, 1198, 1199, 1200],
             events.Select(e => (int)e!["eventno"]!).ToArray());
         Assert.Contains(events, e => (string?)e!["name"] == "Client Updated");
         Assert.All(events, e => Assert.Equal(FakeHaloWebhooks.NewId, (string?)e!["webhook_id"]));

@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Services;
 
-/// <summary>Checks raw API paths and bodies before they reach HaloPSA, whatever the catalog or policy says.</summary>
+/// <summary>Validates halopsa_api_call paths before they reach HaloPSA.</summary>
 internal static class ApiEndpointGuard {
     internal static void ValidatePath(string? endpoint) {
         if (string.IsNullOrWhiteSpace(endpoint)) {

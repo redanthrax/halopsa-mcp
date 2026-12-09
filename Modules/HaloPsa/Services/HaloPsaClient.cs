@@ -273,17 +273,6 @@ public class HaloPsaClient {
         };
     }
 
-    public async Task<JsonElement> MakeApiCallAsync(
-        string endpoint, string method, object? body = null, Dictionary<string, string>? queryParams = null,
-        CancellationToken cancellationToken = default) {
-        return method.ToUpperInvariant() switch {
-            "GET" => await GetAsync<JsonElement>(endpoint, queryParams, cancellationToken).ConfigureAwait(false),
-            "POST" => await PostAsync<JsonElement>(endpoint, body ?? new { }, queryParams, cancellationToken).ConfigureAwait(false),
-            "PUT" => await PutAsync<JsonElement>(endpoint, body ?? new { }, queryParams, cancellationToken).ConfigureAwait(false),
-            _ => throw new NotSupportedException($"HTTP method {method} is not supported")
-        };
-    }
-
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------

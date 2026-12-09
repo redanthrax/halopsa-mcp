@@ -7,7 +7,6 @@ namespace HaloPsaMcp.Modules.Mcp;
 internal static class McpToolArguments {
     private const string BindingErrorPrefix = "The arguments dictionary";
 
-    /// <summary>What's wrong with <paramref name="arguments"/>, naming the parameter, or null when they bind.</summary>
     internal static string? Problem(JsonElement inputSchema, IDictionary<string, JsonElement>? arguments) {
         if (inputSchema.ValueKind != JsonValueKind.Object) {
             return null;
@@ -30,7 +29,6 @@ internal static class McpToolArguments {
             .FirstOrDefault();
     }
 
-    /// <summary>The SDK's own message for an argument it couldn't bind to a parameter.</summary>
     internal static bool IsBindingError(ArgumentException ex) =>
         ex.Message.StartsWith(BindingErrorPrefix, StringComparison.Ordinal);
 

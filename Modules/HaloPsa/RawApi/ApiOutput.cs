@@ -68,10 +68,10 @@ internal static class ApiOutputLimiter {
     private static readonly Regex ShownOfTotal = new(
         @"Showing \d+ of (?<total>\d+) records", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
-    internal static string Render(JsonObject envelope, string dataKey, int maxChars = RenderChars) =>
-        RenderAs(envelope, dataKey, maxChars, Indented);
+    internal static string Render(JsonObject envelope, string dataKey, int? maxChars = null) =>
+        RenderAs(envelope, dataKey, maxChars ?? RenderChars, maxChars ?? MaxChars, Indented);
 
-    private static string RenderAs(JsonObject envelope, string dataKey, int maxChars, JsonSerializerOptions format) {
+    private static string RenderAs(JsonObject envelope, string dataKey, int maxChars, int limit, JsonSerializerOptions format) {
         ArgumentNullException.ThrowIfNull(envelope);
         var text = envelope.ToJsonString(format);
         if (text.Length <= maxChars) {
@@ -83,7 +83,7 @@ internal static class ApiOutputLimiter {
             while (text.Length > maxChars && records.Count > 1) {
                 RemoveTail(records, Keep(records.Count, text.Length, maxChars));
                 envelope["truncated"] = string.Create(CultureInfo.InvariantCulture,
-                    $"Showing {records.Count} of {total} records to stay under {MaxChars} characters. Ask for a smaller page or narrower filters.");
+                    $"Showing {records.Count} of {total} records to stay under {limit} characters. Ask for a smaller page or narrower filters.");
                 text = envelope.ToJsonString(format);
             }
             if (text.Length <= maxChars) {
@@ -115,8 +115,8 @@ internal static class ApiOutputLimiter {
         if (FindJson(text) is { } part && maxChars - part.Prefix.Length - part.Suffix.Length is var budget and >= MinJsonChars) {
             var format = part.Json.Contains('\n', StringComparison.Ordinal) ? Indented : Compact;
             var json = part.Node switch {
-                JsonObject envelope => LimitObject(envelope, budget, format),
-                JsonArray items => LimitArray(items, budget, format),
+                JsonObject envelope => LimitObject(envelope, budget, maxChars, format),
+                JsonArray items => LimitArray(items, budget, maxChars, format),
                 _ => null
             };
             if (json is not null && json.Length <= budget) {
@@ -126,18 +126,18 @@ internal static class ApiOutputLimiter {
         return Cut(text, maxChars);
     }
 
-    private static string? LimitObject(JsonObject envelope, int budget, JsonSerializerOptions format) {
+    private static string? LimitObject(JsonObject envelope, int budget, int limit, JsonSerializerOptions format) {
         if (envelope.Count == 0) {
             return null;
         }
         var dataKey = envelope.MaxBy(p => p.Value?.ToJsonString().Length ?? 0).Key;
-        return RenderAs(envelope, dataKey, budget, format);
+        return RenderAs(envelope, dataKey, budget, limit, format);
     }
 
-    private static string? LimitArray(JsonArray items, int budget, JsonSerializerOptions format) {
+    private static string? LimitArray(JsonArray items, int budget, int limit, JsonSerializerOptions format) {
         var total = items.Count;
         string Note(string extra) => string.Create(CultureInfo.InvariantCulture,
-            $"\n\n[truncated: showing {items.Count} of {total} items to stay under {MaxChars} characters.{extra} Ask for fewer rows or narrower filters.]");
+            $"\n\n[truncated: showing {items.Count} of {total} items to stay under {limit} characters.{extra} Ask for fewer rows or narrower filters.]");
         var text = items.ToJsonString(format);
         while (items.Count > 1 && text.Length + Note("").Length > budget) {
             RemoveTail(items, Keep(items.Count, text.Length + Note("").Length, budget));

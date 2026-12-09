@@ -52,3 +52,29 @@ jobs:
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:${{ matrix.language }}
+          upload: never
+          output: sarif-results
+
+      # Source generators write into obj/ (e.g. RegexGenerator.g.cs), and paths-ignore doesn't apply to compiled C#.
+      - name: Drop results in generated code
+        run: |
+          python3 - <<'PY'
+          import glob, json
+          for path in glob.glob("sarif-results/*.sarif"):
+              with open(path) as f:
+                  sarif = json.load(f)
+              for run in sarif.get("runs", []):
+                  run["results"] = [
+                      r for r in run.get("results", [])
+                      if not any(
+                          loc.get("physicalLocation", {}).get("artifactLocation", {}).get("uri", "").startswith("obj/")
+                          for loc in r.get("locations", []))
+                  ]
+              with open(path, "w") as f:
+                  json.dump(sarif, f)
+          PY
+
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: sarif-results
+          category: /language:${{ matrix.language }}

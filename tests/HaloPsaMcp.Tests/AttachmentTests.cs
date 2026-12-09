@@ -143,6 +143,27 @@ public class AttachmentTests {
     }
 
     [Fact]
+    public void Inline_limits_default_under_the_download_ceiling_and_can_not_exceed_it() {
+        static AttachmentOptions Parse(string? max, string? image, string? other) => AttachmentOptions.FromConfiguration(
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> {
+                [AttachmentOptions.MaxBytesEnv] = max,
+                [AttachmentOptions.InlineImageBytesEnv] = image,
+                [AttachmentOptions.InlineBytesEnv] = other
+            }).Build());
+
+        var defaults = Parse(null, null, null);
+        Assert.Equal(AttachmentOptions.DefaultInlineImageBytes, defaults.InlineImageBytes);
+        Assert.Equal(AttachmentOptions.DefaultInlineBytes, defaults.InlineBytes);
+        var small = Parse("2048", null, null);
+        Assert.Equal(2048, small.InlineImageBytes);
+        Assert.Equal(2048, small.InlineBytes);
+        Assert.Equal(500, Parse("2048", "500", "100").InlineImageBytes);
+        Assert.Throws<InvalidOperationException>(() => Parse("2048", "4096", null));
+        Assert.Throws<InvalidOperationException>(() => Parse("2048", null, "4096"));
+        Assert.Throws<InvalidOperationException>(() => Parse(null, "0", null));
+    }
+
+    [Fact]
     public async Task Download_tool_returns_text_from_the_link_halopsa_gives() {
         var halo = new StubHttpHandler { Responder = _ => Json("""{"id":5,"desc":"notes.txt","link":"https://abc.haloservicedesk.com/x"}""") };
         var files = new StubHttpHandler {
@@ -158,6 +179,37 @@ public class AttachmentTests {
         var text = JsonElement.Parse(Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text);
         Assert.Equal("notes.txt", text.GetProperty("filename").GetString());
         Assert.Equal("line one", text.GetProperty("text").GetString());
+    }
+
+    [Theory]
+    [InlineData("photo.png", "image/png", 600, true)]
+    [InlineData("photo.png", "image/png", 400, false)]
+    [InlineData("archive.zip", "application/zip", 300, true)]
+    [InlineData("archive.zip", "application/zip", 200, false)]
+    public async Task Download_returns_only_metadata_over_the_inline_limit(string name, string type, int size, bool tooLarge) {
+        var halo = new StubHttpHandler { Responder = _ => Json($$"""{"id":5,"desc":"{{name}}","link":"https://abc.haloservicedesk.com/x"}""") };
+        var files = new StubHttpHandler {
+            Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) {
+                Content = new ByteArrayContent(new byte[size]) { Headers = { ContentType = new(type) } }
+            }
+        };
+        var downloader = new AttachmentDownloader(new SingleHttpClientFactory(new HttpClient(files)),
+            new AttachmentOptions(AttachmentOptions.DefaultHostPatterns, 1024, InlineImageBytes: 512, InlineBytes: 256));
+        await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(halo);
+
+        var result = await HaloPsaMcpTools.HalopsaDownloadAttachment(fixture.Factory, fixture.ContextAccessor, Config, downloader, 5);
+
+        var info = JsonElement.Parse(Assert.IsType<TextContentBlock>(result.Content[0]).Text);
+        Assert.Equal(size, info.GetProperty("size").GetInt32());
+        Assert.Equal(name, info.GetProperty("filename").GetString());
+        if (tooLarge) {
+            Assert.Single(result.Content);
+            Assert.False(info.GetProperty("inline").GetBoolean());
+            Assert.Contains("too large to return inline", info.GetProperty("message").GetString(), StringComparison.Ordinal);
+        } else {
+            Assert.Equal(2, result.Content.Count);
+            Assert.False(info.TryGetProperty("inline", out _));
+        }
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -78,7 +79,8 @@ internal partial class HaloPsaMcpTools {
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
     [Description("Download an attachment's content. HaloPSA hands out a short-lived link, fetched without credentials over HTTPS " +
                  "from the HaloPSA host or an allowed storage host, with no redirects and a size limit. Images come back as images, " +
-                 "text as text and other files as an embedded resource.")]
+                 "text as text and other files as an embedded resource. Images and other files over the server's inline limits " +
+                 "return only their name, type and size.")]
     public static async Task<CallToolResult> HalopsaDownloadAttachment(
         HaloPsaClientFactory clientFactory,
         IHttpContextAccessor? httpContextAccessor,
@@ -106,10 +108,20 @@ internal partial class HaloPsaMcpTools {
             ["size"] = file.Content.Length
         };
         var result = new CallToolResult { Content = [] };
-        if (type.StartsWith("image/", StringComparison.OrdinalIgnoreCase) && type != "image/svg+xml") {
+        var image = type.StartsWith("image/", StringComparison.OrdinalIgnoreCase) && type != "image/svg+xml";
+        var text = !image && IsText(type) ? TryUtf8(file.Content) : null;
+        var (inlineLimit, limitEnv) = image
+            ? (downloader.Options.InlineImageBytes, AttachmentOptions.InlineImageBytesEnv)
+            : (downloader.Options.InlineBytes, AttachmentOptions.InlineBytesEnv);
+        if (text is null && file.Content.Length > inlineLimit) {
+            info["inline"] = false;
+            info["message"] = string.Create(CultureInfo.InvariantCulture,
+                $"The file is {file.Content.Length} bytes, too large to return inline (this server returns {(image ? "images" : "files")} up to {inlineLimit} bytes, {limitEnv}). Open it in HaloPSA instead.");
+            result.Content.Add(new TextContentBlock { Text = info.ToJsonString(IndentedJsonOptions) });
+        } else if (image) {
             result.Content.Add(new TextContentBlock { Text = info.ToJsonString(IndentedJsonOptions) });
             result.Content.Add(ImageContentBlock.FromBytes(file.Content, type));
-        } else if (IsText(type) && TryUtf8(file.Content) is { } text) {
+        } else if (text is not null) {
             info["truncated"] = text.Length > MaxInlineTextChars;
             info["text"] = text.Length > MaxInlineTextChars ? text[..MaxInlineTextChars] : text;
             result.Content.Add(new TextContentBlock { Text = info.ToJsonString(IndentedJsonOptions) });

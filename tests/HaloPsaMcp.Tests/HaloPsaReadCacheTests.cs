@@ -166,7 +166,7 @@ public class HaloPsaReadCacheTests {
             fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
         await ListActionsQueryHandler.Handle(new ListActionsQuery(11, 5), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
 
-        Assert.Equal(6, halo.Calls);
+        Assert.Equal(5, halo.Calls);
         Assert.True(cache.Metrics.Evictions > 0);
     }
 

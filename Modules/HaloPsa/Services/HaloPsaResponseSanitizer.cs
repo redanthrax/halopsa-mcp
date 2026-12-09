@@ -45,6 +45,11 @@ internal static class HaloPsaResponseSanitizer {
             ? new($"{SqlRejectedPrefix}: {reason}")
             : new($"{SqlRejectedPrefix}.");
 
+    internal static HaloPsaApiException ReportNotLoaded(int reportId, string? loadError) =>
+        CleanReason(loadError is null ? null : PlainText(loadError.Trim())) is { } reason
+            ? new($"HaloPSA couldn't run report {reportId}: {reason}")
+            : new($"HaloPSA couldn't run report {reportId}.");
+
     internal static bool IsSqlRejection(Exception ex) =>
         ex is HaloPsaApiException { Message: var message } &&
         message.StartsWith(SqlRejectedPrefix, StringComparison.Ordinal);

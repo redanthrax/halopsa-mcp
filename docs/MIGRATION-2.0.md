@@ -53,14 +53,17 @@ Renamed or changed beyond snake_case:
 | `halopsa_add_action` | `newStatus`, `hiddenFromUser`, `outcomeId`, `ticketId`, `timeTaken` | `new_status_id`, `hidden_from_user`, `outcome_id`, `ticket_id`, `time_taken`; new `send_email`, `email_to`, `attachments`, `category_1`..`category_4`, `fields` |
 | `halopsa_update_ticket` | `statusId`; `summary` required | no status parameter (use `halopsa_add_action`, below); `summary` optional; new `team`, `category_1`..`category_4`, `impact`, `urgency` |
 | `halopsa_create_ticket` | `category`, `impact=0` for none | `category_1`; omit `impact` for none; new `user_id`, `team`, `category_2`..`category_4`, `urgency`, `custom_fields`, `attachments`, `send_email` |
+| `halopsa_run_report` | `parameters` (a JSON object posted to `/Report/run`, which HaloPSA doesn't serve) | `start_date`, `end_date` (the reporting period), `reporting_period`, `client_id`, `limit` (1-500, default 100); runs `GET /Report/{id}?loadreport=true` |
+| `halopsa_list_surveys` | `count` (1-100); read `/CustomerSatisfaction`, which HaloPSA doesn't serve | `limit` (1-500, default 25); reads `/Feedback` |
 | `halopsa_whoami` | no arguments | `probe_permissions=true` runs the endpoint probes `halopsa_capabilities` ran |
 | `halopsa_db_reference` | no arguments | `domain` returns that domain's ERD |
 
-Other list tools (`halopsa_list_sites`, `halopsa_list_agents`, `halopsa_list_contracts`, `halopsa_list_kb_articles`, `halopsa_list_reports`, `halopsa_list_surveys`, `halopsa_list_appointments`, `halopsa_list_projects`, `halopsa_list_opportunities`) keep `count`.
+Other list tools (`halopsa_list_sites`, `halopsa_list_agents`, `halopsa_list_contracts`, `halopsa_list_kb_articles`, `halopsa_list_reports`, `halopsa_list_appointments`, `halopsa_list_projects`, `halopsa_list_opportunities`) keep `count`.
 
 ## Result shape changes
 
 - **Lists.** `halopsa_list_tickets`, `halopsa_list_clients`, `halopsa_list_users` and `halopsa_list_assets` (and the new attachment, invoice, item and quote lists) return an object instead of HaloPSA's raw response: `count`, `more_available`, a `hint` when more rows match, and the rows under a named key (`tickets`, `clients`, `users`, `assets`, ...). Rows that didn't match a filter HaloPSA ignored are dropped and counted in `dropped_by_recheck`. Lists page through HaloPSA (`pageinate=true`, at most 100 per page) up to `limit`.
+- **Reports and feedback.** `halopsa_run_report` returns `report_id`, `name`, `count`, `more_available` and `rows` (the report's rows, never its HTML table); a report HaloPSA can't load is an error with HaloPSA's reason. `halopsa_list_surveys` returns `count`, `more_available` and `feedback`, newest first.
 - **Secrets are masked.** Typed results mask secret-like fields (`password`, `token`, `secret`, API keys and similar) as `[redacted]`, as the raw API tools do.
 - **Size.** Every result's text, notices included, stays under 150,000 characters, and trimmed JSON stays valid: an object keeps whole records and gets a `truncated` field; a top-level array (also after a heading line such as `Query returned N rows:`) keeps its first items and is followed by a `[truncated: showing N of M items …]` line; other text is cut with a `[truncated: …]` note.
 - **Cache notice.** A result served from the read cache ends with a `[cache] Served from cache: cached_at=… (age …s)` line.

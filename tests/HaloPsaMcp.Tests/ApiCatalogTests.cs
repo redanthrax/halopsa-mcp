@@ -29,9 +29,9 @@ public sealed class ApiCatalogTests {
     private ApiOperation Op(string id) => _catalog.Get(id) ?? throw new Xunit.Sdk.XunitException($"{id} missing");
 
     [Fact]
-    public void Builds_one_operation_per_method_and_path_plus_off_spec_endpoints() {
-        Assert.Equal(23, _catalog.Operations.Count);
-        Assert.Equal(21, _catalog.Operations.Count(o => !o.OffSpec));
+    public void Builds_one_operation_per_method_and_path() {
+        Assert.Equal(21, _catalog.Operations.Count);
+        Assert.DoesNotContain(_catalog.Operations, o => o.OffSpec);
         Assert.Contains(_catalog.Operations, o => o.Id == "GET /Tickets/{id}");
         Assert.Contains(_catalog.Operations, o => o.Id == "DELETE /TicketApproval/{id}&{seq}");
         Assert.Equal("9.8.7.6", _catalog.Data.ApiVersion);
@@ -153,14 +153,32 @@ public sealed class ApiCatalogTests {
 
     [Fact]
     public void Off_spec_endpoints_from_the_overlay_are_cataloged() {
-        var surveys = Op("GET /CustomerSatisfaction");
-        Assert.True(surveys.OffSpec);
-        Assert.Equal(ApiRiskTier.Read, surveys.Tier);
-        Assert.Equal(ApiPagingStyle.Pageinate, surveys.Paging);
+        var overlay = ApiCatalogFixture.ParseOverlay("""
+            {
+              "off_spec": [
+                {
+                  "method": "GET", "path": "/Hidden", "area": "Hidden", "summary": "List hidden things",
+                  "parameters": [
+                    { "name": "pageinate", "type": "boolean" },
+                    { "name": "page_no", "type": "integer" },
+                    { "name": "page_size", "type": "integer" }
+                  ]
+                }
+              ]
+            }
+            """);
+        var hidden = new ApiCatalog(ApiCatalogFixture.Build(overlay)).Get("GET /Hidden")!;
 
-        var run = Op("POST /Report/run");
-        Assert.True(run.OffSpec);
-        Assert.Equal(ApiRiskTier.Blocked, run.Tier);
+        Assert.True(hidden.OffSpec);
+        Assert.Equal(ApiRiskTier.Read, hidden.Tier);
+        Assert.Equal(ApiPagingStyle.Pageinate, hidden.Paging);
+    }
+
+    [Fact]
+    public void Endpoints_HaloPsa_does_not_serve_are_not_cataloged() {
+        Assert.Null(_catalog.Get("GET /CustomerSatisfaction"));
+        Assert.Null(_catalog.Get("POST /Report/run"));
+        Assert.Empty(ApiCatalogFixture.Overlay.OffSpec);
     }
 
     [Theory]
@@ -304,7 +322,6 @@ public sealed class ApiCatalogTests {
         Assert.Equal("Tickets", overlay.TagAliases["faults"]);
         Assert.NotEmpty(overlay.Blocked);
         Assert.NotEmpty(overlay.SideEffectKeywords);
-        Assert.Contains(overlay.OffSpec, o => o.Path == "/CustomerSatisfaction");
         Assert.Equal(64, overlay.Hash.Length);
         foreach (var op in new[] { "GET /Tickets", "GET /Actions", "GET /Client", "GET /Users", "GET /Site", "GET /Asset" }) {
             Assert.Contains(overlay.ExtraParameters, g => g.Ops.Contains(op) && g.Parameters.Exists(p => p.Name == "pageinate"));

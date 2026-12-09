@@ -147,6 +147,14 @@ public sealed class McpProtocolRevisionTests : IAsyncLifetime {
         return message.GetProperty("result");
     }
 
+    private static void AssertServerInfo(JsonElement serverInfo) {
+        Assert.Equal("halopsa-mcp", serverInfo.GetProperty("name").GetString());
+        var version = serverInfo.GetProperty("version").GetString();
+        Assert.Equal(McpRuntime.Version, version);
+        Assert.NotEqual("0.0.0.0", version);
+        Assert.False(string.IsNullOrWhiteSpace(version));
+    }
+
     private static string Text(JsonElement toolResult) => toolResult.GetProperty("content")[0].GetProperty("text").GetString()!;
 
     [Fact]
@@ -157,6 +165,7 @@ public sealed class McpProtocolRevisionTests : IAsyncLifetime {
         Assert.Contains(Modern, discover.GetProperty("supportedVersions").EnumerateArray().Select(v => v.GetString()));
         Assert.True(discover.GetProperty("capabilities").TryGetProperty("tools", out _));
         Assert.Contains(HaloUrl, discover.GetProperty("instructions").GetString(), StringComparison.Ordinal);
+        AssertServerInfo(discover.GetProperty("_meta").GetProperty("io.modelcontextprotocol/serverInfo"));
 
         var tools = await ModernAsync("tools/list");
         Assert.Contains(tools.GetProperty("tools").EnumerateArray(), t => t.GetProperty("name").GetString() == "halopsa_get_ticket");
@@ -219,6 +228,7 @@ public sealed class McpProtocolRevisionTests : IAsyncLifetime {
             new { protocolVersion = version, capabilities = new { }, clientInfo = new { name = "legacy", version = "1.0" } }, null);
         var (_, initMessage) = await ReadAsync(init);
         Assert.Equal(version, initMessage.GetProperty("result").GetProperty("protocolVersion").GetString());
+        AssertServerInfo(initMessage.GetProperty("result").GetProperty("serverInfo"));
         var sessionId = init.Headers.TryGetValues("Mcp-Session-Id", out var ids) ? ids.Single() : null;
         Assert.Equal(stateless is null, sessionId is not null);
 

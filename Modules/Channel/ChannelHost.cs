@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using ModelContextProtocol.Authentication;
 using ModelContextProtocol.Protocol;
+using HaloPsaMcp.Modules.Mcp;
 using ModelContextProtocol.Server;
 
 namespace HaloPsaMcp.Modules.Channel;
@@ -67,7 +68,7 @@ internal static class ChannelHost {
 
     internal static void ConfigureServer(McpServerOptions o, ChannelSessionReady ready) {
         o.ServerInfo = new Implementation {
-            Name = "halopsa-channel", Version = typeof(ChannelHost).Assembly.GetName().Version?.ToString() ?? "0"
+            Name = "halopsa-channel", Version = McpRuntime.Version
         };
         o.ProtocolVersion = ProtocolVersion;
         o.Capabilities = new ServerCapabilities {

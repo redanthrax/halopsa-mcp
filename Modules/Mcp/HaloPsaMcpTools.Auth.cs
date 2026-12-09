@@ -71,7 +71,8 @@ internal partial class HaloPsaMcpTools {
                 agent_name = name,
                 agent_email = email,
                 message = HaloPsaMcpConstants.AuthenticatedMessage,
-                login_url = HaloPsaMcpConstants.GetLoginUrl(appConfig)
+                login_url = HaloPsaMcpConstants.GetLoginUrl(appConfig),
+                cache_webhook = await CacheWebhookStatusAsync(client, appConfig, cts.Token).ConfigureAwait(false)
             }, IndentedJsonOptions);
         } catch (TaskCanceledException) {
             return JsonSerializer.Serialize(new {
@@ -92,6 +93,36 @@ internal partial class HaloPsaMcpTools {
                 login_url = HaloPsaMcpConstants.GetLoginUrl(appConfig)
             }, IndentedJsonOptions);
         }
+    }
+
+    private static async Task<object?> CacheWebhookStatusAsync(HaloPsaClient client, AppConfig appConfig, CancellationToken cancellationToken) {
+        if (McpRuntime.HostMode != McpHostMode.Http) {
+            return null;
+        }
+        try {
+            return CacheWebhookSetup.Describe(await CacheWebhookSetup.CheckAsync(client, appConfig, cancellationToken).ConfigureAwait(false));
+        } catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) {
+            return new { state = "unknown", message = "Couldn't check the cache webhook: " + ex.Message };
+        }
+    }
+
+    [McpServerTool(Name = CacheWebhookSetup.SetupToolName)]
+    [Description("Check, create or repair the HaloPSA webhook that evicts this server's read cache when data changes in HaloPSA. " +
+                 "Without confirm it only previews what it would create or change. With confirm=true it applies it. " +
+                 "Needs the admin:webhooks permission on the server's HaloPSA API application and an agent allowed to manage webhooks; " +
+                 "if either is missing it says so instead.")]
+    public static async Task<string> HalopsaSetupCacheWebhook(
+        HaloPsaClientFactory clientFactory,
+        IHttpContextAccessor? httpContextAccessor,
+        AppConfig appConfig,
+        [Description("Apply the change. Omit or false to preview only.")] bool confirm = false,
+        CancellationToken cancellationToken = default) {
+        var client = await clientFactory.CreateClientAsync(GetContext(httpContextAccessor), cancellationToken).ConfigureAwait(false);
+        if (client == null) {
+            return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
+        }
+        return JsonSerializer.Serialize(
+            await CacheWebhookSetup.SetupAsync(client, appConfig, confirm, cancellationToken).ConfigureAwait(false), IndentedJsonOptions);
     }
 
     [McpServerTool(Name = HaloPsaCacheObservation.ClearCacheToolName)]

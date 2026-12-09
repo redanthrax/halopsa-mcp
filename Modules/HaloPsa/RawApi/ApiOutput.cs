@@ -95,6 +95,39 @@ internal static class ApiOutputLimiter {
         return envelope.ToJsonString(Indented);
     }
 
+    /// <summary>Trims any tool text to <paramref name="maxChars"/>: a JSON object by records like <see cref="Render"/>, other text by cutting it with a note.</summary>
+    internal static string LimitText(string text, int maxChars = MaxChars) {
+        ArgumentNullException.ThrowIfNull(text);
+        if (text.Length <= maxChars) {
+            return text;
+        }
+        if (ParseObject(text) is { Count: > 0 } envelope) {
+            var dataKey = envelope.MaxBy(p => p.Value?.ToJsonString().Length ?? 0).Key;
+            var rendered = Render(envelope, dataKey, maxChars);
+            if (rendered.Length <= maxChars) {
+                return rendered;
+            }
+        }
+        var note = string.Create(CultureInfo.InvariantCulture,
+            $"\n\n[truncated: the result was {text.Length} characters, more than the {maxChars} a tool result may hold. Narrow the request.]");
+        var keep = Math.Max(0, maxChars - note.Length);
+        if (keep > 0 && char.IsHighSurrogate(text[keep - 1])) {
+            keep--;
+        }
+        return text[..keep] + note;
+    }
+
+    private static JsonObject? ParseObject(string text) {
+        if (!text.AsSpan().TrimStart().StartsWith("{", StringComparison.Ordinal)) {
+            return null;
+        }
+        try {
+            return JsonNode.Parse(text) as JsonObject;
+        } catch (JsonException) {
+            return null;
+        }
+    }
+
     private static JsonArray? Records(JsonNode? data) =>
         data switch {
             JsonArray array => array,

@@ -7,6 +7,7 @@ using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.HaloPsa.Typed;
+using HaloPsaMcp.Modules.Mcp;
 
 namespace HaloPsaMcp.Modules.HaloPsa;
 
@@ -27,12 +28,12 @@ internal class HaloPsaModuleRegistrar : IModuleRegistrar {
         });
 
         services.AddHttpClient("halopsa", c => {
-            c.Timeout = TimeSpan.FromSeconds(60);
+            c.Timeout = TimeSpan.FromSeconds(McpToolLimits.HaloPsaRequestTimeoutSeconds);
             c.MaxResponseContentBufferSize = 32 * 1024 * 1024;
         });
         var attachmentOptions = AttachmentOptions.FromConfiguration(configuration);
         services.AddSingleton(attachmentOptions);
-        services.AddHttpClient(AttachmentDownloader.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(60))
+        services.AddHttpClient(AttachmentDownloader.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(McpToolLimits.HaloPsaRequestTimeoutSeconds))
             .ConfigurePrimaryHttpMessageHandler(AttachmentDownloader.CreateHandler);
         services.AddSingleton(sp => new AttachmentDownloader(sp.GetRequiredService<IHttpClientFactory>(), attachmentOptions));
         services.AddSingleton<HaloPsaTokenRefresher>(sp => new HaloPsaTokenRefresher(

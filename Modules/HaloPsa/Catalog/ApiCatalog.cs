@@ -242,10 +242,13 @@ internal sealed class ApiCatalog {
     }
 
     private static bool Passes(ApiOperation op, ApiSearchFilter? filter) =>
-        filter is null || (
-            (filter.Area is null || string.Equals(op.Area, filter.Area, StringComparison.OrdinalIgnoreCase)) &&
-            (filter.Method is null || string.Equals(op.Method, filter.Method, StringComparison.OrdinalIgnoreCase)) &&
-            (filter.MaxTier is null || op.Tier <= filter.MaxTier));
+        filter is null || (AreaMatches(op, filter) && MethodMatches(op, filter) && (filter.MaxTier is null || op.Tier <= filter.MaxTier));
+
+    private static bool AreaMatches(ApiOperation op, ApiSearchFilter filter) =>
+        filter.Area is null || string.Equals(op.Area, filter.Area, StringComparison.OrdinalIgnoreCase);
+
+    private static bool MethodMatches(ApiOperation op, ApiSearchFilter filter) =>
+        filter.Method is null || string.Equals(op.Method, filter.Method, StringComparison.OrdinalIgnoreCase);
 
     private static double TermMatch(string term, string query) {
         if (term.Length == 0) {
@@ -286,10 +289,8 @@ internal sealed class ApiCatalog {
             }
         }
 
-        foreach (var segment in op.Path.Split('/', StringSplitOptions.RemoveEmptyEntries)) {
-            if (!segment.StartsWith('{')) {
-                Add(segment, PathWeight, whole: true);
-            }
+        foreach (var segment in op.Path.Split('/', StringSplitOptions.RemoveEmptyEntries).Where(s => !s.StartsWith('{'))) {
+            Add(segment, PathWeight, whole: true);
         }
         Add(op.Area, AreaWeight, whole: true);
         if (_areas.TryGetValue(op.Area, out var area)) {

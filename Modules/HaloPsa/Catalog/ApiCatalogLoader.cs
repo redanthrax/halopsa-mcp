@@ -228,6 +228,7 @@ internal sealed class ApiCatalogHostedService : BackgroundService {
                 await Task.Delay(delay, _time, stoppingToken).ConfigureAwait(false);
             }
         } catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) {
+            return;
         }
     }
 }

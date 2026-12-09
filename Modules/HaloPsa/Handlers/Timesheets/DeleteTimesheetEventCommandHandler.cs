@@ -1,3 +1,4 @@
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Commands.Timesheets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -11,6 +12,7 @@ public static class DeleteTimesheetEventCommandHandler {
         CancellationToken cancellationToken) {
         var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
         await client.DeleteAsync($"/api/TimesheetEvent/{command.Id}", cancellationToken: cancellationToken).ConfigureAwait(false);
+        await client.InvalidateCacheAsync([HaloPsaCacheTags.Timesheets], cancellationToken).ConfigureAwait(false);
         return new DeleteTimesheetEventResult(command.Id);
     }
 }

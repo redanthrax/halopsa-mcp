@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Commands.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -26,6 +27,8 @@ public static class UpdateTicketCommandHandler {
 
         var payload = new[] { request };
         var result = await client.PostAsync<JsonElement>("/api/Tickets", payload, cancellationToken: cancellationToken).ConfigureAwait(false);
+        await client.InvalidateCacheAsync(
+            [HaloPsaCacheTags.Ticket(request.Id), HaloPsaCacheTags.Tickets], cancellationToken).ConfigureAwait(false);
         return new UpdateTicketResult(Data: result);
     }
 

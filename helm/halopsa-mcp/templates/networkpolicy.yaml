@@ -51,7 +51,7 @@ spec:
       ports:
         - protocol: TCP
           port: 443
-    {{- if eq .Values.halopsa.tokenStore.backend "redis" }}
+    {{- if or (eq .Values.halopsa.tokenStore.backend "redis") (eq .Values.halopsa.cache.mode "redis") }}
     # Redis token store
     - ports:
         - protocol: TCP

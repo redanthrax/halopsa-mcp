@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Timesheets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -19,9 +20,9 @@ public static class GetTimesheetQueryHandler {
         if (!string.IsNullOrEmpty(query.Date)) {
             queryParams["date"] = query.Date;
         }
-        var result = await client.GetAsync<JsonElement>(
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity,
             $"/api/Timesheet/{query.Id}",
-            queryParams.Count > 0 ? queryParams : null, cancellationToken: cancellationToken).ConfigureAwait(false);
+            queryParams.Count > 0 ? queryParams : null, [HaloPsaCacheTags.Timesheets], cancellationToken).ConfigureAwait(false);
         return new GetTimesheetResult(result);
     }
 }

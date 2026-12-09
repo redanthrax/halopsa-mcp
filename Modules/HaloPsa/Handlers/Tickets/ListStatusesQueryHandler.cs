@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 
@@ -20,7 +21,7 @@ public static class ListStatusesQueryHandler
             queryParams["type"] = query.Type.Value.ToString(CultureInfo.InvariantCulture);
         }
 
-        var result = await client.GetAsync<JsonElement>("/api/Status", queryParams, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, "/api/Status", queryParams, null, cancellationToken).ConfigureAwait(false);
         return new ListStatusesResult(result);
     }
 }

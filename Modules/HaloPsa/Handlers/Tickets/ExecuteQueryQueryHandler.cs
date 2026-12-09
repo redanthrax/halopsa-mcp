@@ -20,6 +20,6 @@ public static class ExecuteQueryQueryHandler
         var result = await client.CachedAsync(
             HaloPsaCacheTier.Sql, "sql", HaloPsaReadCache.NormalizeSql(query.Sql), [HaloPsaCacheTags.Sql],
             ct => client.ExecuteQueryAsync(query.Sql, ct), cancellationToken).ConfigureAwait(false);
-        return new ExecuteQueryResult(result.Count, result.Rows, result.RawResponse);
+        return new ExecuteQueryResult(result.Count, result.Rows);
     }
 }

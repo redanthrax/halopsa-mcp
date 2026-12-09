@@ -39,14 +39,13 @@ internal partial class HaloPsaMcpTools {
                 sizeWarning = "\n\n" + string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.MediumResponseWarningFormat, responseSizeKB);
             }
 
-            if (result.Count == 0 && result.RawResponse != null) {
-                return $"{HaloPsaMcpConstants.QueryZeroRowsMessage}{result.RawResponse}{sizeWarning}";
-            }
-
             string rowCountInfo = result.Count == 1 ? "1 row" : $"{result.Count} rows";
             return string.Format(CultureInfo.InvariantCulture, HaloPsaMcpConstants.QueryResultFormat, rowCountInfo, sizeWarning, jsonResponse);
         } catch (UnauthorizedAccessException) {
             return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
+        } catch (HaloPsaApiException ex) when (HaloPsaResponseSanitizer.IsSqlRejection(ex)) {
+            throw new HaloPsaApiException(
+                ex.Message + HaloPsaMcpConstants.BuildColumnHint(ex.Message, sql, catalog) + HaloPsaMcpConstants.SqlRejectedHint, ex);
         } catch (TaskCanceledException) {
             return HaloPsaMcpConstants.QueryTimeoutMessage;
         } catch (HttpRequestException ex) when (HaloPsaResponseSanitizer.IsTokenRefreshFailure(ex)) {

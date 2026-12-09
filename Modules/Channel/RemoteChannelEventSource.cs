@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using HaloPsaMcp.Modules.Mcp;
 using ModelContextProtocol;
 using ModelContextProtocol.Authentication;
 using ModelContextProtocol.Client;
@@ -57,7 +58,7 @@ internal sealed class RemoteChannelEventSource(
             ? new HttpClientTransport(transportOptions, loggerFactory)
             : new HttpClientTransport(transportOptions, httpClient, loggerFactory);
         return await McpClient.CreateAsync(transport, new McpClientOptions {
-            ClientInfo = new Implementation { Name = "halopsa-mcp-channel", Version = typeof(ChannelOptions).Assembly.GetName().Version?.ToString() ?? "0" }
+            ClientInfo = new Implementation { Name = "halopsa-mcp-channel", Version = McpRuntime.Version }
         }, loggerFactory, cancellationToken).ConfigureAwait(false);
     }
 

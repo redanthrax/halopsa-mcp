@@ -17,6 +17,8 @@ internal static class McpServerSetup {
     internal static IServiceCollection AddMcpSessionInstructions(this IServiceCollection services) {
         services.AddSingleton<IConfigureOptions<McpServerOptions>, McpServerInstructionsConfigurer>();
         services.AddSingleton<IPostConfigureOptions<McpServerOptions>, McpToolsetConfigurer>();
+        services.Configure<McpServerOptions>(options =>
+            options.ServerInfo = new Implementation { Name = McpRuntime.ServerName, Version = McpRuntime.Version });
         return services;
     }
 

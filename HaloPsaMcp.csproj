@@ -6,6 +6,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <UserSecretsId>c162fe03-9506-4ad5-8531-610c066c13cc</UserSecretsId>
+    <!-- Release images pass -p:Version from the git tag (Dockerfile VERSION build arg). -->
+    <Version Condition="'$(Version)' == ''">0.0.0-dev</Version>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <GenerateAssemblyInformationalVersionAttribute>true</GenerateAssemblyInformationalVersionAttribute>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <GenerateUserSecretsAttribute>false</GenerateUserSecretsAttribute>
   </PropertyGroup>
 
   <ItemGroup>

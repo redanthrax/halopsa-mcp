@@ -40,7 +40,7 @@ internal partial class HaloPsaMcpTools {
         WithClient(clientFactory, httpContextAccessor, appConfig, async client => {
             var data = id is { } userId
                 ? await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity, $"/api/Users/{userId}",
-                    new Dictionary<string, string> { ["includedetails"] = "true" }, [HaloPsaCacheTags.Users], cancellationToken).ConfigureAwait(false)
+                    new Dictionary<string, string> { ["includedetails"] = "true" }, [HaloPsaCacheTags.User(userId)], cancellationToken).ConfigureAwait(false)
                 : await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity, "/api/Users/me", null, [HaloPsaCacheTags.Users], cancellationToken)
                     .ConfigureAwait(false);
             return RenderData(data, UserDetailFields);
@@ -80,7 +80,7 @@ internal partial class HaloPsaMcpTools {
             } catch (HaloPsaApiException ex) {
                 postError = ex;
             }
-            await client.InvalidateCacheAsync([HaloPsaCacheTags.Users], cancellationToken).ConfigureAwait(false);
+            await client.InvalidateCacheAsync([HaloPsaCacheTags.Users, HaloPsaCacheTags.Client(client_id), HaloPsaCacheTags.Clients], cancellationToken).ConfigureAwait(false);
 
             var found = await FindUsersAsync(client, user, cancellationToken).ConfigureAwait(false);
             var match = found.FirstOrDefault(u => returnedId is null || HaloPsaJson.Int(u, "id") == returnedId);

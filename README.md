@@ -300,7 +300,7 @@ Models often repeat the same lookups (statuses, outcomes, ticket types, agents) 
 
 | Tier | Tools | Default TTL | Evicted by writes |
 |------|-------|-------------|-------------------|
-| `reference` (on by default) | `halopsa_list_lookups`, `halopsa_get_ticket_type`, `halopsa_list_agents`, `halopsa_list_sites`, and the status and agent lists in `halopsa_get_schema` | 15 min | No |
+| `reference` (on by default) | `halopsa_list_lookups`, `halopsa_get_ticket_type`, `halopsa_list_agents`, `halopsa_list_sites`, and the status and agent lists in `halopsa_get_schema` | 15 min | Only by writes to the same resource |
 | `entity` | `halopsa_get_ticket`, `halopsa_list_actions`, `halopsa_list_attachments`, `halopsa_get_client`, `halopsa_get_user`, `halopsa_get_asset`, `halopsa_get_kb_article`, `halopsa_get_report_definition`, `halopsa_get_timesheet`, `halopsa_get_invoice`, `halopsa_get_quote` | 60 s | Yes |
 | `list` | `halopsa_list_tickets`, `halopsa_list_clients`, `halopsa_list_users`, `halopsa_list_assets`, `halopsa_list_contracts`, `halopsa_list_kb_articles`, `halopsa_list_opportunities`, `halopsa_list_appointments`, `halopsa_list_projects`, `halopsa_list_reports`, `halopsa_list_surveys`, `halopsa_list_timesheet_events`, `halopsa_list_invoices`, `halopsa_list_items`, `halopsa_list_quotes`, `halopsa_run_report` (each page of a paged list is its own entry) | 30 s | Yes |
 | `sql` | `halopsa_query` (and the SQL half of `halopsa_get_contract_utilisation`), keyed by the SHA-256 of the SQL with whitespace outside literals collapsed | 60 s | Yes, by any write |
@@ -319,15 +319,40 @@ Models often repeat the same lookups (statuses, outcomes, ticket types, agents) 
 
 In `redis` mode covered reads live for `HALOPSA_CACHE_WEBHOOK_TTL_SECONDS` (15 min by default): every replica reads the same generation stamps, so one delivery evicts everywhere. In `memory` mode a delivery reaches only one replica, so covered reads keep their tier TTL (60 s single records, 30 s lists, 15 min reference) to bound how stale the other replicas can be. `HALOPSA_CACHE_WEBHOOK_TTL_SECONDS=0` turns this off, leaving only the tiers in `HALOPSA_CACHE_TIERS`.
 
-Everything else is uncovered, because HaloPSA has no change events for it: contracts, KB articles, appointments, timesheets, reports, surveys, agents, invoices, items, quotes, and lookups other than ticket types. Uncovered reads are cached only when their tier is in `HALOPSA_CACHE_TIERS`, with the tier TTL.
+Everything else is uncovered, because HaloPSA has no change events for it: actions, contracts, KB articles, appointments, timesheets, reports, surveys, agents, invoices, items, quotes, and lookups other than ticket types. Uncovered reads are cached only when their tier is in `HALOPSA_CACHE_TIERS`, with the tier TTL. The same split applies to `halopsa_api_get`: `GET /Tickets/{id}` or `GET /Client` is covered, `GET /Actions` or `GET /Invoice/{id}` isn't.
 
-`halopsa_api_get` reads are cached by path: the `reference` tier for lookup areas such as statuses, ticket types and priorities, `entity` for paths with an id, `list` for collections. Its `read-sensitive` reads, and `blocked` reads an operator has unlocked, are never cached.
+**Raw API reads.** Every catalog GET through `halopsa_api_get` is cached by its operation's area (the resource, such as `Tickets`, `Client` or `Status`):
+
+| Operation | Tier |
+|-----------|------|
+| Any GET in a reference area: `Lookup`, `Status`, `TicketType`, `TicketTypeGroup`, `TicketTypeField`, `Priority`, `Category`, `Outcome`, `Team`, `Agent`, `SLA`, `AssetType`, `ItemGroup`, `Currency`, `Tax`, `TaxRule`, `Holiday`, `Workday`, `FieldInfo`, `Field`, `FieldGroup` | `reference` |
+| A path with an id, such as `/Tickets/{id}` | `entity` |
+| A collection, such as `/Tickets` or `/Actions?ticket_id=5` | `list` |
+
+`read-sensitive` reads, and `blocked` reads an operator has unlocked, are never cached. Keys include the tenant and the caller's session, as for typed tools. The reference areas are listed in the catalog overlay (`reference_areas`).
 
 Never cached: writes, `halopsa_api_invoke`, `halopsa_auth_status`, `halopsa_whoami`, `halopsa_setup`, `halopsa_download_attachment`, and the reads before and after writes (the ticket status around `halopsa_add_action`, the read-back after `halopsa_update_ticket`, the user checks in `halopsa_create_user`).
 
 **Isolation.** HaloPSA applies permissions per agent, so every cache key includes the tenant (HaloPSA URL) and the caller's sign-in session (the MCP session id from the token store; in desktop stdio, the local session). One user's cached response is never served to another, and two sessions of the same agent don't share entries either. Keying by session needs no extra HaloPSA call to learn who the caller is; the cost is a lower hit rate across sessions.
 
-**Invalidation.** Writes evict by tag, for every user: `halopsa_update_ticket` evicts that ticket, its actions and ticket lists; `halopsa_add_action` also evicts timesheet reads; `halopsa_create_ticket` evicts ticket lists; `halopsa_upload_attachment` evicts that ticket's reads; `halopsa_create_user` evicts end-user reads; timesheet and timesheet event writes evict timesheet reads (and the linked ticket); every write evicts cached SQL and report runs. A write through `halopsa_api_invoke` can change anything, so it evicts every `entity`, `list` and `sql` entry for the tenant plus all of the caller's cached reads. Reference data isn't evicted by writes; it expires after its TTL.
+**Invalidation.** Cached reads carry tags named after the catalog area they read, shared by typed tools, `halopsa_api_get` and webhooks: `c:<resource>` for a collection, `e:<resource>:<id>` for one record. Writes evict tags for every user and session, so `halopsa_update_ticket` and `halopsa_api_invoke POST /Tickets` with that ticket's id evict the same entries, including `halopsa_get_ticket` and `halopsa_api_get /Tickets/{id}`. Every write also evicts cached SQL and report runs.
+
+A write through `halopsa_api_invoke` evicts only what it can change:
+
+- its own resource's collections, plus the record when its id is known: from the path (`/Tickets/5`, `DELETE /Tickets/5`, `/Invoice/7/void`) or from the body items' `id`. A create (no id) evicts only collections. A write to another path under the resource (`/Tickets/View`, `/Invoice/lines`), a DELETE without an id in the path, or a body with more than 100 ids evicts every cached read of the resource.
+- the resources it depends on, from the overlay's `write_dependencies`. When the dependency's id is in the body, that record and its collections are evicted; otherwise every cached read of that resource, except where marked to skip:
+
+| Write to | Also evicts |
+|----------|-------------|
+| `Actions` | `Tickets` (`ticket_id`), `Timesheet` |
+| `Attachment` | `Tickets` (`ticket_id`) |
+| `TimesheetEvent` | `Timesheet`, `Tickets` (`ticket_id`, only when set) |
+| `Timesheet` | `TimesheetEvent` |
+| `Site`, `Users` | `Client` (`client_id`, only when set) |
+| `InvoicePayment` | `Invoice` (`invoice_id`) |
+| `InvoiceDetailProRata` | `Invoice` |
+
+Opportunities and projects are tickets in HaloPSA, so their reads and writes use the `Tickets` tags (`cache_resources`). Unrelated resources stay cached. If a write's resource can't be determined, it falls back to evicting every `entity`, `list` and `sql` entry for the tenant plus all of the caller's cached reads. Reference data is evicted only by writes to its own resource (an `api_invoke` to `/Status` evicts cached statuses); otherwise it expires after its TTL. Typed writes evict the same tags: `halopsa_add_action` evicts the ticket, ticket lists, action lists and timesheet reads; `halopsa_create_user` evicts end-user lists and the client; timesheet event writes evict timesheet reads and the linked ticket.
 
 **Staleness.** A cached result can be up to one TTL old for changes made outside this server (in the HaloPSA UI, by automations, or through another server). Results served from the cache end with a `[cache] Served from cache: cached_at=… (age …s)` line. `halopsa_clear_cache` clears the caller's cached reads so the next call fetches fresh data.
 
@@ -339,13 +364,13 @@ Never cached: writes, `halopsa_api_invoke`, `halopsa_auth_status`, `halopsa_whoa
    To set it up by hand instead: in HaloPSA, go to Configuration → Integrations → Webhooks → New. Set the payload URL to `https://<server>/webhooks/halopsa`, method Post, content type `application/json`, and authentication Basic with that username and secret.
    Under Payload, choose a custom payload with Request → ID as `ticket_id`. Choose one delivery per occurrence. Add the events: for tickets New Logged, Updated by User, Closed, Status Changed, Updated by Agent and Deleted (not "Changed" or "Action Added": HaloPSA requires criteria or an action for those, and the update events already cover them); and Created, Updated and Deleted for clients, sites, users, assets and ticket types. Missing events leave those reads to expire by TTL.
 
-The server reads the record type from the delivery's `event` name, accepting the tenant's renamed terms ("request" for ticket, "customer" for client, "device" or "configuration item" for asset) and ignoring the actor ("updated by user" is a ticket event). A ticket event evicts that ticket (`content.ticket_id`, else `object_id`), its actions and ticket lists; a client or asset event evicts that record (`object_id`) and its list; a site, user or ticket type event evicts that list. Every delivery also evicts SQL results. A delivery it can't classify, or one without the id it needs, evicts every `entity`, `list` and `sql` entry for the tenant. With several replicas this needs `redis` mode, so one delivery reaches every replica's cache.
+The server reads the record type from the delivery's `event` name, accepting the tenant's renamed terms ("request" for ticket, "customer" for client, "device" or "configuration item" for asset) and ignoring the actor ("updated by user" is a ticket event). A ticket event evicts that ticket (`content.ticket_id`, else `object_id`), its actions and ticket lists; a client or asset event evicts that record (`object_id`) and its list; a site, user or ticket type event evicts every cached read of that type. These are the same tags typed tools and `halopsa_api_get` use, so deliveries evict raw API reads of those types too. Every delivery also evicts SQL results. A delivery it can't classify, or one without the id it needs, evicts every `entity`, `list` and `sql` entry for the tenant. With several replicas this needs `redis` mode, so one delivery reaches every replica's cache.
 
 **Replicas.** In `redis` mode, entry keys include per-tag generation stamps stored in Redis and read on each cached call, so a write on one replica evicts the entry on every replica at once, including their in-process copies. In `memory` mode each replica has its own cache: a write evicts only on the replica that handled it, so other replicas can serve the old value until its TTL ends, and `halopsa_clear_cache` clears one replica. Use `redis` before enabling the `entity`, `list` or `sql` tiers with more than one replica. If Redis is unreachable, reads skip the cache.
 
 **Storage.** Redis keys are SHA-256 hashes (`halopsa:cache:v:*` for entries, `halopsa:cache:g:*` for generation stamps); no SQL, search terms, ids or tenant URL appear in clear text. Entry values are encrypted with DataProtection (purpose `HaloPsaMcp.ReadCache.v1`), so replicas must share the DataProtection key ring, as the Redis token store already requires. Generation values are random stamps. Responses over `HALOPSA_CACHE_MAX_ENTRY_BYTES` aren't cached, and the in-process cache is capped at `HALOPSA_CACHE_MEMORY_LIMIT_MB`.
 
-**Metrics.** `/metrics` reports `halopsa_mcp_cache_hits_total{tier}`, `halopsa_mcp_cache_misses_total{tier}`, `halopsa_mcp_cache_evictions_total` (tags evicted), `halopsa_mcp_cache_oversize_total` and `halopsa_mcp_cache_bypassed_total` (reads that skipped the cache because Redis was unreachable). Counters are per process.
+**Metrics.** `/metrics` reports `halopsa_mcp_cache_hits_total{tier}`, `halopsa_mcp_cache_misses_total{tier}`, `halopsa_mcp_cache_evictions_total` (tags evicted), `halopsa_mcp_cache_invalidations_total{scope}` (eviction calls by scope: `resource` for tag evictions, `global` for the tenant-wide fallback, `session` for `halopsa_clear_cache`), `halopsa_mcp_cache_oversize_total` and `halopsa_mcp_cache_bypassed_total` (reads that skipped the cache because Redis was unreachable). Counters are per process.
 
 ## API Operation Catalog
 
@@ -394,7 +419,7 @@ Both GET and invoke match the path to a catalog operation, refuse anything outsi
 
 **Audit.** Besides the `tool_audit` line, every raw API write logs `api_write op=… tier=… record=… outcome=…` with outcome `ok`, `failed:<status>`, `confirmation_pending`, `dry_run` or `rejected` (with a reason), and refused reads log `api_read … outcome=rejected`. Bodies are never logged.
 
-**Cache.** A write through `halopsa_api_invoke` evicts every `entity`, `list` and `sql` entry for the tenant plus the caller's cached reads, as any untyped write does.
+**Cache.** A write through `halopsa_api_invoke` evicts its own resource's cached reads and those of the resources it depends on (see [Caching](#caching)), and logs `api_write_cache op=… scope=… resources=…` with scope `resource` or `global`. Only when its resource can't be determined does it evict every `entity`, `list` and `sql` entry for the tenant plus the caller's cached reads.
 
 ## Modes
 

@@ -16,7 +16,8 @@ internal static class OutcomeFields {
     internal static async Task<JsonElement?> LoadAsync(HaloPsaClient client, int outcomeId, CancellationToken cancellationToken) {
         try {
             return await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference,
-                "/api/Outcome/" + outcomeId.ToString(CultureInfo.InvariantCulture), null, [], cancellationToken).ConfigureAwait(false);
+                "/api/Outcome/" + outcomeId.ToString(CultureInfo.InvariantCulture), null,
+                [HaloPsaCacheTags.Entity("Outcome", outcomeId)], cancellationToken).ConfigureAwait(false);
         } catch (HaloPsaApiException) {
             return null;
         }

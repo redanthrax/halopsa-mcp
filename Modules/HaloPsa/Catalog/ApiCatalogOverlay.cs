@@ -25,6 +25,10 @@ internal sealed class ApiCatalogOverlay {
     public List<string> SideEffectBodyFlags { get; init; } = [];
     /// <summary>Areas whose reads are cached in the reference tier.</summary>
     public List<string> ReferenceAreas { get; init; } = [];
+    /// <summary>Areas whose cache tags are another area's, for records HaloPSA stores as that area's.</summary>
+    public Dictionary<string, string> CacheResources { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Other areas whose cached reads a write to an area also evicts.</summary>
+    public Dictionary<string, List<OverlayWriteDependency>> WriteDependencies { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     public List<OverlayTierOverride> TierOverrides { get; init; } = [];
     public List<OverlayPattern> Blocked { get; init; } = [];
     public List<OverlayParameterGroup> ExtraParameters { get; init; } = [];
@@ -55,6 +59,14 @@ internal sealed class ApiCatalogOverlay {
 internal sealed class OverlayScope {
     public List<string> Areas { get; init; } = [];
     public List<string> Paths { get; init; } = [];
+}
+
+internal sealed class OverlayWriteDependency {
+    public string Area { get; init; } = "";
+    /// <summary>Body field holding the dependent record's id; without one, all of the area's entries are evicted.</summary>
+    public string? IdField { get; init; }
+    /// <summary>Evict nothing for this dependency when no body item sets <see cref="IdField"/>.</summary>
+    public bool SkipWithoutId { get; init; }
 }
 
 internal sealed class OverlayPattern {

@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
+using HaloPsaMcp.Modules.HaloPsa.Handlers.Users;
+using HaloPsaMcp.Modules.HaloPsa.Queries.Users;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.Mcp;
 using HaloPsaMcp.Tests.TestDoubles;
@@ -83,19 +85,24 @@ public class CreateUserTests {
     }
 
     [Fact]
-    public async Task Creating_a_user_evicts_cached_user_reads() {
+    public async Task Creating_a_user_evicts_cached_user_lists_but_not_other_users() {
         var users = new FakeUsers();
-        using var cache = new HaloPsaReadCache(HaloPsaReadCacheTests.Options("entity"), NullLoggerFactory.Instance);
+        using var cache = new HaloPsaReadCache(HaloPsaReadCacheTests.Options("entity,list"), NullLoggerFactory.Instance);
         await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(users.Handler, readCache: cache);
 
-        await HaloPsaMcpTools.HalopsaGetUser(fixture.Factory, fixture.ContextAccessor, Config, 41);
-        await HaloPsaMcpTools.HalopsaGetUser(fixture.Factory, fixture.ContextAccessor, Config, 41);
+        async Task ReadAll() {
+            await HaloPsaMcpTools.HalopsaGetUser(fixture.Factory, fixture.ContextAccessor, Config, 41);
+            await ListUsersHandler.Handle(new ListUsersQuery(ClientId: 7), fixture.Factory, fixture.ContextAccessor, CancellationToken.None);
+        }
+
+        await ReadAll();
+        await ReadAll();
         var afterRead = users.Gets;
         await HaloPsaMcpTools.HalopsaCreateUser(fixture.Factory, fixture.ContextAccessor, Config, client_id: 7, name: "Bo", email: "bo@example.com");
         var afterCreate = users.Gets;
-        await HaloPsaMcpTools.HalopsaGetUser(fixture.Factory, fixture.ContextAccessor, Config, 41);
+        await ReadAll();
 
-        Assert.Equal(1, afterRead);
+        Assert.Equal(2, afterRead);
         Assert.Equal(afterCreate + 1, users.Gets);
     }
 }

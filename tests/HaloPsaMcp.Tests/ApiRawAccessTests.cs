@@ -76,14 +76,15 @@ internal sealed class RawApiHarness : IAsyncDisposable {
             .AddInMemoryCollection(values.ToDictionary(v => v.Key, v => (string?)v.Value))
             .Build());
 
-    public static async Task<RawApiHarness> CreateAsync(ApiPolicyOptions? options = null, HaloPsaReadCache? cache = null, bool loadCatalog = true) {
+    public static async Task<RawApiHarness> CreateAsync(
+        ApiPolicyOptions? options = null, HaloPsaReadCache? cache = null, bool loadCatalog = true, ApiCatalog? catalog = null) {
         var halo = new FakeHaloApi();
         var logs = new RecordingLoggerFactory();
         var clock = new ManualTimeProvider();
         var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(halo.Handler, logs, cache);
         var catalogs = new ApiCatalogService();
         if (loadCatalog) {
-            catalogs.SetLoaded(ApiCatalogFixture.Catalog(), "file", null, clock.GetUtcNow(), clock.GetUtcNow());
+            catalogs.SetLoaded(catalog ?? ApiCatalogFixture.Catalog(), "file", null, clock.GetUtcNow(), clock.GetUtcNow());
         }
         var tokens = new ApiConfirmationTokens(
             DataProtectionProvider.Create("HaloPsaMcp.Tests.RawApi"), new MemoryApiConfirmationReplayStore(clock), clock);
@@ -96,8 +97,8 @@ internal sealed class RawApiHarness : IAsyncDisposable {
     public async Task<HaloPsaClient> OtherSessionClientAsync() =>
         await _fixture.Factory.CreateClientOrThrowAsync(await _fixture.SignInAsync("halo_access_other"));
 
-    public async Task<JsonElement> GetAsync(string endpoint, string? query = null, int? page = null, int? pageSize = null) =>
-        JsonElement.Parse(await Api.GetAsync(Client, endpoint, Query(query), page, pageSize, CancellationToken.None));
+    public async Task<JsonElement> GetAsync(string endpoint, string? query = null, int? page = null, int? pageSize = null, HaloPsaClient? client = null) =>
+        JsonElement.Parse(await Api.GetAsync(client ?? Client, endpoint, Query(query), page, pageSize, CancellationToken.None));
 
     private static JsonElement? Query(string? query) =>
         query is null ? null : query.StartsWith('{') ? JsonElement.Parse(query) : JsonSerializer.SerializeToElement(query);
@@ -428,7 +429,7 @@ public sealed class ApiRawAccessInvokeTests {
     }
 
     [Fact]
-    public async Task Writes_evict_cached_reads_like_any_untyped_write() {
+    public async Task Writes_evict_cached_reads_of_their_resource() {
         using var cache = new HaloPsaReadCache(HaloPsaReadCacheTests.Options(), NullLoggerFactory.Instance);
         await using var h = await RawApiHarness.CreateAsync(cache: cache);
 

@@ -25,7 +25,7 @@ public static class ListAgentsQueryHandler
             queryParams["search"] = query.Search;
         }
 
-        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, "/api/Agent", queryParams, null, cancellationToken).ConfigureAwait(false);
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, "/api/Agent", queryParams, [HaloPsaCacheTags.Collection("Agent")], cancellationToken).ConfigureAwait(false);
         return new ListAgentsResult(result);
     }
 }

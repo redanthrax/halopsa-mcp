@@ -9,4 +9,7 @@ internal static partial class ApiRawAccessLog {
 
     [LoggerMessage(EventId = 1502, Level = LogLevel.Information, Message = "api_read op={Operation} tier={Tier} outcome=rejected reason={Reason} traceId={TraceId}")]
     public static partial void ApiReadRejected(this ILogger logger, string operation, string tier, string reason, string traceId);
+
+    [LoggerMessage(EventId = 1503, Level = LogLevel.Information, Message = "api_write_cache op={Operation} scope={Scope} resources={Resources} traceId={TraceId}")]
+    public static partial void ApiCacheEvicted(this ILogger logger, string operation, string scope, string resources, string traceId);
 }

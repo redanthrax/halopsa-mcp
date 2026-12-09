@@ -15,11 +15,14 @@ public static class UpsertTimesheetEventCommandHandler {
         var payload = new[] { query.Request };
         var result = await client.PostAsync<JsonElement>("/api/TimesheetEvent", payload, cancellationToken: cancellationToken).ConfigureAwait(false);
 
-        await client.InvalidateCacheAsync(
-            query.Request.TicketId is int ticketId
-                ? [HaloPsaCacheTags.Timesheets, HaloPsaCacheTags.Ticket(ticketId)]
-                : [HaloPsaCacheTags.Timesheets],
-            cancellationToken).ConfigureAwait(false);
+        List<string> tags = [HaloPsaCacheTags.TimesheetEvents, HaloPsaCacheTags.Resource(HaloPsaCacheTags.TimesheetArea)];
+        if (query.Request.Id > 0) {
+            tags.Add(HaloPsaCacheTags.Entity(HaloPsaCacheTags.TimesheetEventArea, query.Request.Id));
+        }
+        if (query.Request.TicketId is int ticketId) {
+            tags.AddRange([HaloPsaCacheTags.Ticket(ticketId), HaloPsaCacheTags.Tickets]);
+        }
+        await client.InvalidateCacheAsync(tags, cancellationToken).ConfigureAwait(false);
 
         int? eventId = null;
         var created = result.ValueKind == JsonValueKind.Array && result.GetArrayLength() > 0 ? result[0] : result;

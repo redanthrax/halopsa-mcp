@@ -25,7 +25,7 @@ public static class ListContractsHandler {
             queryParams["search"] = query.Search;
         }
 
-        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.List, "/api/ClientContract", queryParams, null, cancellationToken).ConfigureAwait(false);
+        var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.List, "/api/ClientContract", queryParams, [HaloPsaCacheTags.Collection("ClientContract")], cancellationToken).ConfigureAwait(false);
         return new ListContractsResult(result);
     }
 }

@@ -12,7 +12,11 @@ public static class DeleteTimesheetEventCommandHandler {
         CancellationToken cancellationToken) {
         var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
         await client.DeleteAsync($"/api/TimesheetEvent/{command.Id}", cancellationToken: cancellationToken).ConfigureAwait(false);
-        await client.InvalidateCacheAsync([HaloPsaCacheTags.Timesheets], cancellationToken).ConfigureAwait(false);
+        await client.InvalidateCacheAsync([
+            HaloPsaCacheTags.TimesheetEvents,
+            HaloPsaCacheTags.Entity(HaloPsaCacheTags.TimesheetEventArea, command.Id),
+            HaloPsaCacheTags.Resource(HaloPsaCacheTags.TimesheetArea)
+        ], cancellationToken).ConfigureAwait(false);
         return new DeleteTimesheetEventResult(command.Id);
     }
 }

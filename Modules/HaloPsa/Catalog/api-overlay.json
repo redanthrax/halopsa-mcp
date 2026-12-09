@@ -53,8 +53,23 @@
     "export", "run", "script", "automation", "booking"],
   "side_effect_body_flags": ["sendemail", "sendack", "send_survey", "sendsms", "smsto", "sendwelcomeemail",
     "send_remoteinvite", "emailto*", "isbulkemail", "new_bulkemail", "bulkemail_*"],
-  "reference_areas": ["Lookup", "Status", "TicketType", "Priority", "Category", "Outcome", "Team", "SLA", "AssetType",
-    "ItemGroup", "Currency", "Tax", "Holiday", "Workday"],
+  "reference_areas": ["Lookup", "Status", "TicketType", "TicketTypeGroup", "TicketTypeField", "Priority", "Category",
+    "Outcome", "Team", "Agent", "SLA", "AssetType", "ItemGroup", "Currency", "Tax", "TaxRule", "Holiday", "Workday",
+    "FieldInfo", "Field", "FieldGroup"],
+  "cache_resources": {
+    "Opportunities": "Tickets",
+    "Projects": "Tickets"
+  },
+  "write_dependencies": {
+    "Actions": [{ "area": "Tickets", "id_field": "ticket_id" }, { "area": "Timesheet" }],
+    "Attachment": [{ "area": "Tickets", "id_field": "ticket_id" }],
+    "TimesheetEvent": [{ "area": "Timesheet" }, { "area": "Tickets", "id_field": "ticket_id", "skip_without_id": true }],
+    "Timesheet": [{ "area": "TimesheetEvent" }],
+    "Site": [{ "area": "Client", "id_field": "client_id", "skip_without_id": true }],
+    "Users": [{ "area": "Client", "id_field": "client_id", "skip_without_id": true }],
+    "InvoicePayment": [{ "area": "Invoice", "id_field": "invoice_id" }],
+    "InvoiceDetailProRata": [{ "area": "Invoice" }]
+  },
   "tier_overrides": [
     { "pattern": "POST /Automation", "tier": "admin" },
     { "pattern": "GET /Users/me", "tier": "read" },

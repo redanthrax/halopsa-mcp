@@ -188,4 +188,62 @@ public sealed class HaloPsaReadCacheRedisTests : IAsyncLifetime {
             Environment.SetEnvironmentVariable(HaloPsaWebhookEndpoint.WebhookSecretEnv, null);
         }
     }
+
+    [RedisFact]
+    public async Task A_raw_write_on_one_replica_evicts_only_its_resource_on_the_other() {
+        using var podA = RedisCache();
+        using var podB = RedisCache();
+        await using var h = await RawApiHarness.CreateAsync(cache: podA);
+        var clientB = await h.Fixture.CreateFactory(podB).CreateClientOrThrowAsync(null);
+        string[] reads = ["/api/Tickets/5", "/api/Tickets/6", "/api/Client"];
+
+        async Task ReadOnB() {
+            foreach (var endpoint in reads) {
+                await h.GetAsync(endpoint, client: clientB);
+            }
+        }
+
+        await ReadOnB();
+        await ReadOnB();
+        await h.InvokeAsync("/api/Tickets", body: """{"id":5,"summary":"x"}""");
+        await ReadOnB();
+
+        Assert.Equal(2, h.Halo.Count("GET", "/api/Tickets/5"));
+        Assert.Equal(1, h.Halo.Count("GET", "/api/Tickets/6"));
+        Assert.Equal(1, h.Halo.Count("GET", "/api/Client"));
+    }
+
+    [RedisFact]
+    public async Task A_typed_write_on_one_replica_evicts_raw_reads_on_the_other() {
+        using var podA = RedisCache();
+        using var podB = RedisCache();
+        await using var h = await RawApiHarness.CreateAsync(cache: podA);
+        var clientB = await h.Fixture.CreateFactory(podB).CreateClientOrThrowAsync(null);
+
+        await h.GetAsync("/api/Tickets", client: clientB);
+        await h.GetAsync("/api/Tickets", client: clientB);
+        await CreateTicketCommandHandler.Handle(
+            new CreateTicketCommand(new CreateTicketRequest { Summary = "new" }), h.Fixture.Factory, h.Fixture.ContextAccessor, CancellationToken.None);
+        await h.GetAsync("/api/Tickets", client: clientB);
+
+        Assert.Equal(2, h.Halo.Count("GET", "/api/Tickets"));
+    }
+
+    [RedisFact]
+    public async Task A_webhook_on_one_replica_evicts_raw_reads_on_the_other() {
+        using var podA = RedisCache();
+        using var podB = RedisCache();
+        await using var h = await RawApiHarness.CreateAsync(cache: podB);
+
+        await h.GetAsync("/api/Client");
+        await h.GetAsync("/api/Tickets/42");
+        await h.GetAsync("/api/Client");
+        await HaloPsaWebhookEndpoint.EvictAsync(podA, HaloPsaWebhookCoveredCacheTests.Tenant,
+            Encoding.UTF8.GetBytes("""{"event":"client updated","object_id":70,"content":{}}"""), CancellationToken.None);
+        await h.GetAsync("/api/Client");
+        await h.GetAsync("/api/Tickets/42");
+
+        Assert.Equal(2, h.Halo.Count("GET", "/api/Client"));
+        Assert.Equal(1, h.Halo.Count("GET", "/api/Tickets/42"));
+    }
 }

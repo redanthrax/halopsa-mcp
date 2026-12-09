@@ -23,23 +23,23 @@ internal partial class HaloPsaMcpTools {
         ["status"] = new("/api/Status",
             ["id", "name", "shortname", "type", "colour", "sequence", "slaaction", "statuschangeto", "statuschangetoname",
              "statusnochangehours", "useworkinghours", "statusemailid", "statusemailname", "statusemailfreqdays"],
-            null,
+            HaloPsaCacheTags.Collection("Status"),
             "statusnochangehours/statuschangeto: after that many hours unchanged the ticket moves to statuschangeto " +
             "(how auto-close works); slaaction says whether the status holds the SLA; statusemailfreqdays repeats a reminder email."),
         ["ticket_type"] = new("/api/TicketType",
             ["id", "name", "group_id", "group_name", "itil_type", "itil_type_name", "visible", "use", "agentscanselect", "enduserscanselect"],
             HaloPsaCacheTags.RequestTypes, "halopsa_get_ticket_type shows a type's form fields and which its form marks mandatory."),
-        ["outcome"] = new("/api/Outcome", HaloPsaMcpConstants.OutcomeSummaryFields, null,
+        ["outcome"] = new("/api/Outcome", HaloPsaMcpConstants.OutcomeSummaryFields, HaloPsaCacheTags.Collection("Outcome"),
             "newstatus is the status an outcome sets by default; halopsa_add_action always sends new_status, so it applies only when passed."),
         ["category"] = new("/api/Category",
             ["id", "value", "category_name", "type_id", "sla_id", "priority_id", "level1", "level2", "level3"],
-            null, "category_N fields take the value text (levels joined with '>'), not the id."),
+            HaloPsaCacheTags.Collection("Category"), "category_N fields take the value text (levels joined with '>'), not the id."),
         ["priority"] = new("/api/Priority",
             ["id", "priorityid", "name", "slaid", "sla_name", "responsetime", "responseunits", "fixtime", "fixunits", "ishidden"],
-            null, "Priorities are per SLA: priority_id on a ticket means priorityid within the ticket's SLA."),
-        ["team"] = new("/api/Team", ["id", "name", "department_id", "department_name", "inactive", "disabled"], null,
+            HaloPsaCacheTags.Collection("Priority"), "Priorities are per SLA: priority_id on a ticket means priorityid within the ticket's SLA."),
+        ["team"] = new("/api/Team", ["id", "name", "department_id", "department_name", "inactive", "disabled"], HaloPsaCacheTags.Collection("Team"),
             "Assign a team by name (the team field)."),
-        ["lookup"] = new("/api/Lookup", ["id", "name", "lookupid", "inactive", "sequence", "value2", "value3"], null, null),
+        ["lookup"] = new("/api/Lookup", ["id", "name", "lookupid", "inactive", "sequence", "value2", "value3"], HaloPsaCacheTags.Collection("Lookup"), null),
     };
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
@@ -129,9 +129,9 @@ internal partial class HaloPsaMcpTools {
         [Description("Ticket type ID (halopsa_list_lookups kind=ticket_type)")] int id,
         CancellationToken cancellationToken = default) =>
         WithClient(clientFactory, httpContextAccessor, appConfig, async client => {
-            string[] tags = [HaloPsaCacheTags.RequestTypes];
             var type = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, $"/api/TicketType/{id}",
-                new Dictionary<string, string> { ["includedetails"] = "true", ["isnewticket"] = "true" }, tags, cancellationToken)
+                new Dictionary<string, string> { ["includedetails"] = "true", ["isnewticket"] = "true" }, [HaloPsaCacheTags.RequestType(id)],
+                cancellationToken)
                 .ConfigureAwait(false);
             var fields = type.TryGetProperty("fields", out var f) && f.ValueKind == JsonValueKind.Array ? f.EnumerateArray().ToList() : [];
             var groups = fields.Where(x => HaloPsaJson.Int(x, "fieldid") is null or 0 && HaloPsaJson.Int(x, "groupid") is > 0)
@@ -140,7 +140,8 @@ internal partial class HaloPsaMcpTools {
                 var node = new JsonObject { ["group_id"] = groupId };
                 try {
                     var group = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, $"/api/FieldGroup/{groupId}",
-                        new Dictionary<string, string> { ["includedetails"] = "true" }, tags, cancellationToken).ConfigureAwait(false);
+                        new Dictionary<string, string> { ["includedetails"] = "true" }, [HaloPsaCacheTags.Entity("FieldGroup", groupId)],
+                        cancellationToken).ConfigureAwait(false);
                     node["name"] = HaloPsaJson.String(group, "name");
                     node["fields"] = FormFields(group.TryGetProperty("fields", out var gf) && gf.ValueKind == JsonValueKind.Array
                         ? gf.EnumerateArray() : []);

@@ -57,7 +57,9 @@ internal partial class HaloPsaMcpTools {
                 result = await client.PostAsync<JsonElement>("/api/Attachment", new[] { upload }, cancellationToken: cancellationToken)
                     .ConfigureAwait(false);
             } finally {
-                await client.InvalidateCacheAsync([HaloPsaCacheTags.Ticket(ticket_id)], cancellationToken).ConfigureAwait(false);
+                await client.InvalidateCacheAsync(
+                    [HaloPsaCacheTags.Attachments, HaloPsaCacheTags.Ticket(ticket_id), HaloPsaCacheTags.Tickets], cancellationToken)
+                    .ConfigureAwait(false);
             }
             var id = HaloPsaJson.First(result) is { } saved ? HaloPsaJson.Int(saved, "id") : null;
             return ToJson(new {
@@ -129,7 +131,7 @@ internal partial class HaloPsaMcpTools {
         try {
             var data = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity, "/api/Attachment",
                 new Dictionary<string, string> { ["one_attachment_id"] = attachmentId.ToString(System.Globalization.CultureInfo.InvariantCulture) },
-                [], cancellationToken).ConfigureAwait(false);
+                [HaloPsaCacheTags.Entity(HaloPsaCacheTags.AttachmentArea, attachmentId)], cancellationToken).ConfigureAwait(false);
             return HaloPsaJson.Rows(data).FirstOrDefault(r => HaloPsaJson.Int(r, "id") == attachmentId);
         } catch (HaloPsaApiException) {
             return default;

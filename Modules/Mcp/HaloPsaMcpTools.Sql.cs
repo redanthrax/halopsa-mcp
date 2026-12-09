@@ -75,7 +75,7 @@ internal partial class HaloPsaMcpTools {
 
         try {
             var statuses = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, "/api/Status",
-                new Dictionary<string, string> { ["type"] = "0" }, null, cancellationToken).ConfigureAwait(false);
+                new Dictionary<string, string> { ["type"] = "0" }, [HaloPsaCacheTags.Collection("Status")], cancellationToken).ConfigureAwait(false);
             if (statuses.ValueKind == JsonValueKind.Array) {
                 foreach (var s in statuses.EnumerateArray()) {
                     statusList.Add(new StatusInfo(
@@ -86,7 +86,7 @@ internal partial class HaloPsaMcpTools {
             }
 
             var agents = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, "/api/Agent",
-                new Dictionary<string, string> { ["count"] = "100" }, null, cancellationToken).ConfigureAwait(false);
+                new Dictionary<string, string> { ["count"] = "100" }, [HaloPsaCacheTags.Collection("Agent")], cancellationToken).ConfigureAwait(false);
             if (agents.ValueKind == JsonValueKind.Array) {
                 foreach (var a in agents.EnumerateArray()) {
                     agentList.Add(new AgentInfo(

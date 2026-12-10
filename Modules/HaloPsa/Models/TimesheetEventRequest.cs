@@ -13,4 +13,6 @@ public record TimesheetEventRequest(
     [property: JsonPropertyName("subject")] string? Subject = null,
     [property: JsonPropertyName("event_type")] int? EventType = null,
     [property: JsonPropertyName("client_id")] int? ClientId = null,
-    [property: JsonPropertyName("site_id")] int? SiteId = null);
+    [property: JsonPropertyName("site_id")] int? SiteId = null,
+    [property: JsonPropertyName("break_type")] int? BreakType = null,
+    [property: JsonPropertyName("break_note")] string? BreakNote = null);

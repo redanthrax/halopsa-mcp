@@ -67,7 +67,7 @@ internal partial class HaloPsaMcpTools {
         IMessageBus bus,
         [Description("Start datetime in UTC ISO 8601 (e.g. 2026-03-05T00:00:00Z)")] string? start_date = null,
         [Description("End datetime in UTC ISO 8601 (e.g. 2026-03-06T00:00:00Z)")] string? end_date = null,
-        [Description("Agent ID (omit for the current user's entries)")] int? agent_id = null,
+        [Description("Agent ID; omit for the signed-in agent's own entries")] int? agent_id = null,
         CancellationToken cancellationToken = default) =>
         Invoke<ListTimesheetEventsResult>(bus, appConfig,
             new ListTimesheetEventsQuery(start_date, end_date, agent_id is > 0 ? agent_id : null),
@@ -90,6 +90,8 @@ internal partial class HaloPsaMcpTools {
         [Description("Client ID")] int? client_id = null,
         [Description("Site ID")] int? site_id = null,
         [Description("HaloPSA event type id. New entries with ticket_id default to 0 (time on that ticket); new entries without a ticket must set it, because HaloPSA records type 0 without a ticket as a new closed ticket. Updates keep the existing type unless set")] int? event_type = null,
+        [Description("Record the entry as a break of this type (halopsa_list_lookups kind=lookup lookup_id=86, e.g. 1 Break Time, 2 Lunch Time); sets event_type to 1")] int? break_type = null,
+        [Description("Note for a break")] string? break_note = null,
         CancellationToken cancellationToken = default) =>
         Invoke<UpsertTimesheetEventResult>(bus, appConfig,
             new UpsertTimesheetEventCommand(new TimesheetEventRequest(
@@ -103,7 +105,9 @@ internal partial class HaloPsaMcpTools {
                 Subject: subject,
                 EventType: event_type,
                 ClientId: client_id is not (null or 0) ? client_id : null,
-                SiteId: site_id is not (null or 0) ? site_id : null)),
+                SiteId: site_id is not (null or 0) ? site_id : null,
+                BreakType: break_type is > 0 ? break_type : null,
+                BreakNote: break_note)),
             r => ToJson(new {
                 success = true,
                 event_id = r.EventId,

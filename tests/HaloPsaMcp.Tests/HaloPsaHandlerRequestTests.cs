@@ -67,6 +67,8 @@ public class HaloPsaHandlerRequestTests {
             "POST", "/api/TimesheetEvent", [], ["\"ticket_id\":11", "\"timetaken\":0.5", "\"event_type\":0"]),
         ["update timesheet event keeps its type"] = new(new UpsertTimesheetEventCommand(new TimesheetEventRequest(Id: 5, Note: "x")),
             "POST", "/api/TimesheetEvent", [], ["\"id\":5", "\"event_type\":null"]),
+        ["timesheet break"] = new(new UpsertTimesheetEventCommand(new TimesheetEventRequest(BreakType: 2, StartDate: "2026-01-01T20:00:00Z")),
+            "POST", "/api/TimesheetEvent", [], ["\"break_type\":2", "\"event_type\":1"]),
         ["upsert timesheet event with a type"] = new(new UpsertTimesheetEventCommand(new TimesheetEventRequest(EventType: 3, Note: "x")),
             "POST", "/api/TimesheetEvent", [], ["\"event_type\":3"]),
         ["update timesheet"] = new(new UpdateTimesheetCommand(42, 480, "2026-01-01T08:00:00Z", null, false, true, false, false),
@@ -114,6 +116,48 @@ public class HaloPsaHandlerRequestTests {
 
         Assert.Contains("ticket_id", ex.Message, StringComparison.Ordinal);
         Assert.Null(handler.LastRequest);
+    }
+
+    [Fact]
+    public async Task A_break_with_another_event_type_is_refused_before_HaloPSA() {
+        var handler = new StubHttpHandler();
+        await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
+
+        var ex = await Assert.ThrowsAsync<ToolInputException>(() =>
+            InvokeHandlerAsync(new UpsertTimesheetEventCommand(new TimesheetEventRequest(EventType: 0, BreakType: 1)), fixture.Factory, fixture.ContextAccessor));
+
+        Assert.Contains("break_type", ex.Message, StringComparison.Ordinal);
+        Assert.Null(handler.LastRequest);
+    }
+
+    [Fact]
+    public async Task Timesheet_events_default_to_the_signed_in_agent() {
+        var handler = new StubHttpHandler {
+            Responder = request => new HttpResponseMessage(HttpStatusCode.OK) {
+                Content = new StringContent(request.RequestUri!.AbsolutePath == "/api/Agent/me" ? """{"id":5,"name":"Me"}""" : "[]",
+                    Encoding.UTF8, "application/json")
+            }
+        };
+        await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
+
+        await InvokeHandlerAsync(new ListTimesheetEventsQuery("2026-01-01", "2026-01-02", null), fixture.Factory, fixture.ContextAccessor);
+
+        var request = handler.LastRequest!;
+        Assert.Equal("/api/TimesheetEvent", request.RequestUri!.AbsolutePath);
+        Assert.Equal("5", QueryHelpers.ParseQuery(request.RequestUri.Query)["agent_id"].ToString());
+    }
+
+    [Fact]
+    public async Task Timesheet_events_without_an_agent_ask_for_agent_id_when_the_caller_is_not_an_agent() {
+        var handler = new StubHttpHandler {
+            Responder = _ => new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("{}", Encoding.UTF8, "application/json") }
+        };
+        await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
+
+        var ex = await Assert.ThrowsAsync<ToolInputException>(() =>
+            InvokeHandlerAsync(new ListTimesheetEventsQuery(null, null, null), fixture.Factory, fixture.ContextAccessor));
+
+        Assert.Contains("agent_id", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

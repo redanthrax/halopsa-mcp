@@ -4,6 +4,12 @@ All notable changes to this project are documented here. Version numbers match [
 
 ## [Unreleased]
 
+### Added
+- `halopsa_upsert_timesheet_event` records breaks: `break_type` (HaloPSA's break names, `halopsa_list_lookups kind=lookup lookup_id=86`) and `break_note`; a break is saved as event type 1 without a ticket
+
+### Fixed
+- `halopsa_list_timesheet_events` without `agent_id` lists the signed-in agent's own entries. It used to return every agent's entries the account could see, which for an administrator is the whole team
+
 ## [2.0.0] - 2026-12-09
 
 2.0: a reworked tool surface with toolsets, ticket writes that follow HaloPSA's real behaviour, a raw API catalog with a write policy, a read cache, a webhook receiver with an event inbox, an optional workflow worker and an optional Claude Code channel. It has breaking changes to tool names, parameters and defaults: read the [2.0 migration guide](https://github.com/redanthrax/halopsa-mcp/blob/master/docs/MIGRATION-2.0.md) before upgrading.

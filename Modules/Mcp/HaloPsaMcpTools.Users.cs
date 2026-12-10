@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
+using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.HaloPsa.Typed;
 using ModelContextProtocol.Server;
@@ -37,30 +38,111 @@ internal partial class HaloPsaMcpTools {
         [property: JsonPropertyName("jobtitle"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? JobTitle);
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
-    [Description("Get an end user with their roles and contact details. Omit id for whoever is signed in: an agent gets their agent " +
-                 "record (/Agent/me), an end user their own record with its effective permissions (/Users/me); identity says which.")]
+    [Description("Get an end user with their roles and contact details. Omit id for whoever is signed in: a compact identity " +
+                 "(id, name, email, team, job title; identity says agent or end_user) with the names of the permissions granted to it. " +
+                 "include_claims=true adds HaloPSA's raw claims list.")]
     public static Task<string> HalopsaGetUser(
         HaloPsaClientFactory clientFactory,
         IHttpContextAccessor? httpContextAccessor,
         AppConfig appConfig,
         [Description("End user ID; omit for the signed-in agent or user")] int? id = null,
+        [Description("Without id: also return the raw claims list (often over 100 entries). Default false.")] bool include_claims = false,
         CancellationToken cancellationToken = default) =>
         WithClient(clientFactory, httpContextAccessor, appConfig, async client => {
             if (id is not { } userId) {
-                return await SignedInIdentityAsync(client, cancellationToken).ConfigureAwait(false);
+                return await SignedInIdentityAsync(client, include_claims, cancellationToken).ConfigureAwait(false);
             }
             var data = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity, $"/api/Users/{userId}",
                 new Dictionary<string, string> { ["includedetails"] = "true" }, [HaloPsaCacheTags.User(userId)], cancellationToken).ConfigureAwait(false);
             return RenderData(data, UserDetailFields);
         }, cancellationToken);
 
-    internal static async Task<string> SignedInIdentityAsync(HaloPsaClient client, CancellationToken cancellationToken) {
+    internal static async Task<string> SignedInIdentityAsync(HaloPsaClient client, bool includeClaims, CancellationToken cancellationToken) {
         if (await SignedInAgentAsync(client, cancellationToken).ConfigureAwait(false) is { } agent && HaloPsaJson.Int(agent, "id") is > 0) {
-            return RenderData(agent, AgentDetailFields, new JsonObject { ["identity"] = "agent" });
+            return RenderIdentity(agent, "agent", includeClaims);
         }
         var user = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity, "/api/Users/me", null, [HaloPsaCacheTags.Users], cancellationToken)
             .ConfigureAwait(false);
-        return RenderData(user, UserDetailFields, new JsonObject { ["identity"] = "end_user" });
+        return RenderIdentity(user, "end_user", includeClaims);
+    }
+
+    internal static string RenderIdentity(JsonElement record, string identity, bool includeClaims) {
+        var agent = identity == "agent";
+        var envelope = new JsonObject {
+            ["identity"] = identity,
+            ["id"] = HaloPsaJson.Int(record, "id"),
+            ["name"] = HaloPsaJson.String(record, "name"),
+            ["email"] = HaloPsaJson.String(record, agent ? "email" : "emailaddress"),
+            ["team"] = agent ? HaloPsaJson.String(record, "team") : null,
+            ["client"] = agent ? null : HaloPsaJson.String(record, "client_name"),
+            ["job_title"] = HaloPsaJson.String(record, "jobtitle")
+        };
+        foreach (var key in envelope.Where(p => p.Value is null).Select(p => p.Key).ToList()) {
+            envelope.Remove(key);
+        }
+        var claims = record.ValueKind == JsonValueKind.Object && record.TryGetProperty("claims", out var raw) && raw.ValueKind == JsonValueKind.Array
+            ? raw
+            : (JsonElement?)null;
+        if (claims is { } list) {
+            var granted = GrantedPermissions(list);
+            envelope["permissions"] = new JsonObject {
+                ["granted_count"] = granted.Count,
+                ["total_claims"] = list.GetArrayLength(),
+                ["granted"] = new JsonArray([.. granted.Select(g => (JsonNode)g)])
+            };
+            if (includeClaims) {
+                envelope["claims"] = Trimmed(JsonSerializer.SerializeToNode(list));
+            } else {
+                envelope["hint"] = "Pass include_claims=true for HaloPSA's raw claims list.";
+            }
+        }
+        return includeClaims && claims is not null ? ApiOutputLimiter.Render(envelope, "claims") : ToJson(envelope);
+    }
+
+    private static readonly string[] ClaimNameKeys = ["type", "claim_type", "claimtype", "name", "claim", "key"];
+    private static readonly string[] ClaimValueKeys = ["value", "claim_value", "claimvalue", "granted", "allowed", "enabled", "access"];
+    private static readonly HashSet<string> DeniedClaimValues = new(StringComparer.OrdinalIgnoreCase) {
+        "", "false", "no", "n", "0", "none", "deny", "denied", "off", "disabled"
+    };
+    private static readonly HashSet<string> GrantedClaimValues = new(StringComparer.OrdinalIgnoreCase) {
+        "true", "yes", "y", "1", "allow", "allowed", "granted", "on", "enabled"
+    };
+
+    internal static IReadOnlyList<string> GrantedPermissions(JsonElement claims) =>
+        [.. claims.EnumerateArray()
+            .Select(GrantedPermission)
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.OrdinalIgnoreCase)];
+
+    private static string? GrantedPermission(JsonElement claim) {
+        if (claim.ValueKind == JsonValueKind.String) {
+            return Blank(claim.GetString());
+        }
+        if (claim.ValueKind != JsonValueKind.Object) {
+            return null;
+        }
+        var name = ClaimNameKeys.Select(k => Blank(HaloPsaJson.String(claim, k))).FirstOrDefault(n => n is not null);
+        if (name is null) {
+            return null;
+        }
+        var value = ClaimValueKeys
+            .Select(k => claim.TryGetProperty(k, out var v) ? v : default)
+            .FirstOrDefault(v => v.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null));
+        return value.ValueKind switch {
+            JsonValueKind.Undefined => name,
+            JsonValueKind.True => name,
+            JsonValueKind.Number => value.TryGetDecimal(out var n) && n > 0 ? name : null,
+            JsonValueKind.String => GrantedText(name, value.GetString()!.Trim()),
+            _ => null
+        };
+    }
+
+    private static string? GrantedText(string name, string value) {
+        if (DeniedClaimValues.Contains(value)) {
+            return null;
+        }
+        return GrantedClaimValues.Contains(value) ? name : $"{name}: {value}";
     }
 
     private static async Task<JsonElement?> SignedInAgentAsync(HaloPsaClient client, CancellationToken cancellationToken) {

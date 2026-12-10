@@ -104,7 +104,77 @@ public class CreateUserTests {
 
         Assert.Equal(identity, json.GetProperty("identity").GetString());
         Assert.Equal(lastPath, handler.LastRequest!.RequestUri!.AbsolutePath);
-        Assert.False(json.GetProperty("data").TryGetProperty("agentphotodata", out _));
+        Assert.False(json.TryGetProperty("agentphotodata", out _));
+        Assert.False(json.TryGetProperty("data", out _));
+    }
+
+    private const string AgentWithClaims = """
+        {"id":5,"name":"Ann Agent","email":"ann@example.com","jobtitle":"Engineer","team":"Service Desk","agentphotodata":"x",
+         "is_admin":false,"teams":[{"id":1}],
+         "claims":[{"type":"tickets_edit","value":"True"},{"type":"assets_view","value":true},{"type":"billing_view","value":"False"},
+                   {"type":"Reports","value":"Read only"},{"type":"admin","value":0},{"type":"kb_view"}]}
+        """;
+
+    private static async Task<JsonElement> SignedInAsync(string agentBody, bool includeClaims = false) {
+        var handler = new StubHttpHandler {
+            Responder = req => req.RequestUri!.AbsolutePath == "/api/Agent/me"
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(agentBody, Encoding.UTF8, "application/json") }
+                : new HttpResponseMessage(HttpStatusCode.NotFound)
+        };
+        await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
+        return JsonElement.Parse(await HaloPsaMcpTools.HalopsaGetUser(fixture.Factory, fixture.ContextAccessor, Config, include_claims: includeClaims));
+    }
+
+    [Fact]
+    public async Task Get_user_without_an_id_returns_a_compact_identity_and_granted_permissions() {
+        var json = await SignedInAsync(AgentWithClaims);
+
+        Assert.Equal(
+            ["identity", "id", "name", "email", "team", "job_title", "permissions", "hint"],
+            json.EnumerateObject().Select(p => p.Name));
+        Assert.Equal("agent", json.GetProperty("identity").GetString());
+        Assert.Equal(5, json.GetProperty("id").GetInt32());
+        Assert.Equal("ann@example.com", json.GetProperty("email").GetString());
+        Assert.Equal("Service Desk", json.GetProperty("team").GetString());
+        Assert.Equal("Engineer", json.GetProperty("job_title").GetString());
+        var permissions = json.GetProperty("permissions");
+        Assert.Equal(6, permissions.GetProperty("total_claims").GetInt32());
+        Assert.Equal(4, permissions.GetProperty("granted_count").GetInt32());
+        Assert.Equal(
+            ["assets_view", "kb_view", "Reports: Read only", "tickets_edit"],
+            permissions.GetProperty("granted").EnumerateArray().Select(e => e.GetString()));
+        Assert.Contains("include_claims=true", json.GetProperty("hint").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Get_user_without_an_id_returns_the_raw_claims_only_when_asked() {
+        var json = await SignedInAsync(AgentWithClaims, includeClaims: true);
+
+        Assert.Equal(6, json.GetProperty("claims").GetArrayLength());
+        Assert.Equal(4, json.GetProperty("permissions").GetProperty("granted_count").GetInt32());
+        Assert.False(json.TryGetProperty("hint", out _));
+    }
+
+    [Fact]
+    public async Task Get_user_without_an_id_labels_an_end_user_with_their_client() {
+        var handler = new StubHttpHandler {
+            Responder = req => req.RequestUri!.AbsolutePath == "/api/Agent/me"
+                ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                : new HttpResponseMessage(HttpStatusCode.OK) {
+                    Content = new StringContent(
+                        """{"id":41,"name":"Bo User","emailaddress":"bo@example.com","client_name":"Example Co","claims":["can_log_tickets"]}""",
+                        Encoding.UTF8, "application/json")
+                }
+        };
+        await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
+
+        var json = JsonElement.Parse(await HaloPsaMcpTools.HalopsaGetUser(fixture.Factory, fixture.ContextAccessor, Config));
+
+        Assert.Equal("end_user", json.GetProperty("identity").GetString());
+        Assert.Equal("bo@example.com", json.GetProperty("email").GetString());
+        Assert.Equal("Example Co", json.GetProperty("client").GetString());
+        Assert.False(json.TryGetProperty("team", out _));
+        Assert.Equal("can_log_tickets", json.GetProperty("permissions").GetProperty("granted")[0].GetString());
     }
 
     [Fact]

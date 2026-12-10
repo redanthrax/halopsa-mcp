@@ -76,6 +76,7 @@ No list tool takes `count` any more, and there is no alias: a call with `count` 
 - **Secrets are masked.** Typed results mask secret-like fields (`password`, `token`, `secret`, API keys and similar) as `[redacted]`, as the raw API tools do.
 - **Size.** Every result's text, notices included, stays under 150,000 characters, and trimmed JSON stays valid: an object keeps whole records and gets a `truncated` field; a top-level array (also after a heading line such as `Query returned N rows:`) keeps its first items and is followed by a `[truncated: showing N of M items …]` line; other text is cut with a `[truncated: …]` note.
 - **Cache notice.** A result served from the read cache ends with a `[cache] Served from cache: cached_at=… (age …s)` line.
+- **Signed-in user.** `halopsa_get_user` without `id` returns a compact identity instead of the full record: `{"identity":"agent","id":5,"name":"Ann Agent","email":"ann@example.com","team":"Service Desk","job_title":"Engineer","permissions":{"granted_count":2,"total_claims":3,"granted":["assets_view","tickets_edit"]},"hint":"…"}` (end users get `client` instead of `team`). Pass `include_claims=true` for HaloPSA's raw `claims` list.
 - **Write results.** `halopsa_add_action` reports `status.applied` after reading the ticket back; `halopsa_update_ticket` lists fields HaloPSA didn't apply in `not_applied`; `halopsa_create_ticket` lists fields the saved ticket doesn't match.
 
 ## Behaviour changes

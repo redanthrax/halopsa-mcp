@@ -111,8 +111,10 @@ public class CreateUserTests {
     private const string AgentWithClaims = """
         {"id":5,"name":"Ann Agent","email":"ann@example.com","jobtitle":"Engineer","team":"Service Desk","agentphotodata":"x",
          "is_admin":false,"teams":[{"id":1}],
-         "claims":[{"type":"tickets_edit","value":"True"},{"type":"assets_view","value":true},{"type":"billing_view","value":"False"},
-                   {"type":"Reports","value":"Read only"},{"type":"admin","value":0},{"type":"kb_view"}]}
+         "claims":[{"type":"Can_Edit_Tickets","value":"1"},{"type":"Can_View_Assets","value":"true"},{"type":"Can_Edit_Actions","value":"3"},
+                   {"type":"Can_Impersonate_Users","value":""},{"type":"Can_Administer_Roles","value":""},{"type":"Administration","value":""},
+                   {"type":"CRM_Level","value":""},{"type":"Can_View_Billing","value":"0"},{"type":"Reports","value":"Read only"},
+                   {"type":"Can_Delete_Tickets"}]}
         """;
 
     private static async Task<JsonElement> SignedInAsync(string agentBody, bool includeClaims = false) {
@@ -138,11 +140,13 @@ public class CreateUserTests {
         Assert.Equal("Service Desk", json.GetProperty("team").GetString());
         Assert.Equal("Engineer", json.GetProperty("job_title").GetString());
         var permissions = json.GetProperty("permissions");
-        Assert.Equal(6, permissions.GetProperty("total_claims").GetInt32());
+        Assert.Equal(10, permissions.GetProperty("total_claims").GetInt32());
         Assert.Equal(4, permissions.GetProperty("granted_count").GetInt32());
-        Assert.Equal(
-            ["assets_view", "kb_view", "Reports: Read only", "tickets_edit"],
-            permissions.GetProperty("granted").EnumerateArray().Select(e => e.GetString()));
+        var granted = permissions.GetProperty("granted").EnumerateArray().Select(e => e.GetString()!).ToList();
+        Assert.Equal(["Can_Edit_Actions: 3", "Can_Edit_Tickets", "Can_View_Assets", "Reports: Read only"], granted);
+        Assert.DoesNotContain(granted, g => g.StartsWith("Can_Impersonate_Users", StringComparison.Ordinal)
+            || g.StartsWith("Administration", StringComparison.Ordinal) || g.StartsWith("CRM_Level", StringComparison.Ordinal)
+            || g.StartsWith("Can_Delete_Tickets", StringComparison.Ordinal) || g.StartsWith("Can_View_Billing", StringComparison.Ordinal));
         Assert.Contains("include_claims=true", json.GetProperty("hint").GetString(), StringComparison.Ordinal);
     }
 
@@ -150,7 +154,7 @@ public class CreateUserTests {
     public async Task Get_user_without_an_id_returns_the_raw_claims_only_when_asked() {
         var json = await SignedInAsync(AgentWithClaims, includeClaims: true);
 
-        Assert.Equal(6, json.GetProperty("claims").GetArrayLength());
+        Assert.Equal(10, json.GetProperty("claims").GetArrayLength());
         Assert.Equal(4, json.GetProperty("permissions").GetProperty("granted_count").GetInt32());
         Assert.False(json.TryGetProperty("hint", out _));
     }
@@ -162,7 +166,7 @@ public class CreateUserTests {
                 ? new HttpResponseMessage(HttpStatusCode.NotFound)
                 : new HttpResponseMessage(HttpStatusCode.OK) {
                     Content = new StringContent(
-                        """{"id":41,"name":"Bo User","emailaddress":"bo@example.com","client_name":"Example Co","claims":["can_log_tickets"]}""",
+                        """{"id":41,"name":"Bo User","emailaddress":"bo@example.com","client_name":"Example Co","claims":[{"type":"Can_Log_Tickets","value":"true"},{"type":"Can_View_Kb","value":""}]}""",
                         Encoding.UTF8, "application/json")
                 }
         };
@@ -174,7 +178,7 @@ public class CreateUserTests {
         Assert.Equal("bo@example.com", json.GetProperty("email").GetString());
         Assert.Equal("Example Co", json.GetProperty("client").GetString());
         Assert.False(json.TryGetProperty("team", out _));
-        Assert.Equal("can_log_tickets", json.GetProperty("permissions").GetProperty("granted")[0].GetString());
+        Assert.Equal(["Can_Log_Tickets"], json.GetProperty("permissions").GetProperty("granted").EnumerateArray().Select(e => e.GetString()));
     }
 
     [Fact]

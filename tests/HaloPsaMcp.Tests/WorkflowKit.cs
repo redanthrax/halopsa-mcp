@@ -34,6 +34,11 @@ internal sealed class FakeHalo : HttpMessageHandler {
     public string? FailPathPrefix { get; set; }
     public int TokenRequests => _tokens;
 
+    public Dictionary<int, string[]> Categories { get; } = new() {
+        [1] = ["Hardware", "Hardware>Printer", "Hardware>Laptop", "Software>Email", "Network"],
+        [2] = ["Fixed", "Workaround", "No fault found"]
+    };
+
     public JsonObject AddTicket(int id, int ticketTypeId = 1, int statusId = 1, int clientId = 10, string team = "Service Desk", string summary = "Printer jammed") {
         var ticket = new JsonObject {
             ["id"] = id, ["summary"] = summary, ["details"] = "The printer on floor 2 is jammed.", ["tickettype_id"] = ticketTypeId,
@@ -116,6 +121,11 @@ internal sealed class FakeHalo : HttpMessageHandler {
                 return Json(new JsonObject { ["id"] = int.Parse(id, CultureInfo.InvariantCulture), ["name"] = "Example Client", ["api_key"] = "client-key-123" });
             case ("GET", ["api", "Asset", var id]):
                 return Json(new JsonObject { ["id"] = int.Parse(id, CultureInfo.InvariantCulture), ["inventory_number"] = "A-1" });
+            case ("GET", ["api", "Category"]): {
+                var list = int.Parse(Query(query, "type_id"), CultureInfo.InvariantCulture);
+                var values = Categories.TryGetValue(list, out var found) ? found : [];
+                return Json(new JsonArray([.. values.Select((v, i) => (JsonNode)new JsonObject { ["id"] = list * 100 + i, ["value"] = v, ["type_id"] = list })]));
+            }
             case ("GET", ["api", _]):
                 return Json(new JsonArray(new JsonObject { ["id"] = 1, ["name"] = "Value" }));
             default:

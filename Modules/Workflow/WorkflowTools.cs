@@ -111,11 +111,16 @@ internal static class WorkflowTools {
 
     private static readonly string[] LookupKinds = ["status", "ticket_type", "outcome", "category", "priority", "team", "impact", "urgency"];
 
+    private static string CategoryDescription(int n) =>
+        $"A value from HaloPSA's category list {n}, exactly as list_lookups kind=category list={n} returns it. Each category_N is a " +
+        "separate list; a nested category is one value with levels joined by '>' (e.g. 'Parent>Child') in this one field, never split " +
+        "across category fields. Values not in the list are rejected with the closest matches.";
+
     internal static readonly IReadOnlyList<FieldSpec> ChangeFields = [
-        new("category_1", FieldKind.String, "Category 1 value as text (list_lookups kind=category list=1)") { Max = 200 },
-        new("category_2", FieldKind.String, "Category 2 value as text") { Max = 200 },
-        new("category_3", FieldKind.String, "Category 3 value as text") { Max = 200 },
-        new("category_4", FieldKind.String, "Category 4 value as text") { Max = 200 },
+        new("category_1", FieldKind.String, CategoryDescription(1)) { Max = 200 },
+        new("category_2", FieldKind.String, CategoryDescription(2)) { Max = 200 },
+        new("category_3", FieldKind.String, CategoryDescription(3)) { Max = 200 },
+        new("category_4", FieldKind.String, CategoryDescription(4)) { Max = 200 },
         new("priority_id", FieldKind.Integer, "Priority id (list_lookups kind=priority)"),
         new("team", FieldKind.String, "Team name (list_lookups kind=team)") { Max = 100 },
         new("agent_id", FieldKind.Integer, "Agent id to assign"),
@@ -131,7 +136,7 @@ internal static class WorkflowTools {
         ]),
         new("list_lookups", "List HaloPSA values for ticket fields: status, ticket_type, outcome, category, priority, team, impact or urgency.", [
             new FieldSpec("kind", FieldKind.String, "Which list") { Required = true, Values = LookupKinds },
-            new FieldSpec("list", FieldKind.Integer, "category only: which category list, 1-4 (default 1)") { Max = 4 },
+            new FieldSpec("list", FieldKind.Integer, "category only: which category list, 1-4, the same number as category_N (default 1)") { Max = 4 },
             new FieldSpec("ticket_type_id", FieldKind.Integer, "status, outcome: only those for this ticket type"),
             new FieldSpec("sla_id", FieldKind.Integer, "priority: only this SLA's priorities")
         ]),

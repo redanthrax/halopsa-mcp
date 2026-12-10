@@ -23,6 +23,10 @@ public static class GetTimesheetQueryHandler {
         if (!string.IsNullOrEmpty(query.Date)) {
             queryParams["date"] = query.Date;
         }
+        // Without utcoffset HaloPSA builds the day in UTC: entries after UTC midnight and the break hours drop out.
+        if (query.UtcOffset is int offset) {
+            queryParams["utcoffset"] = offset.ToString(CultureInfo.InvariantCulture);
+        }
         var result = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity,
             $"/api/Timesheet/{query.Id}",
             queryParams.Count > 0 ? queryParams : null, [HaloPsaCacheTags.Timesheets], cancellationToken).ConfigureAwait(false);

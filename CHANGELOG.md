@@ -4,6 +4,9 @@ All notable changes to this project are documented here. Version numbers match [
 
 ## [Unreleased]
 
+### Fixed
+- `halopsa_get_timesheet` builds the day in the organisation's time zone. It used to read HaloPSA's day in UTC, which left out entries after UTC midnight (the evening in the Americas) and didn't take breaks off the hours worked; it takes an optional `utc_offset`, and `halopsa_update_timesheet` reads the day the same way before saving it
+
 ## [2.0.2] - 2026-12-09
 
 ### Changed

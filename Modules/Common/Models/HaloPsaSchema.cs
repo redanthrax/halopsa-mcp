@@ -39,7 +39,7 @@ internal static class HaloPsaSchema
     public static readonly Dictionary<string, TableInfo> CommonTables = new()
     {
         ["FAULTS"] = new TableInfo(
-            "Tickets — incidents, requests, changes, projects, opportunities. ~600 columns; use halopsa_db_columns to drill in.",
+            "Tickets — incidents, requests, changes, projects, opportunities. ~600 columns; use halopsa_db_catalog with table to drill in.",
             ["Faultid", "Symptom", "Status", "Areaint", "sitenumber", "Assignedtoint", "userid", "RequestTypeNew", "Elapsedhrs", "FDeleted", "dateoccured", "datecreated", "datecleared"]
         ),
         ["ACTIONS"] = new TableInfo(

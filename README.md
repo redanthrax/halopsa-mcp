@@ -246,7 +246,7 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 | `halopsa_get_client` | R I O | One client. |
 | `halopsa_list_sites` | R I O | A client's sites; `limit`. |
 | `halopsa_list_users` | R I O | End users by `client_id`, `site_id` or `search`. |
-| `halopsa_get_user` | R I O | One end user with roles; without `id`, whoever is signed in: an agent's record (`/Agent/me`) or an end user's own record with its claims (`/Users/me`), labelled by `identity`. |
+| `halopsa_get_user` | R I O | One end user with roles; without `id`, whoever is signed in (`/Agent/me`, or `/Users/me` for an end user): a compact identity labelled by `identity` with the names of the granted permissions; `include_claims=true` adds the raw claims list. |
 | `halopsa_create_user` | W O | Create an end user for a client; refuses a duplicate email and confirms by reading back. |
 | `halopsa_list_agents` | R I O | Agents; `search`, `limit`. |
 | `halopsa_list_contracts` | R I O | Client contracts with budget and usage hours; `client_id`, `search`, `limit`. |

@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Version numbers match [
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-09
+
 2.0: a reworked tool surface with toolsets, ticket writes that follow HaloPSA's real behaviour, a raw API catalog with a write policy, a read cache, a webhook receiver with an event inbox, an optional workflow worker and an optional Claude Code channel. It has breaking changes to tool names, parameters and defaults: read the [2.0 migration guide](https://github.com/redanthrax/halopsa-mcp/blob/master/docs/MIGRATION-2.0.md) before upgrading.
 
 ### Added

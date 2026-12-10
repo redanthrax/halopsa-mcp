@@ -27,6 +27,9 @@ public static class UpsertTimesheetEventCommandHandler {
                     "pass ticket_id, or set event_type for time that isn't on a ticket: HaloPSA records type 0 without a ticket as a new closed ticket");
         }
         var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
+        if (request is { Id: 0, AgentId: null }) {
+            request = request with { AgentId = await SignedInAgent.IdAsync(client, cancellationToken).ConfigureAwait(false) };
+        }
         var payload = new[] { request };
         var result = await client.PostAsync<JsonElement>("/api/TimesheetEvent", payload, cancellationToken: cancellationToken).ConfigureAwait(false);
 

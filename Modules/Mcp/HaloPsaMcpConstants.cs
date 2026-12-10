@@ -255,7 +255,7 @@ internal static class HaloPsaMcpConstants
         """;
 
     internal const string HalopsaGetTimesheetDescription = $"""
-        Get a HaloPSA timesheet day by ID, or by agent_id and date when you don't have the ID, including all TimesheetEvent entries for that day. Returns hours worked, break time, agent info, and all events for the day.
+        Get a HaloPSA timesheet day by ID, or by date (agent_id defaults to the signed-in agent) when you don't have the ID, including all TimesheetEvent entries for that day. Returns hours worked, break time, agent info, and all events for the day.
 
         If id=0 is returned, no timesheet record exists for that day — use halopsa_create_timesheet to create one.
 

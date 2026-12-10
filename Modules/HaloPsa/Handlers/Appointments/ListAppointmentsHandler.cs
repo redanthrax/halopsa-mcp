@@ -16,6 +16,9 @@ public static class ListAppointmentsHandler {
         var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
         var queryParams = new Dictionary<string, string>();
 
+        if (!query.AllAgents && query.AgentId is null) {
+            query = query with { AgentId = await SignedInAgent.IdAsync(client, cancellationToken).ConfigureAwait(false) };
+        }
         if (query.AgentId.HasValue) {
             queryParams["agents"] = query.AgentId.Value.ToString(CultureInfo.InvariantCulture);
         }

@@ -143,7 +143,7 @@ internal partial class HaloPsaMcpTools {
         Invoke<GetAssetResult>(bus, appConfig, new GetAssetQuery(id), r => RenderData(r.Data), cancellationToken);
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
-    [Description("List HaloPSA knowledge base articles. Filter with search.")]
+    [Description("List HaloPSA knowledge base articles. Filter with search. Article text is cut to a short excerpt; halopsa_get_kb_article returns it in full.")]
     public static Task<string> HalopsaListKbArticles(
         AppConfig appConfig,
         IMessageBus bus,
@@ -153,7 +153,7 @@ internal partial class HaloPsaMcpTools {
         Invoke<ListKbArticlesResult>(
             bus, appConfig,
             new ListKbArticlesQuery(limit, string.IsNullOrEmpty(search) ? null : search),
-            r => RenderRows("articles", r, null), cancellationToken);
+            r => RenderRows("articles", r, null, excerpt: ListExcerpt.KbArticleBodies), cancellationToken);
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
     [Description("Get a single HaloPSA knowledge base article by ID.")]
@@ -175,7 +175,7 @@ internal partial class HaloPsaMcpTools {
         Invoke<ListReportsResult>(
             bus, appConfig,
             new ListReportsQuery(limit, string.IsNullOrEmpty(search) ? null : search),
-            r => RenderRows("reports", r, null), cancellationToken);
+            r => RenderRows("reports", r, null, excerpt: ListExcerpt.ReportSql), cancellationToken);
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
     [Description("Get a HaloPSA report definition (parameters, SQL, layout) by ID.")]
@@ -240,7 +240,7 @@ internal partial class HaloPsaMcpTools {
                 new JsonObject { ["source"] = "FAULTS via REQUESTTYPE.RTIsProject = 1", ["open_only"] = open_only }), cancellationToken);
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
-    [Description("List HaloPSA sales opportunities. Filter by client or search text.")]
+    [Description("List HaloPSA sales opportunities. Filter by client or search text. details is cut to a short excerpt.")]
     public static Task<string> HalopsaListOpportunities(
         AppConfig appConfig,
         IMessageBus bus,
@@ -253,5 +253,5 @@ internal partial class HaloPsaMcpTools {
             new ListOpportunitiesQuery(limit,
                 client_id is > 0 ? client_id : null,
                 string.IsNullOrEmpty(search) ? null : search),
-            r => RenderRows("opportunities", r, null), cancellationToken);
+            r => RenderRows("opportunities", r, null, excerpt: ListExcerpt.OpportunityDetails), cancellationToken);
 }

@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Version numbers match [
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-09
+
 ### Changed
 - Agent-scoped tools default to the signed-in agent: `halopsa_list_appointments` lists your own appointments unless `agent_id` or the new `all_agents=true` is given, `halopsa_get_timesheet` needs only a date for your own day, and `halopsa_upsert_timesheet_event` sets your agent id on new entries instead of leaving it to HaloPSA
 

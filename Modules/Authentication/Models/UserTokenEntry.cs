@@ -24,6 +24,10 @@ public sealed record UserTokenEntry {
     [JsonPropertyName("created_at")]
     public long CreatedAt { get; init; }
 
+    [JsonPropertyName("server_version")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ServerVersion { get; init; }
+
     [JsonPropertyName("access_expires_at")]
     public long AccessExpiresAt { get; init; }
 

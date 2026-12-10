@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using HaloPsaMcp.Modules.Authentication.Models;
+using HaloPsaMcp.Modules.Mcp;
 
 namespace HaloPsaMcp.Modules.Authentication.Services;
 
@@ -24,7 +25,8 @@ internal static class SessionTokens {
             AccessToken = haloPsaAccess,
             RefreshToken = haloPsaRefresh ?? string.Empty,
             ExpiresAt = expiresAt,
-            CreatedAt = nowMs
+            CreatedAt = nowMs,
+            ServerVersion = McpRuntime.Version
         }, issued);
     }
 

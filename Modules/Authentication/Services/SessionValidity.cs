@@ -1,4 +1,5 @@
 using HaloPsaMcp.Modules.Authentication.Models;
+using HaloPsaMcp.Modules.Mcp;
 
 namespace HaloPsaMcp.Modules.Authentication.Services;
 
@@ -20,7 +21,7 @@ internal static class SessionValidity {
     }
 
     internal static bool IsPastMaxAge(UserTokenEntry entry, long nowMs) =>
-        entry.CreatedAt > 0 && nowMs >= SessionEndsAt(entry);
+        (entry.CreatedAt > 0 && nowMs >= SessionEndsAt(entry)) || SessionVersion.IsRetired(entry.ServerVersion, McpRuntime.Version);
 
     internal static long SessionEndsAt(UserTokenEntry entry) =>
         entry.CreatedAt + (long)TokenLifetime.SessionMaxAge.TotalMilliseconds;

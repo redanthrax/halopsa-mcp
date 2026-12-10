@@ -102,10 +102,10 @@ internal partial class HaloPsaMcpTools {
     private static readonly string[] ClaimNameKeys = ["type", "claim_type", "claimtype", "name", "claim", "key"];
     private static readonly string[] ClaimValueKeys = ["value", "claim_value", "claimvalue", "granted", "allowed", "enabled", "access"];
     private static readonly HashSet<string> DeniedClaimValues = new(StringComparer.OrdinalIgnoreCase) {
-        "", "false", "no", "n", "0", "none", "deny", "denied", "off", "disabled"
+        "", "false", "no", "n", "none", "deny", "denied", "off", "disabled"
     };
     private static readonly HashSet<string> GrantedClaimValues = new(StringComparer.OrdinalIgnoreCase) {
-        "true", "yes", "y", "1", "allow", "allowed", "granted", "on", "enabled"
+        "true", "yes", "y", "allow", "allowed", "granted", "on", "enabled"
     };
 
     internal static IReadOnlyList<string> GrantedPermissions(JsonElement claims) =>
@@ -130,15 +130,21 @@ internal partial class HaloPsaMcpTools {
             .Select(k => claim.TryGetProperty(k, out var v) ? v : default)
             .FirstOrDefault(v => v.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null));
         return value.ValueKind switch {
-            JsonValueKind.Undefined => name,
             JsonValueKind.True => name,
-            JsonValueKind.Number => value.TryGetDecimal(out var n) && n > 0 ? name : null,
+            JsonValueKind.Number => GrantedText(name, value.GetRawText()),
             JsonValueKind.String => GrantedText(name, value.GetString()!.Trim()),
             _ => null
         };
     }
 
     private static string? GrantedText(string name, string value) {
+        if (decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var level)) {
+            return level switch {
+                <= 0 => null,
+                1 => name,
+                _ => $"{name}: {value}"
+            };
+        }
         if (DeniedClaimValues.Contains(value)) {
             return null;
         }

@@ -62,6 +62,9 @@ internal static class McpServerSetup {
                     $"Invalid request: the server is read-only ({ApiPolicyOptions.ReadOnlyEnv}=true), so {tool} can't change HaloPSA.");
             }
 
+            if (context.MatchedPrimitive is McpServerTool toolToCheck) {
+                McpToolArguments.Normalize(toolToCheck.ProtocolTool.InputSchema, request.Arguments);
+            }
             if (context.MatchedPrimitive is McpServerTool matched
                 && McpToolArguments.Problem(matched.ProtocolTool.InputSchema, request.Arguments) is { } problem) {
                 logger.ToolAudit(user, tool, argsHash, started, traceId, "rejected");

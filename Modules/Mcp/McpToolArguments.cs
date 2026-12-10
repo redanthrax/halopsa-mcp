@@ -29,6 +29,28 @@ internal static class McpToolArguments {
             .FirstOrDefault();
     }
 
+    // Booleans sent as "true"/"false" don't bind: unlike numbers, System.Text.Json won't read them from strings.
+    internal static void Normalize(JsonElement inputSchema, IDictionary<string, JsonElement>? arguments) {
+        if (arguments is null || inputSchema.ValueKind != JsonValueKind.Object
+            || !inputSchema.TryGetProperty("properties", out var properties) || properties.ValueKind != JsonValueKind.Object) {
+            return;
+        }
+        var fixes = arguments
+            .Where(a => a.Value.ValueKind == JsonValueKind.String && properties.TryGetProperty(a.Key, out _))
+            .Select(a => (a.Key, Types: Types(properties.GetProperty(a.Key)), Bool: AsBoolean(a.Value.GetString())))
+            .Where(a => a.Bool is not null && a.Types.Contains("boolean") && !a.Types.Contains("string"))
+            .ToList();
+        foreach (var (key, _, value) in fixes) {
+            arguments[key] = JsonSerializer.SerializeToElement(value!.Value);
+        }
+    }
+
+    private static bool? AsBoolean(string? text) => text?.Trim().ToLowerInvariant() switch {
+        "true" => true,
+        "false" => false,
+        _ => null
+    };
+
     internal static bool IsBindingError(ArgumentException ex) =>
         ex.Message.StartsWith(BindingErrorPrefix, StringComparison.Ordinal);
 

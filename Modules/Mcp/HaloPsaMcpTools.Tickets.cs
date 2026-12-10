@@ -31,7 +31,7 @@ internal partial class HaloPsaMcpTools {
         Invoke<ListTicketsResult>(bus, appConfig,
             new ListTicketsQuery(limit, status_id, client_id, agent_id, string.IsNullOrWhiteSpace(search) ? null : search,
                 site_id, user_id, ticket_type_id, open_only),
-            r => RenderRows("tickets", r, HaloPsaMcpConstants.TicketSummaryFields), cancellationToken);
+            r => RenderRows("tickets", r, HaloPsaMcpConstants.TicketSummaryFields, excerpt: ListExcerpt.TicketDetails), cancellationToken);
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaGetTicketDescription)]

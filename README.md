@@ -225,7 +225,7 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 
 | Tool | Annotations | Description |
 |------|-------------|-------------|
-| `halopsa_list_tickets` | R I O | Tickets by `status_id`, `client_id`, `site_id`, `agent_id`, `user_id`, `ticket_type_id`, `open_only` or `search`; `limit` up to 500. |
+| `halopsa_list_tickets` | R I O | Tickets by `status_id`, `client_id`, `site_id`, `agent_id`, `user_id`, `ticket_type_id`, `open_only` or `search`; `limit` up to 500. `details` is a plain-text excerpt of about 240 characters (`…` when cut); `halopsa_get_ticket` has the full text. |
 | `halopsa_get_ticket` | R I O | One ticket's details. |
 | `halopsa_create_ticket` | W O | Create a ticket: `summary`, `details`, client/site/user, agent/team, `ticket_type_id`, priority, `category_1`..`category_4` (text), `impact`, `urgency`, `custom_fields`, `attachments`, `send_email`. |
 | `halopsa_update_ticket` | W I O | Change the fields you pass; reads the ticket back. Status changes go through `halopsa_add_action`. |
@@ -274,7 +274,7 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 
 | Tool | Annotations | Description |
 |------|-------------|-------------|
-| `halopsa_list_kb_articles` | R I O | Knowledge base articles; `search`, `limit`. |
+| `halopsa_list_kb_articles` | R I O | Knowledge base articles; `search`, `limit`. Article text (`description`, `resolution`, `notes`) is an excerpt; `halopsa_get_kb_article` has it in full. |
 | `halopsa_get_kb_article` | R I O | One article. |
 
 ### reporting
@@ -288,7 +288,7 @@ The server ships an offline dump of the reporting database schema in `schema/cat
 | `halopsa_db_catalog` | R I | Browse the schema catalog: domains (no arguments), tables (`domain`, `search`), one table's columns and foreign keys (`table`, `column_search`), or tables and columns matching `search`. |
 | `halopsa_db_reference` | R I | The reference guide (`schema/reference.md`), or with `domain` that domain's Mermaid ERD. |
 | `halopsa_get_contract_utilisation` | R I O | Agreement hours charged per client and contract for a UTC date range, with entitlement and overage. |
-| `halopsa_list_reports` | R I O | Saved report definitions; `search`, `limit`. |
+| `halopsa_list_reports` | R I O | Saved report definitions; `search`, `limit`. Any `sql` is an excerpt; `halopsa_get_report_definition` has it in full. |
 | `halopsa_get_report_definition` | R I O | A report's parameters, SQL and layout. |
 | `halopsa_run_report` | R I O | Run a saved report (`GET /Report/{id}?loadreport=true`) and return its rows; `start_date`/`end_date` set the reporting period, also `reporting_period`, `client_id`, `limit` up to 500. |
 | `halopsa_list_surveys` | R I O | Customer satisfaction feedback (`/Feedback`), newest first; optional `ticket_id`, `limit` up to 500. |
@@ -298,7 +298,7 @@ The server ships an offline dump of the reporting database schema in `schema/cat
 | Tool | Annotations | Description |
 |------|-------------|-------------|
 | `halopsa_list_projects` | R I O | Projects from the reporting database (`client_id`, `search`, `open_only`, `limit`). |
-| `halopsa_list_opportunities` | R I O | Sales opportunities by `client_id` or `search`; `limit`. |
+| `halopsa_list_opportunities` | R I O | Sales opportunities by `client_id` or `search`; `limit`. `details` is an excerpt. |
 | `halopsa_list_quotes` | R I O | Quotes by `client_id`, `ticket_id`, `open_only` or `search` (also in `billing`). |
 | `halopsa_get_quote` | R I O | One quote with its lines (also in `billing`). |
 

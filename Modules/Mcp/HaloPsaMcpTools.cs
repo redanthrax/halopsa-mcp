@@ -43,7 +43,7 @@ internal partial class HaloPsaMcpTools {
         return client is null ? HaloPsaMcpConstants.AuthRequiredMessage(appConfig) : await run(client).ConfigureAwait(false);
     }
 
-    internal static string RenderRows(string key, PagedListResult page, string[]? fields, JsonObject? extra = null) {
+    internal static string RenderRows(string key, PagedListResult page, string[]? fields, JsonObject? extra = null, ListExcerpt? excerpt = null) {
         var envelope = extra ?? [];
         envelope["count"] = page.Rows.Count;
         envelope["more_available"] = page.MoreAvailable;
@@ -57,7 +57,12 @@ internal partial class HaloPsaMcpTools {
         if (page.MoreAvailable) {
             envelope["hint"] = "More rows match: raise limit (up to 500) or narrow the filters.";
         }
-        envelope[key] = Trimmed(new JsonArray([.. page.Rows.Select(r => JsonSerializer.SerializeToNode(fields is null ? r : TrimFields(r, fields)))]));
+        var rows = new JsonArray([.. page.Rows.Select(r => JsonSerializer.SerializeToNode(fields is null ? r : TrimFields(r, fields)))]);
+        if (excerpt?.Apply(rows) is [_, ..] cut) {
+            envelope["excerpt_note"] = $"{string.Join(", ", cut)} cut to {ListExcerpt.MaxChars} characters (ending in {ListExcerpt.Marker}); " +
+                                       $"{excerpt.FullTextTool} returns the full text.";
+        }
+        envelope[key] = Trimmed(rows);
         return ApiOutputLimiter.Render(envelope, key);
     }
 

@@ -218,9 +218,9 @@ internal static class HaloPsaMcpConstants
         """;
 
     internal const string HalopsaListTicketsDescription = $"""
-        Search HaloPSA tickets by filters or text. Returns summary fields. Rows that don't match a filter (HaloPSA ignores some) are dropped and counted.
+        Search HaloPSA tickets by filters or text. Returns summary fields; details is a plain-text excerpt of about 240 characters, ending in … when cut. Rows that don't match a filter (HaloPSA ignores some) are dropped and counted.
 
-        Use halopsa_query for counts, date filtering, or aggregation. Use halopsa_get_ticket for full ticket detail by ID.
+        Use halopsa_query for counts, date filtering, or aggregation. Use halopsa_get_ticket for the full details text and other ticket fields by ID.
 
         {AuthNotice}
         """;

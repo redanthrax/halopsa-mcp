@@ -294,7 +294,7 @@ internal static class HaloPsaMcpConstants
 
         All datetimes must be in UTC ISO 8601 format (e.g. 2026-03-05T01:00:00Z). Convert the user's local times to UTC before calling. ticket_id links the entry to a ticket; time_taken is hours (e.g. 0.5 = 30 min).
 
-        A new entry needs ticket_id, or an explicit event_type for time that isn't on a ticket: HaloPSA records type 0 without a ticket as a new closed ticket.
+        A new entry needs ticket_id, break_type for a break, or an explicit event_type for other time that isn't on a ticket: HaloPSA records type 0 without a ticket as a new closed ticket.
         On a ticket, HaloPSA adds a "Log Time" action for every save. Updating an entry adds another action instead of changing the first, and deleting the entry leaves them, so correct the ticket's time on the ticket itself.
 
         {AuthNotice}
@@ -306,6 +306,7 @@ internal static class HaloPsaMcpConstants
         All datetimes in HaloPSA are UTC — convert the user's local times to UTC before passing start_date/end_date.
 
         Returns event id, ticket_id, timetaken, start_date, end_date, note, and subject per entry. Use this to review logged time before creating or updating entries.
+        Without agent_id it lists the signed-in agent's own entries; pass agent_id for someone else's (HaloPSA still limits what you may see).
 
         {AuthNotice}
         """;
@@ -321,7 +322,7 @@ internal static class HaloPsaMcpConstants
         "id", "event_type", "subject", "start_date", "end_date",
         "timetaken", "agent_id", "ticket_id", "note", "customer",
         "site_id", "user_name", "charge_rate", "client_id",
-        "category1", "category2", "category3", "traveltime"
+        "category1", "category2", "category3", "traveltime", "break_type", "break_note"
     ];
 
     internal static readonly string[] TimesheetSummaryFields = [

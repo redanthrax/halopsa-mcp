@@ -6,12 +6,19 @@ using HaloPsaMcp.Modules.HaloPsa.Services;
 namespace HaloPsaMcp.Modules.HaloPsa.Handlers.Timesheets;
 
 public static class UpsertTimesheetEventCommandHandler {
+    internal const int BreakEventType = 1;
+
     public static async Task<UpsertTimesheetEventResult> Handle(
         UpsertTimesheetEventCommand query,
         HaloPsaClientFactory factory,
         IHttpContextAccessor contextAccessor,
         CancellationToken cancellationToken) {
         var request = query.Request;
+        if (request is { BreakType: > 0, EventType: null }) {
+            request = request with { EventType = BreakEventType };
+        } else if (request.BreakType > 0 && request.EventType != BreakEventType) {
+            throw new ToolInputException($"a break is event_type {BreakEventType}: leave event_type out when setting break_type");
+        }
         if (request is { Id: 0, EventType: null }) {
             // HaloPSA rejects a new event without event_type (TSEeventid is NOT NULL), and type 0 without a ticket makes it log a new closed ticket.
             request = request.TicketId is > 0

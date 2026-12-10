@@ -18,11 +18,11 @@ internal partial class HaloPsaMcpTools {
         AppConfig appConfig,
         IMessageBus bus,
         [Description("Timesheet ID; omit to find the day by agent_id and date")] int? id = null,
-        [Description("Agent ID; with date when id is omitted")] int? agent_id = null,
-        [Description("Day to retrieve (UTC ISO 8601, e.g. 2026-03-02T00:00:00Z); with agent_id when id is omitted")] string? date = null,
+        [Description("Agent ID, with date; omit for the signed-in agent")] int? agent_id = null,
+        [Description("Day to retrieve (UTC ISO 8601, e.g. 2026-03-02T00:00:00Z) when id is omitted")] string? date = null,
         CancellationToken cancellationToken = default) {
-        if (id is not > 0 && (agent_id is not > 0 || string.IsNullOrWhiteSpace(date))) {
-            throw new ToolInputException("pass id, or agent_id and date");
+        if (id is not > 0 && string.IsNullOrWhiteSpace(date)) {
+            throw new ToolInputException("pass id, or date (agent_id defaults to the signed-in agent)");
         }
         return InvokeJson<GetTimesheetQuery, GetTimesheetResult>(bus, appConfig,
             new GetTimesheetQuery(id is > 0 ? id.Value : 0, agent_id is > 0 ? agent_id : null, string.IsNullOrWhiteSpace(date) ? null : date),
@@ -81,7 +81,7 @@ internal partial class HaloPsaMcpTools {
         IMessageBus bus,
         [Description("Event ID to update (0 = create new)")] int id = 0,
         [Description("Ticket ID to link this time entry to")] int? ticket_id = null,
-        [Description("Agent ID (defaults to current user if omitted)")] int? agent_id = null,
+        [Description("Agent ID; new entries default to the signed-in agent")] int? agent_id = null,
         [Description("Start datetime in UTC ISO 8601 (e.g. 2026-03-05T01:00:00Z)")] string? start_date = null,
         [Description("End datetime in UTC ISO 8601 (e.g. 2026-03-05T01:30:00Z)")] string? end_date = null,
         [Description("Time taken in hours (e.g. 0.5 = 30 min)")] double? time_taken = null,
@@ -151,14 +151,15 @@ internal partial class HaloPsaMcpTools {
             }), cancellationToken);
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
-    [Description("List HaloPSA appointments. Filter by agent and a UTC ISO 8601 date range.")]
+    [Description("List HaloPSA appointments in a UTC ISO 8601 date range: the signed-in agent's own unless agent_id or all_agents is set.")]
     public static Task<string> HalopsaListAppointments(
         AppConfig appConfig,
         IMessageBus bus,
         [Description("Most appointments to return (1-500, default 25)")] int limit = 25,
-        [Description("Agent ID")] int? agent_id = null,
+        [Description("Agent ID; omit for the signed-in agent's own appointments")] int? agent_id = null,
         [Description("Start datetime in UTC ISO 8601 (optional)")] string? start_date = null,
         [Description("End datetime in UTC ISO 8601 (optional)")] string? end_date = null,
+        [Description("Every agent's appointments that HaloPSA lets you see, instead of your own")] bool all_agents = false,
         CancellationToken cancellationToken = default) =>
         Invoke<ListAppointmentsResult>(
             bus, appConfig,
@@ -166,6 +167,7 @@ internal partial class HaloPsaMcpTools {
                 limit,
                 agent_id is > 0 ? agent_id : null,
                 string.IsNullOrEmpty(start_date) ? null : start_date,
-                string.IsNullOrEmpty(end_date) ? null : end_date),
+                string.IsNullOrEmpty(end_date) ? null : end_date,
+                all_agents && agent_id is not > 0),
             r => RenderRows("appointments", r, null), cancellationToken);
 }

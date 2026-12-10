@@ -173,7 +173,7 @@ public sealed class McpToolsetHostTests : IAsyncLifetime {
     [InlineData("halopsa_get_ticket", "{}", "Invalid request: id is required.")]
     [InlineData("halopsa_get_ticket", """{"id":"abc"}""", "Invalid request: id must be an integer.")]
     [InlineData("halopsa_list_tickets", """{"open_only":"yes"}""", "Invalid request: open_only must be a boolean.")]
-    [InlineData("halopsa_get_timesheet", """{"date":"2026-03-02T00:00:00Z"}""", "Invalid request: pass id, or agent_id and date")]
+    [InlineData("halopsa_get_timesheet", """{"agent_id":5}""", "Invalid request: pass id, or date (agent_id defaults to the signed-in agent)")]
     public async Task Arguments_that_do_not_bind_are_refused_with_the_parameter_name(string tool, string arguments, string message) {
         await StartAsync();
 

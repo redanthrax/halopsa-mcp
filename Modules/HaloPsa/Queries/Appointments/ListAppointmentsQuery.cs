@@ -7,4 +7,5 @@ public record ListAppointmentsQuery(
     int Count = 10,
     int? AgentId = null,
     string? StartDate = null,
-    string? EndDate = null);
+    string? EndDate = null,
+    bool AllAgents = false);

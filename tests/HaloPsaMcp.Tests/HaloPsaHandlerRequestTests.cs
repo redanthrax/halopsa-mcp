@@ -55,6 +55,7 @@ public class HaloPsaHandlerRequestTests {
         ["users"] = new(new ListUsersQuery(5, 9, "ann"), "GET", "/api/Users", ["pageinate=true", "page_size=5", "client_id=9", "search=ann"], []),
         ["ticket"] = new(new GetTicketQuery(42), "GET", "/api/Tickets/42", [], []),
         ["actions"] = new(new ListActionsQuery(11, 5), "GET", "/api/Actions", ["ticket_id=11", "count=5", "pageinate=true", "page_size=5"], []),
+        ["appointments for all agents"] = new(new ListAppointmentsQuery(5, AllAgents: true), "GET", "/api/Appointment", ["pageinate=true", "page_size=5"], []),
         ["timesheet"] = new(new GetTimesheetQuery(42, 7, "2026-01-01"), "GET", "/api/Timesheet/42", ["agent_id=7", "date=2026-01-01"], []),
         ["timesheet events"] = new(new ListTimesheetEventsQuery("2026-01-01", "2026-01-02", 7), "GET", "/api/TimesheetEvent",
             ["start_date=2026-01-01", "end_date=2026-01-02", "agent_id=7"], []),
@@ -63,13 +64,13 @@ public class HaloPsaHandlerRequestTests {
             "POST", "/api/Tickets", [], ["[{", "\"summary\":\"Printer down\"", "\"client_id\":9", "\"category_1\":\"Hardware\"", "\"impact\":3", "\"sendack\":false"]),
         ["create timesheet"] = new(new CreateTimesheetCommand(7, "2026-01-01", null, null, 480),
             "POST", "/api/Timesheet", ["utcoffset=480"], ["\"agent_id\":7", "\"date\":\"2026-01-01\""]),
-        ["upsert timesheet event"] = new(new UpsertTimesheetEventCommand(new TimesheetEventRequest(TicketId: 11, TimeTaken: 0.5)),
+        ["upsert timesheet event"] = new(new UpsertTimesheetEventCommand(new TimesheetEventRequest(TicketId: 11, AgentId: 7, TimeTaken: 0.5)),
             "POST", "/api/TimesheetEvent", [], ["\"ticket_id\":11", "\"timetaken\":0.5", "\"event_type\":0"]),
         ["update timesheet event keeps its type"] = new(new UpsertTimesheetEventCommand(new TimesheetEventRequest(Id: 5, Note: "x")),
             "POST", "/api/TimesheetEvent", [], ["\"id\":5", "\"event_type\":null"]),
-        ["timesheet break"] = new(new UpsertTimesheetEventCommand(new TimesheetEventRequest(BreakType: 2, StartDate: "2026-01-01T20:00:00Z")),
+        ["timesheet break"] = new(new UpsertTimesheetEventCommand(new TimesheetEventRequest(AgentId: 7, BreakType: 2, StartDate: "2026-01-01T20:00:00Z")),
             "POST", "/api/TimesheetEvent", [], ["\"break_type\":2", "\"event_type\":1"]),
-        ["upsert timesheet event with a type"] = new(new UpsertTimesheetEventCommand(new TimesheetEventRequest(EventType: 3, Note: "x")),
+        ["upsert timesheet event with a type"] = new(new UpsertTimesheetEventCommand(new TimesheetEventRequest(AgentId: 7, EventType: 3, Note: "x")),
             "POST", "/api/TimesheetEvent", [], ["\"event_type\":3"]),
         ["update timesheet"] = new(new UpdateTimesheetCommand(42, 480, "2026-01-01T08:00:00Z", null, false, true, false, false),
             "POST", "/api/Timesheet", [], ["\"start_time\":\"2026-01-01T08:00:00Z\"", "\"_approve\":true"],
@@ -130,21 +131,35 @@ public class HaloPsaHandlerRequestTests {
         Assert.Null(handler.LastRequest);
     }
 
-    [Fact]
-    public async Task Timesheet_events_default_to_the_signed_in_agent() {
+    public static TheoryData<string, object, string, string> SignedInAgentDefaults => new() {
+        { "timesheet events", new ListTimesheetEventsQuery("2026-01-01", "2026-01-02", null), "/api/TimesheetEvent", "agent_id=5" },
+        { "appointments", new ListAppointmentsQuery(5), "/api/Appointment", "agents=5" },
+        { "timesheet day", new GetTimesheetQuery(0, null, "2026-01-01"), "/api/Timesheet/0", "agent_id=5" },
+        { "new timesheet event", new UpsertTimesheetEventCommand(new TimesheetEventRequest(TicketId: 11)), "/api/TimesheetEvent", "\"agent_id\":5" },
+    };
+
+    [Theory]
+    [MemberData(nameof(SignedInAgentDefaults))]
+    public async Task Agent_scoped_tools_default_to_the_signed_in_agent(string name, object message, string path, string expected) {
         var handler = new StubHttpHandler {
             Responder = request => new HttpResponseMessage(HttpStatusCode.OK) {
-                Content = new StringContent(request.RequestUri!.AbsolutePath == "/api/Agent/me" ? """{"id":5,"name":"Me"}""" : "[]",
+                Content = new StringContent(request.RequestUri!.AbsolutePath == "/api/Agent/me" ? """{"id":5,"name":"Me"}""" : """[{"id":1}]""",
                     Encoding.UTF8, "application/json")
             }
         };
         await using var fixture = await HaloPsaTestHelpers.Fixture.CreateAsync(handler);
 
-        await InvokeHandlerAsync(new ListTimesheetEventsQuery("2026-01-01", "2026-01-02", null), fixture.Factory, fixture.ContextAccessor);
+        await InvokeHandlerAsync(message, fixture.Factory, fixture.ContextAccessor);
 
         var request = handler.LastRequest!;
-        Assert.Equal("/api/TimesheetEvent", request.RequestUri!.AbsolutePath);
-        Assert.Equal("5", QueryHelpers.ParseQuery(request.RequestUri.Query)["agent_id"].ToString());
+        Assert.Equal(path, request.RequestUri!.AbsolutePath);
+        if (expected.Contains('=', StringComparison.Ordinal)) {
+            var (key, value) = (expected[..expected.IndexOf('=', StringComparison.Ordinal)], expected[(expected.IndexOf('=', StringComparison.Ordinal) + 1)..]);
+            Assert.True(QueryHelpers.ParseQuery(request.RequestUri.Query).TryGetValue(key, out var actual), name);
+            Assert.Equal(value, actual.ToString());
+        } else {
+            Assert.Contains(expected, handler.LastRequestBody ?? "", StringComparison.Ordinal);
+        }
     }
 
     [Fact]

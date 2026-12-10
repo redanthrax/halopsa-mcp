@@ -14,6 +14,9 @@ public static class GetTimesheetQueryHandler {
         CancellationToken cancellationToken) {
         var client = await factory.CreateClientOrThrowAsync(contextAccessor.HttpContext, cancellationToken).ConfigureAwait(false);
         var queryParams = new Dictionary<string, string>();
+        if (query is { Id: 0, AgentId: null }) {
+            query = query with { AgentId = await SignedInAgent.IdAsync(client, cancellationToken).ConfigureAwait(false) };
+        }
         if (query.AgentId.HasValue) {
             queryParams["agent_id"] = query.AgentId.Value.ToString(CultureInfo.InvariantCulture);
         }

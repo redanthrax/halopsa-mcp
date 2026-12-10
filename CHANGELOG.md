@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Version numbers match [
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-09
+
 ### Added
 - `halopsa_upsert_timesheet_event` records breaks: `break_type` (HaloPSA's break names, `halopsa_list_lookups kind=lookup lookup_id=86`) and `break_note`; a break is saved as event type 1 without a ticket
 

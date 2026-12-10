@@ -193,6 +193,19 @@ public sealed class McpToolsetHostTests : IAsyncLifetime {
         Assert.False(result.TryGetProperty("isError", out var isError) && isError.GetBoolean(), result.ToString());
     }
 
+    [Theory]
+    [InlineData("true")]
+    [InlineData("TRUE")]
+    public async Task Booleans_sent_as_strings_bind(string sent) {
+        await StartAsync();
+
+        var result = await McpAsync("tools/call", "halopsa_list_tickets", JsonElement.Parse($$"""{"open_only":"{{sent}}"}"""));
+
+        Assert.False(result.TryGetProperty("isError", out var isError) && isError.GetBoolean(), result.ToString());
+        Assert.Contains(_haloRequests, r => r.RequestUri!.AbsolutePath == "/api/Tickets"
+            && r.RequestUri.Query.Contains("open_only=true", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task A_timesheet_day_is_found_by_agent_and_date() {
         await StartAsync();

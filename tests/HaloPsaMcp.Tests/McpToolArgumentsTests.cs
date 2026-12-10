@@ -43,6 +43,37 @@ public sealed class McpToolArgumentsTests {
     public void Missing_or_mistyped_arguments_name_the_parameter(string arguments, string problem) =>
         Assert.Equal(problem, Problem(arguments));
 
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData(" TRUE ", true)]
+    [InlineData("false", false)]
+    [InlineData("False", false)]
+    public void Booleans_sent_as_strings_become_booleans(string sent, bool expected) {
+        var arguments = new Dictionary<string, JsonElement> {
+            ["id"] = JsonSerializer.SerializeToElement(1),
+            ["ticket_id"] = JsonSerializer.SerializeToElement(2),
+            ["open_only"] = JsonSerializer.SerializeToElement(sent)
+        };
+
+        McpToolArguments.Normalize(Schema, arguments);
+
+        Assert.Equal(expected, arguments["open_only"].GetBoolean());
+        Assert.Null(McpToolArguments.Problem(Schema, arguments));
+    }
+
+    [Fact]
+    public void Other_strings_and_non_boolean_parameters_are_left_alone() {
+        var arguments = new Dictionary<string, JsonElement> {
+            ["open_only"] = JsonSerializer.SerializeToElement("yes"),
+            ["note"] = JsonSerializer.SerializeToElement("true")
+        };
+
+        McpToolArguments.Normalize(Schema, arguments);
+
+        Assert.Equal("yes", arguments["open_only"].GetString());
+        Assert.Equal("true", arguments["note"].GetString());
+    }
+
     [Fact]
     public void Missing_arguments_are_checked_like_an_empty_object() =>
         Assert.Equal("id, ticket_id are required.", McpToolArguments.Problem(Schema, null));

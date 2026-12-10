@@ -56,7 +56,7 @@ public class HaloPsaHandlerRequestTests {
         ["ticket"] = new(new GetTicketQuery(42), "GET", "/api/Tickets/42", [], []),
         ["actions"] = new(new ListActionsQuery(11, 5), "GET", "/api/Actions", ["ticket_id=11", "count=5", "pageinate=true", "page_size=5"], []),
         ["appointments for all agents"] = new(new ListAppointmentsQuery(5, AllAgents: true), "GET", "/api/Appointment", ["pageinate=true", "page_size=5"], []),
-        ["timesheet"] = new(new GetTimesheetQuery(42, 7, "2026-01-01"), "GET", "/api/Timesheet/42", ["agent_id=7", "date=2026-01-01"], []),
+        ["timesheet"] = new(new GetTimesheetQuery(42, 7, "2026-01-01", 480), "GET", "/api/Timesheet/42", ["agent_id=7", "date=2026-01-01", "utcoffset=480"], []),
         ["timesheet events"] = new(new ListTimesheetEventsQuery("2026-01-01", "2026-01-02", 7), "GET", "/api/TimesheetEvent",
             ["start_date=2026-01-01", "end_date=2026-01-02", "agent_id=7"], []),
         ["delete timesheet event"] = new(new DeleteTimesheetEventCommand(42), "DELETE", "/api/TimesheetEvent/42", [], []),

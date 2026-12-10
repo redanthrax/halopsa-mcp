@@ -20,12 +20,15 @@ internal partial class HaloPsaMcpTools {
         [Description("Timesheet ID; omit to find the day by agent_id and date")] int? id = null,
         [Description("Agent ID, with date; omit for the signed-in agent")] int? agent_id = null,
         [Description("Day to retrieve (UTC ISO 8601, e.g. 2026-03-02T00:00:00Z) when id is omitted")] string? date = null,
+        [Description("Minutes behind UTC (UTC-8 = 480, UTC+1 = -60) for the day's boundaries. Omit to use the server's configured time zone, or UTC")] int? utc_offset = null,
         CancellationToken cancellationToken = default) {
         if (id is not > 0 && string.IsNullOrWhiteSpace(date)) {
             throw new ToolInputException("pass id, or date (agent_id defaults to the signed-in agent)");
         }
         return InvokeJson<GetTimesheetQuery, GetTimesheetResult>(bus, appConfig,
-            new GetTimesheetQuery(id is > 0 ? id.Value : 0, agent_id is > 0 ? agent_id : null, string.IsNullOrWhiteSpace(date) ? null : date),
+            new GetTimesheetQuery(id is > 0 ? id.Value : 0, agent_id is > 0 ? agent_id : null, string.IsNullOrWhiteSpace(date) ? null : date,
+                utc_offset ?? OrgTimeZone.UtcOffsetMinutes(
+                    DateTimeOffset.TryParse(date, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var day) ? day : DateTimeOffset.UtcNow)),
             r => r.Data, cancellationToken);
     }
 

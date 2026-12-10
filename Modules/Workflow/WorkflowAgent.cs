@@ -39,6 +39,11 @@ internal sealed partial class WorkflowAgent(IWorkflowModelClient model, Workflow
           send email or messages, and nothing you write reaches the end user.
         - Call propose_changes at most once. If nothing should change, don't call it; say so in one sentence.
 
+        Ticket categories: category_1 to category_4 are four separate HaloPSA lists, not levels of one category; category_2 is
+        often a resolution list. A nested category is a single value with its levels joined by '>' (for example 'Parent>Child'),
+        set in one field such as category_1, never split across fields. Use values exactly as list_lookups kind=category list=N
+        returns them for that field's list N. propose_changes rejects values that aren't in the list and suggests the closest ones.
+
         The operator's workflow for this rule:
         """;
 
@@ -54,6 +59,7 @@ internal sealed partial class WorkflowAgent(IWorkflowModelClient model, Workflow
         long input = 0, output = 0;
         int calls = 0, toolCalls = 0;
         ProposalDraft? proposal = null;
+        var categories = new WorkflowCategories(halo);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(rule.TimeoutSeconds is { } s ? TimeSpan.FromSeconds(s) : options.RunTimeout);
@@ -88,7 +94,7 @@ internal sealed partial class WorkflowAgent(IWorkflowModelClient model, Workflow
                 var results = new List<WorkflowToolResult>();
                 foreach (var call in response.ToolCalls) {
                     toolCalls++;
-                    var (content, isError, draft) = await DispatchAsync(call, allowed, context, proposal is not null, timeout.Token).ConfigureAwait(false);
+                    var (content, isError, draft) = await DispatchAsync(call, allowed, context, proposal is not null, categories, timeout.Token).ConfigureAwait(false);
                     proposal ??= draft;
                     results.Add(new WorkflowToolResult(call.Id, content, isError));
                 }
@@ -107,7 +113,8 @@ internal sealed partial class WorkflowAgent(IWorkflowModelClient model, Workflow
     }
 
     private async Task<(string Content, bool IsError, ProposalDraft? Draft)> DispatchAsync(
-        WorkflowToolCall call, HashSet<string> allowed, WorkflowRunContext context, bool proposed, CancellationToken cancellationToken) {
+        WorkflowToolCall call, HashSet<string> allowed, WorkflowRunContext context, bool proposed, WorkflowCategories categories,
+        CancellationToken cancellationToken) {
         if (WorkflowTools.All.FirstOrDefault(t => t.Name == call.Name) is not { } spec) {
             logger.WorkflowToolRefused(context.EventId, LogNames.Clean(call.Name), "unknown");
             return ($"Unknown tool '{call.Name}'. Use only the tools you were given.", true, null);
@@ -126,9 +133,15 @@ internal sealed partial class WorkflowAgent(IWorkflowModelClient model, Workflow
                 return ("A proposal was already recorded for this run.", true, null);
             }
             var draft = ToDraft(input, out var problem);
-            return draft is null
-                ? ($"Invalid input for {call.Name}: {problem}", true, null)
-                : ("Proposal recorded. A human agent will review it; nothing has been changed or sent.", false, draft);
+            if (draft is null) {
+                return ($"Invalid input for {call.Name}: {problem}", true, null);
+            }
+            var (changes, categoryProblem) = await categories.CheckAsync(draft.Changes, cancellationToken).ConfigureAwait(false);
+            if (changes is null) {
+                logger.WorkflowToolRefused(context.EventId, call.Name, "invalid_category");
+                return ($"Invalid input for {call.Name}: {categoryProblem}", true, null);
+            }
+            return ("Proposal recorded. A human agent will review it; nothing has been changed or sent.", false, draft with { Changes = changes });
         }
         try {
             var data = await WorkflowTools.ReadAsync(call.Name, input, context, halo, cancellationToken).ConfigureAwait(false);

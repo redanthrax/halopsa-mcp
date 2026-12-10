@@ -218,12 +218,12 @@ public sealed class WorkflowAgentTests {
     [Fact]
     public async Task A_valid_proposal_ends_the_run_with_the_parsed_draft() {
         var (kit, result) = await RunAsync(m => m.Propose(WorkflowKit.Proposal(
-            new Dictionary<string, object> { ["outcome_id"] = 3, ["new_status_id"] = 5, ["category_2"] = "Printer" }, reply: "We're on it.")));
+            new Dictionary<string, object> { ["outcome_id"] = 3, ["new_status_id"] = 5, ["category_2"] = "Workaround" }, reply: "We're on it.")));
         using var _ = kit;
 
         Assert.Equal(WorkflowRunOutcome.Proposed, result.Outcome);
         Assert.Equal(5, result.Proposal!.Changes.NewStatusId);
-        Assert.Equal("Printer", result.Proposal.Changes.Category2);
+        Assert.Equal("Workaround", result.Proposal.Changes.Category2);
         Assert.Equal("We're on it.", result.Proposal.DraftReply);
         Assert.Single(kit.Model.Requests);
         Assert.Equal(WorkflowOptions.DefaultModel, kit.Model.Requests.First().Model);
@@ -238,5 +238,108 @@ public sealed class WorkflowAgentTests {
         var request = Assert.Single(kit.Model.Requests);
         Assert.Equal("claude-haiku-5-5", request.Model);
         Assert.Equal("low", request.Effort);
+    }
+    private static WorkflowToolResult LastToolResult(WorkflowKit kit, int request) =>
+        Assert.Single(Assert.IsType<WorkflowToolResults>(kit.Model.Requests.ElementAt(request).Messages[^1]).Results);
+
+    private static int CategoryReads(WorkflowKit kit, int list) =>
+        kit.Halo.Requests.Count(r => r.Path == "/api/Category" && r.Query.Contains($"type_id={list}", StringComparison.Ordinal));
+
+    [Fact]
+    public async Task A_nested_category_split_across_fields_is_rejected_with_suggestions_and_the_retry_is_recorded() {
+        var (kit, result) = await RunAsync(m => m
+            .Propose(WorkflowKit.Proposal(new Dictionary<string, object> { ["category_1"] = "Hardware", ["category_2"] = "Printer" }))
+            .Propose(WorkflowKit.Proposal(new Dictionary<string, object> { ["category_1"] = "Hardware>Printer" })));
+        using var _ = kit;
+
+        var error = LastToolResult(kit, 1);
+        Assert.True(error.IsError);
+        Assert.Contains("changes.category_2 'Printer' isn't a value in HaloPSA's category list 2", error.Content, StringComparison.Ordinal);
+        Assert.Contains("Closest values: ", error.Content, StringComparison.Ordinal);
+        Assert.Contains("set category_1 to 'Hardware>Printer'", error.Content, StringComparison.Ordinal);
+        Assert.Contains("'Parent>Child' in one field", error.Content, StringComparison.Ordinal);
+        Assert.Equal(WorkflowRunOutcome.Proposed, result.Outcome);
+        Assert.Equal("Hardware>Printer", result.Proposal!.Changes.Category1);
+        Assert.Null(result.Proposal.Changes.Category2);
+        Assert.Equal(1, CategoryReads(kit, 1));
+        Assert.Equal(1, CategoryReads(kit, 2));
+    }
+
+    [Fact]
+    public async Task A_valid_nested_category_is_accepted_as_haloPsa_spells_it() {
+        var (kit, result) = await RunAsync(m => m.Propose(WorkflowKit.Proposal(
+            new Dictionary<string, object> { ["category_1"] = "hardware > printer", ["category_2"] = "Fixed" })));
+        using var _ = kit;
+
+        Assert.Equal(WorkflowRunOutcome.Proposed, result.Outcome);
+        Assert.Equal("Hardware>Printer", result.Proposal!.Changes.Category1);
+        Assert.Equal("Fixed", result.Proposal.Changes.Category2);
+    }
+
+    [Fact]
+    public async Task An_unknown_value_lists_the_closest_values_first() {
+        var (kit, _) = await RunAsync(m => m
+            .Propose(WorkflowKit.Proposal(new Dictionary<string, object> { ["category_1"] = "Hardwre>Printr" }))
+            .EndTurn());
+        using var _ = kit;
+
+        var error = LastToolResult(kit, 1).Content;
+        Assert.Contains("Closest values: 'Hardware>Printer'", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("together match", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_category_list_without_values_is_reported_and_read_once() {
+        var (kit, result) = await RunAsync(m => m
+            .Propose(WorkflowKit.Proposal(new Dictionary<string, object> { ["category_3"] = "Anything" }))
+            .Propose(WorkflowKit.Proposal(new Dictionary<string, object> { ["category_3"] = "Something else" }))
+            .EndTurn());
+        using var _ = kit;
+
+        Assert.Equal(WorkflowRunOutcome.NoProposal, result.Outcome);
+        Assert.Contains("category list 3 has no values; leave category_3 out", LastToolResult(kit, 1).Content, StringComparison.Ordinal);
+        Assert.Contains("category list 3 has no values", LastToolResult(kit, 2).Content, StringComparison.Ordinal);
+        Assert.Equal(1, CategoryReads(kit, 3));
+    }
+
+    [Fact]
+    public async Task A_category_list_haloPsa_refuses_is_reported_without_recording_the_proposal() {
+        using var kit = WorkflowKit.Create();
+        kit.Halo.FailPathPrefix = "/api/Category";
+        kit.Halo.FailPath = System.Net.HttpStatusCode.Forbidden;
+        var ticket = kit.Halo.AddTicket(42);
+        kit.Model.Propose(WorkflowKit.Proposal(new Dictionary<string, object> { ["category_1"] = "Hardware" })).EndTurn();
+        var context = new WorkflowRunContext("ev_0000000000000001", "New Ticket Logged", 3, 42, JsonSerializer.SerializeToElement(ticket), WorkflowKit.Rule());
+
+        var result = await kit.Agent.RunAsync(context, CancellationToken.None);
+
+        Assert.Equal(WorkflowRunOutcome.NoProposal, result.Outcome);
+        Assert.Contains("category list 1 couldn't be read (403)", LastToolResult(kit, 1).Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_prompt_and_schema_say_categories_are_separate_lists_with_nested_values_in_one_field() {
+        var changes = WorkflowTools.All.Single(t => t.Name == WorkflowTools.Propose).Properties()["changes"]!["properties"]!;
+
+        Assert.Contains("separate HaloPSA lists", WorkflowAgent.OperatorPrompt, StringComparison.Ordinal);
+        Assert.Contains("'Parent>Child'", WorkflowAgent.OperatorPrompt, StringComparison.Ordinal);
+        foreach (var n in new[] { 1, 2, 3, 4 }) {
+            var description = changes[$"category_{n}"]!["description"]!.GetValue<string>();
+            Assert.Contains($"list_lookups kind=category list={n}", description, StringComparison.Ordinal);
+            Assert.Contains("never split", description, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("Printer", "Hardware>Printer")]
+    [InlineData("Hard", "Hardware")]
+    [InlineData("Netwrk", "Network")]
+    public void Closest_values_rank_prefix_and_contains_matches_before_edit_distance(string proposed, string first) {
+        string[] values = ["Hardware", "Hardware>Printer", "Hardware>Laptop", "Software>Email", "Network"];
+
+        var closest = WorkflowCategories.Closest(proposed, values);
+
+        Assert.Equal(first, closest[0]);
+        Assert.True(closest.Count <= WorkflowCategories.MaxSuggestions);
     }
 }

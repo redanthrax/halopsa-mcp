@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Version numbers match [
 
 ## [Unreleased]
 
+## [2.0.4] - 2026-12-11
+
 ### Security
 - A webhook delivery with more than 50 items no longer goes into the event inbox: the server clears the tenant's cached reads, logs a warning and still answers 204, so HaloPSA doesn't retry it. A single authenticated request could otherwise push every real event out of the inbox
 

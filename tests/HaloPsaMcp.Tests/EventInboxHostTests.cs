@@ -5,6 +5,7 @@ using System.Text.Json;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
+using HaloPsaMcp.Modules.HaloPsa.Endpoints;
 using HaloPsaMcp.Modules.HaloPsa.Events;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.Hosting;
@@ -285,6 +286,26 @@ public sealed class EventInboxHostTests : IAsyncLifetime {
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal(2, fetches);
         Assert.Equal(1, _app.Services.GetRequiredService<EventInboxMetrics>().Failed);
+    }
+
+    [Fact]
+    public async Task An_oversized_delivery_is_acknowledged_evicts_tenant_wide_and_skips_the_inbox() {
+        await StartAsync();
+        var cache = _app!.Services.GetRequiredService<HaloPsaReadCache>();
+        var tenant = HaloPsaReadCache.TenantKey(_app.Services.GetRequiredService<HaloPsaConfig>());
+        var fetches = 0;
+        Task<int> ReadClient() => cache.GetOrFetchAsync(tenant, "session-1", HaloPsaCacheTier.Entity,
+            "GET /api/Client/99", "", [HaloPsaCacheTags.Client(99)], _ => Task.FromResult(++fetches), CancellationToken.None);
+        await ReadClient();
+
+        var items = Enumerable.Range(1, HaloPsaWebhookEndpoint.MaxItemsPerDelivery + 1)
+            .Select(i => EventInboxContract.Delivery("big-" + i, objectId: i));
+        using var response = await PostWebhookAsync("[" + string.Join(",", items) + "]");
+        await ReadClient();
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(2, fetches);
+        Assert.Empty(await EventInboxContract.ListAsync(_app.Services.GetRequiredService<IEventInbox>(), EventInboxContract.All, tenant));
     }
 
     [Fact]

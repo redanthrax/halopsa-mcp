@@ -60,6 +60,14 @@ public class HaloPsaWebhookEndpointTests {
         Assert.Equal(tenantWide, Assert.Single(HaloPsaWebhookEvents.Parse(Encoding.UTF8.GetBytes(json))).Tags is null);
 
     [Theory]
+    [InlineData("{}", 1)]
+    [InlineData("[{},{},{}]", 3)]
+    [InlineData("[]", 0)]
+    [InlineData("not json", 1)]
+    public void Item_count_reads_top_level_entries(string json, int expected) =>
+        Assert.Equal(expected, HaloPsaWebhookEndpoint.ItemCount(Encoding.UTF8.GetBytes(json)));
+
+    [Theory]
     [InlineData(null, null, "halopsa-mcp:s3cret", false)]
     [InlineData("s3cret", null, "halopsa-mcp:s3cret", true)]
     [InlineData("s3cret", null, "halopsa-mcp:wrong", false)]

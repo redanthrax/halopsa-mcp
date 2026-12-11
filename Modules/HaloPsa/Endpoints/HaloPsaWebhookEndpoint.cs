@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using HaloPsaMcp.Modules.Common.Security;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Events;
@@ -19,6 +20,7 @@ internal static class HaloPsaWebhookEndpoint {
     internal const string DefaultUsername = "halopsa-mcp";
     internal const string RateLimitPolicy = "halopsa-webhook";
     private const int MaxBodyBytes = 64 * 1024;
+    internal const int MaxItemsPerDelivery = 50;
 
     internal static bool IsEnabled => SecretEnv.IsSet(WebhookSecretEnv);
 
@@ -50,6 +52,13 @@ internal static class HaloPsaWebhookEndpoint {
         }
 
         var tenant = HaloPsaReadCache.TenantKey(config);
+        if (ItemCount(body) > MaxItemsPerDelivery) {
+            // Still 204: an error would make HaloPSA retry the same batch every few seconds.
+            await cache.InvalidateAfterUntypedWriteAsync(tenant, sessionId: null, http.RequestAborted).ConfigureAwait(false);
+            logger.LogWarning("HaloPSA webhook over {Max} items — evicted tenant-wide, inbox skipped | ip={Ip}",
+                MaxItemsPerDelivery, LogValue.Clean(http.Connection.RemoteIpAddress?.ToString()));
+            return Results.NoContent();
+        }
         var (records, tenantWide) = await EvictAsync(cache, tenant, body, http.RequestAborted).ConfigureAwait(false);
         logger.LogInformation("HaloPSA webhook | records={Records} tenantWide={TenantWide}",
             records.Count == 0 ? "none" : string.Join(",", records), tenantWide);
@@ -112,6 +121,15 @@ internal static class HaloPsaWebhookEndpoint {
         var userMatches = SameSecret(decoded[..separator], username);
         var secretMatches = SameSecret(decoded[(separator + 1)..], secret);
         return userMatches && secretMatches;
+    }
+
+    internal static int ItemCount(byte[] body) {
+        try {
+            using var doc = JsonDocument.Parse(body);
+            return doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement.GetArrayLength() : 1;
+        } catch (JsonException) {
+            return 1;
+        }
     }
 
     private static async Task<byte[]?> ReadBodyAsync(HttpRequest request, CancellationToken cancellationToken) {

@@ -41,7 +41,22 @@ public partial class ToolNameReferenceTests {
             from readOnly in flags
             select ($"instructions {mode} auth={authenticated} ro={readOnly}",
                 McpSessionInstructions.Build(config, authenticated, mode, readOnly));
+        var prompts =
+            from readOnly in flags
+            from item in new (string Name, string Text)[] {
+                ("prompt triage_ticket", HaloPsaMcpPrompts.BuildTriageTicketPrompt(42, "focus on priority", readOnly)),
+                ("prompt triage_inbox", HaloPsaMcpPrompts.BuildTriageInboxPrompt("ticket", 10, readOnly)),
+                ("prompt review_proposals", HaloPsaMcpPrompts.BuildReviewProposalsPrompt(42, readOnly)),
+                ("prompt draft_reply kb", HaloPsaMcpPrompts.BuildDraftReplyPrompt(42, "concise", kbEnabled: true, readOnly)),
+                ("prompt draft_reply no_kb", HaloPsaMcpPrompts.BuildDraftReplyPrompt(42, null, kbEnabled: false, readOnly)),
+                ("prompt handoff_summary", HaloPsaMcpPrompts.BuildHandoffSummaryPrompt(42, readOnly)),
+                ("prompt my_queue", HaloPsaMcpPrompts.BuildMyQueuePrompt("2026-12-12")),
+                ("prompt client_health_check", HaloPsaMcpPrompts.BuildClientHealthCheckPrompt(10, ticketsEnabled: true)),
+                ("prompt draft_kb_article", HaloPsaMcpPrompts.BuildDraftKbArticlePrompt(42))
+            }
+            select ($"{item.Name} ro={readOnly}", item.Text);
         return session
+            .Concat(prompts)
             .Append(("channel instructions", ChannelNotifications.Instructions))
             .Append(("channel notice", ChannelNotifications.UntrustedNotice))
             .Concat(HaloPsaSchema.ImportantNotes.Select(n => ("schema notes", n)))

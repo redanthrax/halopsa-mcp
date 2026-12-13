@@ -172,12 +172,21 @@ halopsa:
     retentionHours: 168
     max: 10000
     claimTimeoutMinutes: 30
-  # Workflow worker: runs Claude on matching ticket events and posts proposals for approval; see README "Workflow worker".
-  # Needs webhook.secret, an Anthropic API key, the worker's own client-credentials API application and rules.
+  # Workflow worker: runs an LLM (Anthropic, OpenAI, Azure OpenAI, GitHub Models, Gemini or OpenAI-compatible)
+  # on matching ticket events and posts proposals for approval; see README "Workflow worker".
+  # Needs webhook.secret, a model API key, the worker's own client-credentials API application and rules.
   workflow:
     enabled: false
-    # Stored in this chart's Secret; or use existingSecret with keys anthropic_api_key and halopsa_workflow_client_secret.
+    # Provider: anthropic (default), openai, azure-openai, github-models, gemini, or openai-compatible.
+    provider: ""
+    # Stored in this chart's Secret; or use existingSecret with keys workflow_api_key (or anthropic_api_key) and halopsa_workflow_client_secret.
+    apiKey: ""
+    # Legacy alias for apiKey when using Anthropic.
     anthropicApiKey: ""
+    # Key name inside existingSecret for the model API key (defaults to anthropic_api_key for anthropic, workflow_api_key otherwise).
+    apiKeySecretKey: ""
+    baseUrl: ""
+    apiVersion: ""
     clientSecret: ""
     existingSecret: ""
     clientId: ""

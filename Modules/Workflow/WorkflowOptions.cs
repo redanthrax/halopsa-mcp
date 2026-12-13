@@ -8,6 +8,14 @@ namespace HaloPsaMcp.Modules.Workflow;
 
 internal sealed partial record WorkflowOptions {
     internal const string ApiKeyEnv = "ANTHROPIC_API_KEY";
+    internal const string WorkflowApiKeyEnv = "HALOPSA_WORKFLOW_API_KEY";
+    internal const string OpenAiApiKeyEnv = "OPENAI_API_KEY";
+    internal const string AzureOpenAiApiKeyEnv = "AZURE_OPENAI_API_KEY";
+    internal const string GitHubTokenEnv = "GITHUB_TOKEN";
+    internal const string GeminiApiKeyEnv = "GEMINI_API_KEY";
+    internal const string ProviderEnv = "HALOPSA_WORKFLOW_PROVIDER";
+    internal const string BaseUrlEnv = "HALOPSA_WORKFLOW_BASE_URL";
+    internal const string ApiVersionEnv = "HALOPSA_WORKFLOW_API_VERSION";
     internal const string EnabledEnv = "HALOPSA_WORKFLOW_ENABLED";
     internal const string ClientIdEnv = "HALOPSA_WORKFLOW_CLIENT_ID";
     internal const string ClientSecretEnv = "HALOPSA_WORKFLOW_CLIENT_SECRET";
@@ -24,16 +32,34 @@ internal sealed partial record WorkflowOptions {
     internal const string RunTimeoutEnv = "HALOPSA_WORKFLOW_RUN_TIMEOUT_SECONDS";
     internal const string PollSecondsEnv = "HALOPSA_WORKFLOW_POLL_SECONDS";
 
+    internal const string AnthropicProvider = "anthropic";
+    internal const string OpenAiProvider = "openai";
+    internal const string AzureOpenAiProvider = "azure-openai";
+    internal const string GitHubModelsProvider = "github-models";
+    internal const string GeminiProvider = "gemini";
+    internal const string OpenAiCompatibleProvider = "openai-compatible";
+
+    internal static readonly string[] Providers = [
+        AnthropicProvider, OpenAiProvider, AzureOpenAiProvider, GitHubModelsProvider, GeminiProvider, OpenAiCompatibleProvider
+    ];
+
     internal const string DefaultModel = "claude-opus-5-5";
+    internal const string DefaultOpenAiModel = "gpt-5";
+    internal const string DefaultGitHubModel = "openai/gpt-5";
+    internal const string DefaultGeminiModel = "gemini-2.5-pro";
     internal const string DefaultEffort = "medium";
+    internal const string NoEffort = "none";
     internal const int MaxResponseTokens = 16_000;
     internal const int MaxTurns = 12;
-    internal static readonly string[] Efforts = ["low", "medium", "high", "xhigh", "max"];
+    internal static readonly string[] Efforts = [NoEffort, "low", "medium", "high", "xhigh", "max"];
 
     internal static readonly WorkflowOptions Disabled = new();
 
     public bool Enabled { get; init; }
+    public string Provider { get; init; } = AnthropicProvider;
     public string ApiKey { get; init; } = "";
+    public string? BaseUrl { get; init; }
+    public string? ApiVersion { get; init; }
     public string ClientId { get; init; } = "";
     public string ClientSecret { get; init; } = "";
     public int NoteOutcomeId { get; init; }
@@ -51,8 +77,9 @@ internal sealed partial record WorkflowOptions {
 
     internal static bool WorkerConfigured => McpRuntime.HostMode == McpHostMode.Http && OptedIn;
 
-    /// <summary>An Anthropic key is set but the worker wasn't turned on with <see cref="EnabledEnv"/>.</summary>
-    internal static bool ApiKeyWithoutOptIn => McpRuntime.HostMode == McpHostMode.Http && !OptedIn && SecretEnv.IsSet(ApiKeyEnv);
+    /// <summary>A workflow model API key is set but the worker wasn't turned on with <see cref="EnabledEnv"/>.</summary>
+    internal static bool ApiKeyWithoutOptIn =>
+        McpRuntime.HostMode == McpHostMode.Http && !OptedIn && (SecretEnv.IsSet(WorkflowApiKeyEnv) || SecretEnv.IsSet(ApiKeyEnv));
 
     private static bool OptedIn => HttpStartupGuards.IsTruthy(Environment.GetEnvironmentVariable(EnabledEnv)?.Trim().ToLowerInvariant());
 
@@ -71,7 +98,10 @@ internal sealed partial record WorkflowOptions {
             return value.Trim();
         }
 
-        var apiKey = Required(ApiKeyEnv, secret: true);
+        var provider = ResolveProvider(configuration[ProviderEnv], problems);
+        var apiKey = ResolveApiKey(provider, problems);
+        var baseUrl = ResolveBaseUrl(provider, configuration[BaseUrlEnv], problems);
+        var apiVersion = configuration[ApiVersionEnv] is { Length: > 0 } av ? av.Trim() : null;
         var clientId = Required(ClientIdEnv);
         var clientSecret = Required(ClientSecretEnv, secret: true);
         var rulesFile = Required(RulesFileEnv);
@@ -82,18 +112,19 @@ internal sealed partial record WorkflowOptions {
         if (!HaloPsaWebhookEndpoint.IsEnabled) {
             problems.Add($"{HaloPsaWebhookEndpoint.WebhookSecretEnv} is required: the worker reads events the HaloPSA webhook delivers");
         }
-        var model = configuration[ModelEnv] is { Length: > 0 } m ? m.Trim() : DefaultModel;
-        if (!IsModelName(model)) {
-            problems.Add($"{ModelEnv} '{model}' isn't a model id such as {DefaultModel}");
-        }
-        var effort = configuration[EffortEnv] is { Length: > 0 } e ? e.Trim().ToLowerInvariant() : DefaultEffort;
+        var model = ResolveModel(provider, configuration[ModelEnv], problems);
+        var defaultEffort = provider == AnthropicProvider ? DefaultEffort : NoEffort;
+        var effort = configuration[EffortEnv] is { Length: > 0 } e ? e.Trim().ToLowerInvariant() : defaultEffort;
         if (!Efforts.Contains(effort, StringComparer.Ordinal)) {
             problems.Add($"{EffortEnv} must be one of {string.Join(", ", Efforts)}");
         }
 
         var options = new WorkflowOptions {
             Enabled = true,
+            Provider = provider,
             ApiKey = apiKey,
+            BaseUrl = baseUrl,
+            ApiVersion = apiVersion,
             ClientId = clientId,
             ClientSecret = clientSecret,
             NoteOutcomeId = noteOutcome ?? 0,
@@ -116,6 +147,96 @@ internal sealed partial record WorkflowOptions {
     }
 
     public override string ToString() => nameof(WorkflowOptions);
+
+    internal static string? ProviderApiKeyEnv(string provider) => provider switch {
+        AnthropicProvider => ApiKeyEnv,
+        OpenAiProvider => OpenAiApiKeyEnv,
+        AzureOpenAiProvider => AzureOpenAiApiKeyEnv,
+        GitHubModelsProvider => GitHubTokenEnv,
+        GeminiProvider => GeminiApiKeyEnv,
+        _ => null
+    };
+
+    internal static string? DefaultModelFor(string provider) => provider switch {
+        AnthropicProvider => DefaultModel,
+        OpenAiProvider => DefaultOpenAiModel,
+        GitHubModelsProvider => DefaultGitHubModel,
+        GeminiProvider => DefaultGeminiModel,
+        _ => null
+    };
+
+    internal static string? DefaultBaseUrlFor(string provider) => provider switch {
+        OpenAiProvider => "https://api.openai.com/v1",
+        GitHubModelsProvider => "https://models.github.ai/inference",
+        GeminiProvider => "https://generativelanguage.googleapis.com/v1beta/openai",
+        _ => null
+    };
+
+    private static string ResolveProvider(string? raw, List<string> problems) {
+        if (string.IsNullOrWhiteSpace(raw)) {
+            return AnthropicProvider;
+        }
+        var normalized = raw.Trim().ToLowerInvariant();
+        if (Providers.Contains(normalized, StringComparer.Ordinal)) {
+            return normalized;
+        }
+        problems.Add($"{ProviderEnv} '{raw.Trim()}' isn't supported; use one of {string.Join(", ", Providers)}");
+        return AnthropicProvider;
+    }
+
+    private static string ResolveApiKey(string provider, List<string> problems) {
+        var generic = SecretEnv.Get(WorkflowApiKeyEnv);
+        if (!string.IsNullOrWhiteSpace(generic)) {
+            return generic.Trim();
+        }
+        var fallbackEnv = ProviderApiKeyEnv(provider);
+        if (fallbackEnv is not null) {
+            var fallback = SecretEnv.Get(fallbackEnv);
+            if (!string.IsNullOrWhiteSpace(fallback)) {
+                return fallback.Trim();
+            }
+            problems.Add($"{WorkflowApiKeyEnv} (or {fallbackEnv}) is required for provider '{provider}'");
+        } else {
+            problems.Add($"{WorkflowApiKeyEnv} is required for provider '{provider}'");
+        }
+        return "";
+    }
+
+    private static string? ResolveBaseUrl(string provider, string? raw, List<string> problems) {
+        var trimmed = string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+        if (trimmed is null) {
+            var fallback = DefaultBaseUrlFor(provider);
+            if (fallback is null && provider is AzureOpenAiProvider or OpenAiCompatibleProvider) {
+                problems.Add($"{BaseUrlEnv} is required for provider '{provider}'");
+            }
+            return fallback;
+        }
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+            || !string.IsNullOrEmpty(uri.Query)
+            || !string.IsNullOrEmpty(uri.Fragment)
+            || !string.IsNullOrEmpty(uri.UserInfo)
+            || (!string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase)
+                && !(string.Equals(uri.Scheme, "http", StringComparison.OrdinalIgnoreCase) && uri.IsLoopback))) {
+            problems.Add($"{BaseUrlEnv} must be an https URL (or http on localhost) without query, fragment or credentials");
+            return null;
+        }
+        return trimmed.TrimEnd('/');
+    }
+
+    private static string ResolveModel(string provider, string? raw, List<string> problems) {
+        if (string.IsNullOrWhiteSpace(raw)) {
+            if (DefaultModelFor(provider) is { } fallback) {
+                return fallback;
+            }
+            problems.Add($"{ModelEnv} is required for provider '{provider}'");
+            return "";
+        }
+        var model = raw.Trim();
+        if (!IsModelName(model)) {
+            problems.Add($"{ModelEnv} '{model}' isn't a valid model id");
+        }
+        return model;
+    }
 
     private static List<WorkflowRule> LoadRules(string path, List<string> problems) {
         string text;
@@ -154,8 +275,12 @@ internal sealed partial record WorkflowOptions {
         return fallback;
     }
 
-    internal static bool IsModelName(string? model) => model is not null && ModelPattern().IsMatch(model);
+    internal static bool IsModelName(string? model) =>
+        model is not null
+        && ModelPattern().IsMatch(model)
+        && !model.Contains("..", StringComparison.Ordinal)
+        && !model.Contains("//", StringComparison.Ordinal);
 
-    [GeneratedRegex("^[a-z0-9][a-z0-9.\\-]{2,80}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-zA-Z0-9][a-zA-Z0-9._:/\\-]{1,120}$", RegexOptions.CultureInvariant)]
     private static partial Regex ModelPattern();
 }

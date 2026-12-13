@@ -11,6 +11,7 @@ namespace HaloPsaMcp.Modules.Workflow;
 internal enum FieldKind {
     Integer,
     String,
+    Boolean,
     Object
 }
 
@@ -38,7 +39,12 @@ internal sealed record WorkflowToolSpec(string Name, string Description, IReadOn
 
     private static JsonObject Schema(FieldSpec field) {
         var node = new JsonObject {
-            ["type"] = field.Kind switch { FieldKind.Integer => "integer", FieldKind.String => "string", _ => "object" },
+            ["type"] = field.Kind switch {
+                FieldKind.Integer => "integer",
+                FieldKind.String => "string",
+                FieldKind.Boolean => "boolean",
+                _ => "object"
+            },
             ["description"] = field.Description
         };
         switch (field.Kind) {
@@ -53,6 +59,8 @@ internal sealed record WorkflowToolSpec(string Name, string Description, IReadOn
                 break;
             case FieldKind.String:
                 node["maxLength"] = field.Max;
+                break;
+            case FieldKind.Boolean:
                 break;
             default:
                 node["properties"] = new JsonObject([.. field.Children.Select(c => KeyValuePair.Create(c.Name, (JsonNode?)Schema(c)))]);
@@ -84,6 +92,12 @@ internal sealed record WorkflowToolSpec(string Name, string Description, IReadOn
                         ? $"'{name}' must be one of {string.Join(", ", values)}"
                         : $"'{name}' must be a non-empty string of at most {field.Max} characters");
                     break;
+                case FieldKind.Boolean when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    result[field.Name] = value.GetBoolean();
+                    break;
+                case FieldKind.Boolean:
+                    errors.Add($"'{name}' must be true or false");
+                    break;
                 case FieldKind.Object when value.ValueKind == JsonValueKind.Object:
                     result[field.Name] = ValidateObject(value, field.Children, name + ".", errors);
                     break;
@@ -106,10 +120,15 @@ internal sealed record WorkflowToolSpec(string Name, string Description, IReadOn
 
 internal static class WorkflowTools {
     internal const string Propose = "propose_changes";
+    internal const string SearchKb = "search_kb";
+    internal const string GetKbArticle = "get_kb_article";
+    internal const string ListRelatedTickets = "list_related_tickets";
     internal const int MaxNoteChars = 4_000;
     internal const int MaxOutputChars = 30_000;
 
+    internal static readonly string[] KbTools = [SearchKb, GetKbArticle];
     private static readonly string[] LookupKinds = ["status", "ticket_type", "outcome", "category", "priority", "team", "impact", "urgency"];
+    private static readonly string[] RelatedScopes = ["client", "user"];
 
     private static string CategoryDescription(int n) =>
         $"A value from HaloPSA's category list {n}, exactly as list_lookups kind=category list={n} returns it. Each category_N is a " +
@@ -122,7 +141,7 @@ internal static class WorkflowTools {
         new("category_3", FieldKind.String, CategoryDescription(3)) { Max = 200 },
         new("category_4", FieldKind.String, CategoryDescription(4)) { Max = 200 },
         new("priority_id", FieldKind.Integer, "Priority id (list_lookups kind=priority)"),
-        new("team", FieldKind.String, "Team name (list_lookups kind=team)") { Max = 100 },
+        new("team", FieldKind.String, "Active team name (list_lookups kind=team); unknown names are rejected with closest matches") { Max = 100 },
         new("agent_id", FieldKind.Integer, "Agent id to assign"),
         new("ticket_type_id", FieldKind.Integer, "Ticket type id (list_lookups kind=ticket_type)"),
         new("outcome_id", FieldKind.Integer, "Outcome for the action that applies the proposal (list_lookups kind=outcome); needed to change status"),
@@ -151,6 +170,22 @@ internal static class WorkflowTools {
         new("get_asset", "Read an asset by id.", [
             new FieldSpec("asset_id", FieldKind.Integer, "Asset id") { Required = true }
         ]),
+        new(ListRelatedTickets,
+            "List other HaloPSA tickets for the triggering ticket's client or end user (never another client), to spot duplicates, " +
+            "ongoing outages or recurring issues. Long details are excerpted.", [
+            new FieldSpec("scope", FieldKind.String, "Match by 'client' (default) or 'user'") { Values = RelatedScopes },
+            new FieldSpec("open_only", FieldKind.Boolean, "Only return open tickets (default false)"),
+            new FieldSpec("search", FieldKind.String, "Optional keyword filter") { Max = 100 },
+            new FieldSpec("limit", FieldKind.Integer, "Max tickets to return (1-25, default 10)") { Max = 25 }
+        ]),
+        new(SearchKb,
+            "Search HaloPSA knowledge base articles for runbooks and known fixes. Article bodies are excerpted; use get_kb_article for the full text.", [
+            new FieldSpec("search", FieldKind.String, "Search query") { Required = true, Max = 100 },
+            new FieldSpec("limit", FieldKind.Integer, "Max articles to return (1-20, default 10)") { Max = 20 }
+        ]),
+        new(GetKbArticle, "Read one HaloPSA knowledge base article in full by id.", [
+            new FieldSpec("id", FieldKind.Integer, "KB article id") { Required = true }
+        ]),
         new(Propose,
             "Propose changes to this ticket for a human agent to review. Nothing is applied until an agent approves it. " +
             "Call at most once. draft_reply is stored as a draft for the agent and is never sent to anyone.", [
@@ -172,11 +207,11 @@ internal static class WorkflowTools {
         return tool switch {
             "get_ticket" => Render(Ticket(context.Ticket)),
             "list_actions" => Render(await ListActionsAsync(halo, ticketId, Int(input, "count") ?? 20, cancellationToken).ConfigureAwait(false)),
-            "list_lookups" => Cap(await halo.RunAsync(c => HaloPsaMcpTools.RenderLookupsAsync(c, Text(input, "kind"), Int(input, "list"),
+            "list_lookups" => Cap(await halo.RunReferenceAsync(c => HaloPsaMcpTools.RenderLookupsAsync(c, Text(input, "kind"), Int(input, "list"),
                 Int(input, "sla_id"), Int(input, "ticket_type_id"), null, cancellationToken), cancellationToken).ConfigureAwait(false)),
-            "get_ticket_type" => Cap(await halo.RunAsync(c => HaloPsaMcpTools.RenderTicketTypeAsync(c, Int(input, "ticket_type_id")!.Value,
+            "get_ticket_type" => Cap(await halo.RunReferenceAsync(c => HaloPsaMcpTools.RenderTicketTypeAsync(c, Int(input, "ticket_type_id")!.Value,
                 cancellationToken), cancellationToken).ConfigureAwait(false)),
-            "get_outcome" => Cap(await halo.RunAsync(c => HaloPsaMcpTools.RenderOutcomeAsync(c, Int(input, "outcome_id")!.Value,
+            "get_outcome" => Cap(await halo.RunReferenceAsync(c => HaloPsaMcpTools.RenderOutcomeAsync(c, Int(input, "outcome_id")!.Value,
                 cancellationToken), cancellationToken).ConfigureAwait(false)),
             "get_client" => HaloPsaJson.Int(context.Ticket, "client_id") is > 0 and var clientId
                 ? Render(await halo.GetAsync($"/api/Client/{clientId}", null, cancellationToken).ConfigureAwait(false))
@@ -187,6 +222,10 @@ internal static class WorkflowTools {
                 : throw new ToolInputException("the ticket has no end user"),
             "get_asset" => Render(await halo.GetAsync(
                 $"/api/Asset/{Int(input, "asset_id")!.Value.ToString(CultureInfo.InvariantCulture)}", null, cancellationToken).ConfigureAwait(false)),
+            ListRelatedTickets => await ListRelatedTicketsAsync(halo, context, input, cancellationToken).ConfigureAwait(false),
+            SearchKb => await SearchKbAsync(halo, Text(input, "search")!, Int(input, "limit") ?? 10, cancellationToken).ConfigureAwait(false),
+            GetKbArticle => Render(await halo.GetAsync(
+                $"/api/KBArticle/{Int(input, "id")!.Value.ToString(CultureInfo.InvariantCulture)}", null, cancellationToken).ConfigureAwait(false)),
             _ => throw new ToolInputException($"unknown tool {tool}")
         };
     }
@@ -207,9 +246,64 @@ internal static class WorkflowTools {
         return HaloPsaMcpTools.TrimFields(HaloPsaMcpTools.UnwrapCollectionPayload(data, "actions"), HaloPsaMcpConstants.ActionSummaryFields);
     }
 
+    private static async Task<string> ListRelatedTicketsAsync(
+        WorkflowHalo halo, WorkflowRunContext context, JsonObject input, CancellationToken cancellationToken) {
+        var scope = Text(input, "scope") ?? "client";
+        var filterField = scope == "user" ? "user_id" : "client_id";
+        if (HaloPsaJson.Int(context.Ticket, filterField) is not (> 0 and var filterId)) {
+            throw new ToolInputException($"the ticket has no {(scope == "user" ? "end user" : "client")}");
+        }
+        var limit = Int(input, "limit") ?? 10;
+        var query = new Dictionary<string, string> {
+            [filterField] = filterId.ToString(CultureInfo.InvariantCulture),
+            ["pageinate"] = "true",
+            ["page_no"] = "1",
+            ["page_size"] = Math.Min(limit + 1, 26).ToString(CultureInfo.InvariantCulture)
+        };
+        if (Bool(input, "open_only") == true) {
+            query["open_only"] = "true";
+        }
+        if (Text(input, "search") is { } search) {
+            query["search"] = search;
+        }
+        var data = await halo.GetAsync("/api/Tickets", query, cancellationToken).ConfigureAwait(false);
+        var rows = HaloPsaJson.Rows(data)
+            .Where(r => HaloPsaJson.Int(r, "id") != context.TicketId)
+            .Where(r => HaloPsaJson.Int(r, filterField) == filterId)
+            .Take(limit)
+            .Select(r => JsonSerializer.SerializeToNode(HaloPsaMcpTools.TrimFields(r, HaloPsaMcpConstants.TicketSummaryFields)))
+            .ToList();
+        var array = new JsonArray([.. rows]);
+        ListExcerpt.TicketDetails.Apply(array);
+        ApiRedactor.Redact(array);
+        return ApiOutputLimiter.Render(new JsonObject {
+            ["scope"] = scope,
+            ["count"] = array.Count,
+            ["tickets"] = array
+        }, "tickets", MaxOutputChars);
+    }
+
+    private static async Task<string> SearchKbAsync(WorkflowHalo halo, string search, int limit, CancellationToken cancellationToken) {
+        var data = await halo.GetAsync("/api/KBArticle", new Dictionary<string, string> {
+            ["search"] = search,
+            ["pageinate"] = "true",
+            ["page_no"] = "1",
+            ["page_size"] = limit.ToString(CultureInfo.InvariantCulture)
+        }, cancellationToken).ConfigureAwait(false);
+        var array = new JsonArray([.. HaloPsaJson.Rows(data).Take(limit).Select(r => JsonSerializer.SerializeToNode(r))]);
+        ListExcerpt.KbArticleBodies.Apply(array);
+        ApiRedactor.Redact(array);
+        return ApiOutputLimiter.Render(new JsonObject {
+            ["count"] = array.Count,
+            ["articles"] = array
+        }, "articles", MaxOutputChars);
+    }
+
     private static string Cap(string text) => text.Length <= MaxOutputChars ? text : text[..MaxOutputChars] + "… [cut]";
 
     internal static int? Int(JsonObject input, string name) => input[name] is JsonValue v && v.TryGetValue<int>(out var n) ? n : null;
+
+    internal static bool? Bool(JsonObject input, string name) => input[name] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;
 
     internal static string? Text(JsonObject input, string name) => input[name] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 }

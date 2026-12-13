@@ -94,7 +94,7 @@ internal partial class HaloPsaMcpTools {
             ? null
             : JsonSerializer.Serialize(new {
                 configured = false,
-                message = $"The workflow worker isn't running on this server ({WorkflowOptions.ApiKeyEnv} isn't set, or this is desktop stdio mode).",
+                message = $"The workflow worker isn't running on this server ({WorkflowOptions.EnabledEnv}=true isn't set, or this is desktop stdio mode).",
                 next_step = "See the README's \"Workflow worker\" section to set it up."
             }, EventJsonOptions);
 

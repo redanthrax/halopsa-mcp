@@ -47,6 +47,12 @@ public sealed class WorkflowOptionsTests : IDisposable {
     private Dictionary<string, string?> Configure(string rules) {
         SetEnv(WorkflowOptions.EnabledEnv, "true");
         SetEnv(WorkflowOptions.ApiKeyEnv, "sk-test");
+        SetEnv(WorkflowOptions.WorkflowApiKeyEnv, null);
+        SetEnv(WorkflowOptions.WorkflowApiKeyEnv + "_FILE", null);
+        SetEnv(WorkflowOptions.OpenAiApiKeyEnv, null);
+        SetEnv(WorkflowOptions.AzureOpenAiApiKeyEnv, null);
+        SetEnv(WorkflowOptions.GitHubTokenEnv, null);
+        SetEnv(WorkflowOptions.GeminiApiKeyEnv, null);
         SetEnv(WorkflowOptions.ClientSecretEnv, "secret");
         SetEnv("HALOPSA_WEBHOOK_SECRET", "hook");
         McpRuntime.HostMode = McpHostMode.Http;
@@ -62,6 +68,8 @@ public sealed class WorkflowOptionsTests : IDisposable {
         SetEnv(WorkflowOptions.EnabledEnv, null);
         SetEnv(WorkflowOptions.ApiKeyEnv, null);
         SetEnv(WorkflowOptions.ApiKeyEnv + "_FILE", null);
+        SetEnv(WorkflowOptions.WorkflowApiKeyEnv, null);
+        SetEnv(WorkflowOptions.WorkflowApiKeyEnv + "_FILE", null);
         McpRuntime.HostMode = McpHostMode.Http;
 
         var options = Load(new Dictionary<string, string?> { [WorkflowOptions.ClientIdEnv] = "ignored" });
@@ -90,6 +98,8 @@ public sealed class WorkflowOptionsTests : IDisposable {
         SetEnv(WorkflowOptions.EnabledEnv, "TRUE");
         SetEnv(WorkflowOptions.ApiKeyEnv, null);
         SetEnv(WorkflowOptions.ApiKeyEnv + "_FILE", null);
+        SetEnv(WorkflowOptions.WorkflowApiKeyEnv, null);
+        SetEnv(WorkflowOptions.WorkflowApiKeyEnv + "_FILE", null);
         McpRuntime.HostMode = McpHostMode.Http;
 
         var ex = Assert.Throws<InvalidOperationException>(() => Load());
@@ -138,6 +148,101 @@ public sealed class WorkflowOptionsTests : IDisposable {
         Assert.Equal(50_000, rule.MaxTokens);
         Assert.Equal(nameof(WorkflowOptions), options.ToString());
     }
+
+    [Fact]
+    public void OpenAi_provider_uses_openai_defaults_and_fallback_key() {
+        var values = Configure(ValidRules);
+        SetEnv(WorkflowOptions.ApiKeyEnv, null);
+        SetEnv(WorkflowOptions.OpenAiApiKeyEnv, "sk-openai-test");
+        values[WorkflowOptions.ProviderEnv] = WorkflowOptions.OpenAiProvider;
+
+        var options = Load(values);
+
+        Assert.Equal(WorkflowOptions.OpenAiProvider, options.Provider);
+        Assert.Equal("sk-openai-test", options.ApiKey);
+        Assert.Equal(WorkflowOptions.DefaultOpenAiModel, options.Model);
+        Assert.Equal(WorkflowOptions.NoEffort, options.Effort);
+        Assert.Equal("https://api.openai.com/v1", options.BaseUrl);
+    }
+
+    [Fact]
+    public void Generic_workflow_api_key_overrides_provider_specific_key() {
+        var values = Configure(ValidRules);
+        SetEnv(WorkflowOptions.WorkflowApiKeyEnv, "generic-key");
+        SetEnv(WorkflowOptions.GitHubTokenEnv, "ghp-fallback");
+        values[WorkflowOptions.ProviderEnv] = WorkflowOptions.GitHubModelsProvider;
+
+        var options = Load(values);
+
+        Assert.Equal("generic-key", options.ApiKey);
+        Assert.Equal(WorkflowOptions.DefaultGitHubModel, options.Model);
+        Assert.Equal("https://models.github.ai/inference", options.BaseUrl);
+    }
+
+    [Fact]
+    public void Azure_and_openai_compatible_require_base_url_and_model() {
+        var values = Configure(ValidRules);
+        SetEnv(WorkflowOptions.ApiKeyEnv, null);
+        SetEnv(WorkflowOptions.WorkflowApiKeyEnv, "compat-key");
+        values[WorkflowOptions.ProviderEnv] = WorkflowOptions.AzureOpenAiProvider;
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Load(values));
+
+        Assert.Contains(WorkflowOptions.BaseUrlEnv, ex.Message, StringComparison.Ordinal);
+        Assert.Contains(WorkflowOptions.ModelEnv, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("http://example.com/v1")]
+    [InlineData("https://user:pass@example.com/v1")]
+    [InlineData("https://example.com/v1?foo=bar")]
+    [InlineData("not-a-url")]
+    public void Invalid_base_urls_fail_startup(string rawEndpoint) {
+        var values = Configure(ValidRules);
+        SetEnv(WorkflowOptions.WorkflowApiKeyEnv, "compat-key");
+        values[WorkflowOptions.ProviderEnv] = WorkflowOptions.OpenAiCompatibleProvider;
+        values[WorkflowOptions.BaseUrlEnv] = rawEndpoint;
+        values[WorkflowOptions.ModelEnv] = "llama3.3:70b";
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Load(values));
+
+        Assert.Contains(WorkflowOptions.BaseUrlEnv, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Localhost_http_base_url_and_namespaced_model_are_accepted() {
+        var values = Configure(ValidRules);
+        SetEnv(WorkflowOptions.WorkflowApiKeyEnv, "ollama");
+        values[WorkflowOptions.ProviderEnv] = WorkflowOptions.OpenAiCompatibleProvider;
+        values[WorkflowOptions.BaseUrlEnv] = "http://localhost:11434/v1/";
+        values[WorkflowOptions.ModelEnv] = "llama3.3:70b";
+
+        var options = Load(values);
+
+        Assert.Equal("http://localhost:11434/v1", options.BaseUrl);
+        Assert.Equal("llama3.3:70b", options.Model);
+    }
+
+    [Fact]
+    public void Unknown_provider_fails_startup() {
+        var values = Configure(ValidRules);
+        values[WorkflowOptions.ProviderEnv] = "mystery-llm";
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Load(values));
+
+        Assert.Contains(WorkflowOptions.ProviderEnv, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("claude-haiku-5-5", true)]
+    [InlineData("gpt-5-mini", true)]
+    [InlineData("openai/gpt-4.1", true)]
+    [InlineData("llama3.3:70b", true)]
+    [InlineData("Not A Model", false)]
+    [InlineData("foo/../bar", false)]
+    [InlineData("a//b", false)]
+    public void Model_names_are_validated(string model, bool expected) =>
+        Assert.Equal(expected, WorkflowOptions.IsModelName(model));
 
     [Fact]
     public void Limits_and_approvers_are_validated() {

@@ -100,6 +100,7 @@ internal static class HostingSetup {
         builder.Services.AddMcpSessionInstructions();
         return builder.Services.AddMcpServer()
             .WithTools<HaloPsaMcpTools>()
+            .WithPrompts<HaloPsaMcpPrompts>()
             .AddMcpToolPolicies();
     }
 

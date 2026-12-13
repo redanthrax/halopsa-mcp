@@ -56,6 +56,18 @@ public sealed class WorkflowTokenProviderTests {
         Assert.DoesNotContain(typeof(HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaClientFactory), dependencies);
         Assert.DoesNotContain(typeof(HaloPsaMcp.Modules.HaloPsa.Services.HaloPsaTokenRefresher), dependencies);
     }
+
+    [Fact]
+    public async Task Adds_read_knowledge_scope_only_when_an_enabled_rule_uses_kb_tools() {
+        var kbRule = WorkflowKit.Rule(tools: ["get_ticket", WorkflowTools.SearchKb, WorkflowTools.Propose]);
+        using var kit = WorkflowKit.Create(WorkflowKit.DefaultOptions(kbRule));
+
+        await kit.HaloClient.GetAsync("/api/Agent/me", null, CancellationToken.None);
+
+        var tokenRequest = Assert.Single(kit.Halo.Requests, r => r.Path == "/auth/token");
+        var form = tokenRequest.Body!.Split('&').Select(p => p.Split('=')).ToDictionary(p => p[0], p => Uri.UnescapeDataString(p[1].Replace('+', ' ')));
+        Assert.Equal("read:tickets edit:tickets read:customers read:assets read:knowledge", form["scope"]);
+    }
 }
 
 public sealed class WorkflowAgentTests {
@@ -341,5 +353,63 @@ public sealed class WorkflowAgentTests {
 
         Assert.Equal(first, closest[0]);
         Assert.True(closest.Count <= WorkflowCategories.MaxSuggestions);
+    }
+
+    [Fact]
+    public async Task Misspelled_team_is_rejected_with_closest_matches_and_canonical_match_is_stored() {
+        var (kit, result) = await RunAsync(m => m
+            .Propose(WorkflowKit.Proposal(new Dictionary<string, object> { ["team"] = "Servce Desk" }))
+            .Propose(WorkflowKit.Proposal(new Dictionary<string, object> { ["team"] = "service   desk" })));
+        using var _ = kit;
+
+        var error = LastToolResult(kit, 1);
+        Assert.True(error.IsError);
+        Assert.Contains("changes.team 'Servce Desk' isn't an active HaloPSA team", error.Content, StringComparison.Ordinal);
+        Assert.Contains("'Service Desk'", error.Content, StringComparison.Ordinal);
+        Assert.Equal(WorkflowRunOutcome.Proposed, result.Outcome);
+        Assert.Equal("Service Desk", result.Proposal!.Changes.Team);
+        Assert.Equal(1, kit.Halo.Requests.Count(r => r.Path == "/api/Team"));
+    }
+
+    [Fact]
+    public async Task List_related_tickets_scopes_to_same_client_excludes_self_and_rechecks() {
+        var rule = WorkflowKit.Rule(tools: ["get_ticket", WorkflowTools.ListRelatedTickets, WorkflowTools.Propose]);
+        using var kit = WorkflowKit.Create(WorkflowKit.DefaultOptions(rule));
+        var triggering = kit.Halo.AddTicket(42, clientId: 10, summary: "VPN down");
+        kit.Halo.AddTicket(43, clientId: 10, summary: "VPN down for floor 3");
+        kit.Halo.AddTicket(99, clientId: 20, summary: "Other client secret ticket");
+        kit.Model
+            .Tool(WorkflowTools.ListRelatedTickets, new { scope = "client", open_only = true, limit = 5 })
+            .EndTurn();
+
+        var result = await kit.Agent.RunAsync(
+            new WorkflowRunContext("ev_1", "New Ticket Logged", 3, 42, JsonSerializer.SerializeToElement(triggering), rule),
+            CancellationToken.None);
+
+        Assert.Equal(WorkflowRunOutcome.NoProposal, result.Outcome);
+        var toolResult = LastToolResult(kit, 1);
+        Assert.False(toolResult.IsError);
+        Assert.Contains("VPN down for floor 3", toolResult.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("Other client secret ticket", toolResult.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"id\": 42", toolResult.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Kb_tools_search_and_read_articles_wrapped_as_untrusted_data() {
+        var rule = WorkflowKit.Rule(tools: ["get_ticket", WorkflowTools.SearchKb, WorkflowTools.GetKbArticle, WorkflowTools.Propose]);
+        var (kit, result) = await RunAsync(m => m
+            .Then(FakeModel.ToolUse([
+                (WorkflowTools.SearchKb, new { search = "printer", limit = 5 }),
+                (WorkflowTools.GetKbArticle, new { id = 101 })
+            ]))
+            .EndTurn(), rule);
+        using var _ = kit;
+
+        Assert.Equal(WorkflowRunOutcome.NoProposal, result.Outcome);
+        var results = Assert.IsType<WorkflowToolResults>(kit.Model.Requests.ElementAt(1).Messages[^1]).Results;
+        Assert.Equal(2, results.Count);
+        Assert.All(results, r => Assert.False(r.IsError));
+        Assert.Contains("Fix Printer Jam", results[0].Content, StringComparison.Ordinal);
+        Assert.Contains("Power cycle the printer.", results[1].Content, StringComparison.Ordinal);
     }
 }

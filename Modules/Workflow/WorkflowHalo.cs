@@ -11,7 +11,8 @@ namespace HaloPsaMcp.Modules.Workflow;
 
 /// <summary>Client-credentials token kept in process memory only, never in the per-user token store.</summary>
 internal sealed class WorkflowTokenProvider : IDisposable {
-    internal const string Scopes = "read:tickets edit:tickets read:customers read:assets";
+    internal const string BaseScopes = "read:tickets edit:tickets read:customers read:assets";
+    internal const string KnowledgeScope = "read:knowledge";
     private static readonly TimeSpan RenewBeforeExpiry = TimeSpan.FromMinutes(2);
 
     private readonly HaloPsaConfig _halo;
@@ -53,6 +54,11 @@ internal sealed class WorkflowTokenProvider : IDisposable {
 
     public void Forget(string token) => Interlocked.CompareExchange(ref _token, null, token);
 
+    internal static string ScopesFor(WorkflowOptions options) =>
+        options.Rules.Any(r => r.Enabled && r.AllowedTools.Any(t => WorkflowTools.KbTools.Contains(t, StringComparer.Ordinal)))
+            ? BaseScopes + " " + KnowledgeScope
+            : BaseScopes;
+
     private async Task<(string Token, int ExpiresIn)> RequestAsync(CancellationToken cancellationToken) {
         var url = $"{_halo.Url.TrimEnd('/')}/auth/token?tenant={Uri.EscapeDataString(_halo.GetTenant())}";
         using var request = new HttpRequestMessage(HttpMethod.Post, url) {
@@ -60,7 +66,7 @@ internal sealed class WorkflowTokenProvider : IDisposable {
                 ["grant_type"] = "client_credentials",
                 ["client_id"] = _options.ClientId,
                 ["client_secret"] = _options.ClientSecret,
-                ["scope"] = Scopes
+                ["scope"] = ScopesFor(_options)
             })
         };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
@@ -82,8 +88,9 @@ internal sealed class WorkflowTokenProvider : IDisposable {
         [property: JsonPropertyName("expires_in")] int ExpiresIn);
 }
 
-/// <summary>HaloPSA clients that act as the workflow's API-only agent. Reads skip the read cache; writes still evict it.</summary>
+/// <summary>HaloPSA clients that act as the workflow's API-only agent. Ticket/action reads skip the cache; reference lookups use the reference cache tier.</summary>
 internal sealed class WorkflowHalo {
+    internal const string ReferenceSessionId = "workflow-service:reference";
     private readonly HaloPsaConfig _baseConfig;
     private readonly WorkflowTokenProvider _tokens;
     private readonly IHttpClientFactory _httpClientFactory;
@@ -106,14 +113,21 @@ internal sealed class WorkflowHalo {
 
     public string Tenant => HaloPsaReadCache.TenantKey(_baseConfig);
 
-    public async Task<T> RunAsync<T>(Func<HaloPsaClient, Task<T>> call, CancellationToken cancellationToken) {
+    public Task<T> RunAsync<T>(Func<HaloPsaClient, Task<T>> call, CancellationToken cancellationToken) =>
+        RunWithSessionAsync(call, sessionId: null, cancellationToken);
+
+    /// <summary>Runs a read against HaloPSA's static reference lists using the shared reference cache tier.</summary>
+    public Task<T> RunReferenceAsync<T>(Func<HaloPsaClient, Task<T>> call, CancellationToken cancellationToken) =>
+        RunWithSessionAsync(call, ReferenceSessionId, cancellationToken);
+
+    private async Task<T> RunWithSessionAsync<T>(Func<HaloPsaClient, Task<T>> call, string? sessionId, CancellationToken cancellationToken) {
         ArgumentNullException.ThrowIfNull(call);
         var token = await _tokens.GetTokenAsync(cancellationToken).ConfigureAwait(false);
         try {
-            return await call(Client(token)).ConfigureAwait(false);
+            return await call(Client(token, sessionId)).ConfigureAwait(false);
         } catch (HaloPsaApiException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized) {
             _tokens.Forget(token);
-            return await call(Client(await _tokens.GetTokenAsync(cancellationToken).ConfigureAwait(false))).ConfigureAwait(false);
+            return await call(Client(await _tokens.GetTokenAsync(cancellationToken).ConfigureAwait(false), sessionId)).ConfigureAwait(false);
         }
     }
 
@@ -145,7 +159,7 @@ internal sealed class WorkflowHalo {
         return _serviceAgentId;
     }
 
-    private HaloPsaClient Client(string token) => new(
+    private HaloPsaClient Client(string token, string? sessionId) => new(
         new HaloPsaConfig {
             Url = _baseConfig.Url,
             ClientId = _options.ClientId,
@@ -154,7 +168,7 @@ internal sealed class WorkflowHalo {
         _httpClientFactory.CreateClient("halopsa"),
         tokenRefresher: null,
         sessionLockKey: null,
-        sessionId: null,
+        sessionId: sessionId,
         logger: _loggerFactory.CreateLogger<HaloPsaClient>(),
         readCache: _readCache);
 }

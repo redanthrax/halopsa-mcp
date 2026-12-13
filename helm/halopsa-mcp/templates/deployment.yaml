@@ -133,13 +133,26 @@ spec:
         {{- end }}
         {{- with .Values.halopsa.workflow }}
         {{- if .enabled }}
+        {{- $defaultSecretKey := ternary "anthropic_api_key" "workflow_api_key" (and (ne .existingSecret "") (or (eq .provider "") (eq .provider "anthropic"))) }}
         - name: HALOPSA_WORKFLOW_ENABLED
           value: "true"
-        - name: ANTHROPIC_API_KEY
+        {{- with .provider }}
+        - name: HALOPSA_WORKFLOW_PROVIDER
+          value: {{ . | quote }}
+        {{- end }}
+        {{- with .baseUrl }}
+        - name: HALOPSA_WORKFLOW_BASE_URL
+          value: {{ . | quote }}
+        {{- end }}
+        {{- with .apiVersion }}
+        - name: HALOPSA_WORKFLOW_API_VERSION
+          value: {{ . | quote }}
+        {{- end }}
+        - name: HALOPSA_WORKFLOW_API_KEY
           valueFrom:
             secretKeyRef:
               name: {{ default (printf "%s-secret" (include "halopsa-mcp.fullname" $)) .existingSecret | quote }}
-              key: anthropic_api_key
+              key: {{ default $defaultSecretKey .apiKeySecretKey | quote }}
         - name: HALOPSA_WORKFLOW_CLIENT_SECRET
           valueFrom:
             secretKeyRef:

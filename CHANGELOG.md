@@ -4,6 +4,15 @@ All notable changes to this project are documented here. Version numbers match [
 
 ## [Unreleased]
 
+### Added
+- Multi-provider workflow worker: set `HALOPSA_WORKFLOW_PROVIDER` (`anthropic`, `openai`, `azure-openai`, `github-models`, `gemini` or `openai-compatible`), `HALOPSA_WORKFLOW_API_KEY` (with provider-specific fallbacks `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `AZURE_OPENAI_API_KEY`, `GITHUB_TOKEN`, `GEMINI_API_KEY`), and optional `HALOPSA_WORKFLOW_BASE_URL` / `HALOPSA_WORKFLOW_API_VERSION`. Existing `ANTHROPIC_API_KEY` setups continue working unchanged. `HALOPSA_WORKFLOW_EFFORT` also accepts `none` (the default for non-Anthropic providers) and model ids now allow `/` and `:` for namespaced models
+- Workflow worker read-only tools `list_related_tickets` (scoped to the triggering ticket's client or end user), `search_kb` and `get_kb_article` (automatically requesting `read:knowledge` only when enabled in a rule), plus `detect-duplicates-or-outage` and `escalation-summary` examples in `docs/workflow-rules.example.json`
+- Workflow proposal validation now checks `changes.team` against active HaloPSA teams (`/api/Team`) with closest-match suggestions and canonical spelling normalization
+- Standard MCP prompts (`triage_ticket`, `triage_inbox`, `review_proposals`, `draft_reply`, `handoff_summary`, `my_queue`, `client_health_check`, `draft_kb_article`), automatically filtered by enabled toolsets, so Claude, Copilot, ChatGPT and other MCP clients share the same workflows
+
+### Changed
+- Workflow worker optimizations: Anthropic tool definitions now set `CacheControlEphemeral` alongside the system prompt; multiple read-only tool calls in one turn execute concurrently; static reference lookups (`list_lookups`, `get_ticket_type`, `get_outcome`, category/team validation) use the `reference` read cache tier while ticket and action reads stay uncached; `MemoryWorkflowStore` prunes expired proposals, run markers and old daily counters; `WorkflowWorker` throttles expiry sweeps to once per minute
+
 ## [2.0.4] - 2026-12-11
 
 ### Security

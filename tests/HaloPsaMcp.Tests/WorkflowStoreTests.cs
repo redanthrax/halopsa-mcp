@@ -90,6 +90,24 @@ public sealed class MemoryWorkflowStoreTests {
 
     [Fact]
     public Task Marks_runs_and_caps_the_day() => WorkflowStoreContract.Marks_runs_and_caps_the_day(new MemoryWorkflowStore(_clock));
+
+    [Fact]
+    public async Task Prunes_stale_proposals_runs_and_daily_counters() {
+        var store = new MemoryWorkflowStore(_clock);
+        var old = await store.CreateAsync(WorkflowStoreContract.Tenant, WorkflowStoreContract.Proposal(_clock, eventId: "ev_old"), CancellationToken.None);
+        Assert.True(await store.TryStartRunAsync(WorkflowStoreContract.Tenant, "ev_old", CancellationToken.None));
+        var oldDay = DateOnly.FromDateTime(_clock.GetUtcNow().UtcDateTime);
+        Assert.True(await store.TryConsumeDailyRunAsync(WorkflowStoreContract.Tenant, oldDay, 1, CancellationToken.None));
+
+        // Advance past Expiry (72h) + RetentionAfterExpiry (7d) and RunMarkerLifetime (8d).
+        _clock.Advance(TimeSpan.FromDays(11));
+
+        // Trigger pruning via a fresh write.
+        var fresh = await store.CreateAsync(WorkflowStoreContract.Tenant, WorkflowStoreContract.Proposal(_clock, eventId: "ev_new"), CancellationToken.None);
+        Assert.NotNull(fresh);
+        Assert.Null(await store.GetAsync(WorkflowStoreContract.Tenant, old.Id, CancellationToken.None));
+        Assert.True(await store.TryStartRunAsync(WorkflowStoreContract.Tenant, "ev_old", CancellationToken.None));
+    }
 }
 
 [Collection("ProcessState")]

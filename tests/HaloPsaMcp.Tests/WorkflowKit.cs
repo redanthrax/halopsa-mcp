@@ -39,6 +39,11 @@ internal sealed class FakeHalo : HttpMessageHandler {
         [2] = ["Fixed", "Workaround", "No fault found"]
     };
 
+    public List<string> Teams { get; } = ["Service Desk", "Hardware", "Network", "Escalations"];
+    public Dictionary<int, JsonObject> KbArticles { get; } = new() {
+        [101] = new JsonObject { ["id"] = 101, ["name"] = "Fix Printer Jam", ["description"] = "Open tray 2, clear paper, and reset.", ["resolution"] = "Power cycle the printer." }
+    };
+
     public JsonObject AddTicket(int id, int ticketTypeId = 1, int statusId = 1, int clientId = 10, string team = "Service Desk", string summary = "Printer jammed") {
         var ticket = new JsonObject {
             ["id"] = id, ["summary"] = summary, ["details"] = "The printer on floor 2 is jammed.", ["tickettype_id"] = ticketTypeId,
@@ -87,6 +92,10 @@ internal sealed class FakeHalo : HttpMessageHandler {
         switch (method, segments) {
             case ("GET", ["api", "Agent", "me"]):
                 return AgentMeStatus is { } status ? new HttpResponseMessage(status) : Json(new JsonObject { ["id"] = ServiceAgentId, ["name"] = "Workflow" });
+            case ("GET", ["api", "Tickets"]): {
+                var rows = Tickets.Values.Select(t => (JsonNode)t.DeepClone());
+                return Json(new JsonObject { ["tickets"] = new JsonArray([.. rows]) });
+            }
             case ("GET", ["api", "Tickets", var id]):
                 return Tickets.TryGetValue(int.Parse(id, CultureInfo.InvariantCulture), out var ticket)
                     ? Json(ticket.DeepClone())
@@ -126,6 +135,16 @@ internal sealed class FakeHalo : HttpMessageHandler {
                 var values = Categories.TryGetValue(list, out var found) ? found : [];
                 return Json(new JsonArray([.. values.Select((v, i) => (JsonNode)new JsonObject { ["id"] = list * 100 + i, ["value"] = v, ["type_id"] = list })]));
             }
+            case ("GET", ["api", "Team"]):
+                return Json(new JsonArray([.. Teams.Select((t, i) => (JsonNode)new JsonObject { ["id"] = i + 1, ["name"] = t, ["inactive"] = false })]));
+            case ("GET", ["api", "KBArticle"]): {
+                var rows = KbArticles.Values.Select(a => (JsonNode)a.DeepClone());
+                return Json(new JsonObject { ["articles"] = new JsonArray([.. rows]) });
+            }
+            case ("GET", ["api", "KBArticle", var id]):
+                return KbArticles.TryGetValue(int.Parse(id, CultureInfo.InvariantCulture), out var article)
+                    ? Json(article.DeepClone())
+                    : new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("{}") };
             case ("GET", ["api", _]):
                 return Json(new JsonArray(new JsonObject { ["id"] = 1, ["name"] = "Value" }));
             default:
@@ -223,7 +242,7 @@ internal sealed class WorkflowKit : IDisposable {
         Events = (events ?? [3]).ToHashSet(),
         Conditions = conditions ?? new WorkflowConditions(),
         Prompt = "Suggest a category, priority and team for new tickets.",
-        AllowedTools = tools ?? [.. WorkflowTools.All.Select(t => t.Name)],
+        AllowedTools = tools ?? [.. WorkflowTools.All.Select(t => t.Name).Where(n => !WorkflowTools.KbTools.Contains(n, StringComparer.Ordinal))],
         MaxTokens = maxTokens,
         TimeoutSeconds = timeoutSeconds
     };

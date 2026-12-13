@@ -25,6 +25,7 @@ internal static class McpServerSetup {
     internal static IMcpServerBuilder AddMcpToolPolicies(this IMcpServerBuilder builder) =>
         builder.WithRequestFilters(filters => {
             filters.AddCallToolFilter(ToolAuditFilter);
+            filters.AddGetPromptFilter(PromptAccessFilter);
         });
 
     internal static void ConfigureHttpSessionInstructions(HttpServerTransportOptions options) {
@@ -120,6 +121,17 @@ internal static class McpServerSetup {
             }
         };
 
+    private static McpRequestFilter<GetPromptRequestParams, GetPromptResult> PromptAccessFilter =>
+        next => (context, cancellationToken) => {
+            var name = context.Params?.Name ?? "";
+            var services = context.Services ?? context.Server.Services
+                ?? throw new InvalidOperationException("MCP prompt request has no service provider.");
+            if (!HaloPsaMcpPrompts.IsAllowed(name, services.GetRequiredService<McpToolsets>())) {
+                throw new ModelContextProtocol.McpException($"Prompt '{name}' is not enabled on this deployment.");
+            }
+            return next(context, cancellationToken);
+        };
+
     private static CallToolResult ErrorResult(string text) =>
         new() { IsError = true, Content = [new TextContentBlock { Text = text }] };
 
@@ -136,17 +148,22 @@ internal static class McpServerSetup {
 
     private sealed class McpToolsetConfigurer(HaloPsaCacheOptions cacheOptions, McpToolsets toolsets) : IPostConfigureOptions<McpServerOptions> {
         public void PostConfigure(string? name, McpServerOptions options) {
-            if (options.ToolCollection is not { } tools) {
-                return;
+            if (options.ToolCollection is { } tools) {
+                var unmapped = tools.Select(t => t.ProtocolTool.Name).Where(n => !McpToolsets.Tools.ContainsKey(n)).ToList();
+                if (unmapped.Count > 0) {
+                    throw new InvalidOperationException($"MCP tools without a toolset: {string.Join(", ", unmapped)}.");
+                }
+                var hidden = tools.Where(t => !toolsets.IsAllowed(t.ProtocolTool.Name) ||
+                    (!cacheOptions.IsEnabled && t.ProtocolTool.Name == HaloPsaCacheObservation.ClearCacheToolName)).ToList();
+                foreach (var tool in hidden) {
+                    tools.Remove(tool);
+                }
             }
-            var unmapped = tools.Select(t => t.ProtocolTool.Name).Where(n => !McpToolsets.Tools.ContainsKey(n)).ToList();
-            if (unmapped.Count > 0) {
-                throw new InvalidOperationException($"MCP tools without a toolset: {string.Join(", ", unmapped)}.");
-            }
-            var hidden = tools.Where(t => !toolsets.IsAllowed(t.ProtocolTool.Name) ||
-                (!cacheOptions.IsEnabled && t.ProtocolTool.Name == HaloPsaCacheObservation.ClearCacheToolName)).ToList();
-            foreach (var tool in hidden) {
-                tools.Remove(tool);
+            if (options.PromptCollection is { } prompts) {
+                var hiddenPrompts = prompts.Where(p => !HaloPsaMcpPrompts.IsAllowed(p.ProtocolPrompt.Name, toolsets)).ToList();
+                foreach (var prompt in hiddenPrompts) {
+                    prompts.Remove(prompt);
+                }
             }
         }
     }

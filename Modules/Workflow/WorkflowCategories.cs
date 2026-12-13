@@ -4,12 +4,13 @@ using HaloPsaMcp.Modules.Mcp;
 
 namespace HaloPsaMcp.Modules.Workflow;
 
-/// <summary>Checks proposed category_N values against HaloPSA's category list N, reading each list at most once per run.</summary>
+/// <summary>Checks proposed category_N and team values against HaloPSA's reference lists, reading each list at most once per run.</summary>
 internal sealed class WorkflowCategories(WorkflowHalo halo) {
     internal const int MaxSuggestions = 5;
     internal const string Separator = ">";
 
     private readonly Dictionary<int, CategoryList> _lists = [];
+    private CategoryList? _teams;
 
     private sealed record CategoryList(IReadOnlyList<string>? Values, string? Error);
 
@@ -17,26 +18,81 @@ internal sealed class WorkflowCategories(WorkflowHalo halo) {
         ArgumentNullException.ThrowIfNull(changes);
         string?[] proposed = [changes.Category1, changes.Category2, changes.Category3, changes.Category4];
         var resolved = new string?[proposed.Length];
-        var problems = new List<string>();
+        var categoryProblems = new List<string>();
         foreach (var index in Enumerable.Range(0, proposed.Length).Where(i => proposed[i] is not null)) {
             var number = index + 1;
             var list = await ListAsync(number, cancellationToken).ConfigureAwait(false);
             var (value, problem) = Resolve(number, proposed[index]!, list);
             resolved[index] = value;
             if (problem is not null) {
-                problems.Add(problem);
+                categoryProblems.Add(problem);
             }
         }
-        if (problems.Count == 0) {
-            return (changes with { Category1 = resolved[0], Category2 = resolved[1], Category3 = resolved[2], Category4 = resolved[3] }, null);
+
+        string? resolvedTeam = null;
+        string? teamProblem = null;
+        if (changes.Team is { } proposedTeam) {
+            var teams = await TeamsAsync(cancellationToken).ConfigureAwait(false);
+            (resolvedTeam, teamProblem) = ResolveTeam(proposedTeam, teams);
         }
-        if (SplitHint(proposed, _lists.TryGetValue(1, out var first) ? first : null) is { } hint) {
-            problems.Add(hint);
+
+        if (categoryProblems.Count == 0 && teamProblem is null) {
+            return (changes with {
+                Category1 = resolved[0],
+                Category2 = resolved[1],
+                Category3 = resolved[2],
+                Category4 = resolved[3],
+                Team = resolvedTeam
+            }, null);
         }
-        problems.Add("Each category_N is a separate HaloPSA list; a nested category is one value 'Parent>Child' in one field. " +
-                     "Take values from list_lookups kind=category list=N, or leave the field out.");
+
+        var problems = new List<string>(categoryProblems);
+        if (categoryProblems.Count > 0) {
+            if (SplitHint(proposed, _lists.TryGetValue(1, out var first) ? first : null) is { } hint) {
+                problems.Add(hint);
+            }
+            problems.Add("Each category_N is a separate HaloPSA list; a nested category is one value 'Parent>Child' in one field. " +
+                         "Take values from list_lookups kind=category list=N, or leave the field out.");
+        }
+        if (teamProblem is not null) {
+            problems.Add(teamProblem);
+        }
         return (null, string.Join(" ", problems));
     }
+
+    private async Task<CategoryList> TeamsAsync(CancellationToken cancellationToken) {
+        if (_teams is { } cached) {
+            return cached;
+        }
+        try {
+            _teams = new CategoryList(await halo.RunReferenceAsync(c => HaloPsaMcpTools.TeamValuesAsync(c, cancellationToken), cancellationToken)
+                .ConfigureAwait(false), null);
+        } catch (HaloPsaApiException ex) {
+            var status = ex.StatusCode is { } code ? ((int)code).ToString(CultureInfo.InvariantCulture) : "error";
+            _teams = new CategoryList(null, status);
+        }
+        return _teams;
+    }
+
+    private static (string? Value, string? Problem) ResolveTeam(string proposed, CategoryList list) {
+        if (list.Values is not { } values) {
+            return (null, $"changes.team: HaloPSA's team list couldn't be read ({list.Error}), so '{proposed}' can't be checked; leave team out.");
+        }
+        if (values.Count == 0) {
+            return (null, "changes.team: HaloPSA has no active teams; leave team out.");
+        }
+        var key = CollapseSpaces(proposed);
+        if (values.FirstOrDefault(v => string.Equals(CollapseSpaces(v), key, StringComparison.OrdinalIgnoreCase)) is { } match) {
+            return (match, null);
+        }
+        var closest = Closest(proposed, values);
+        return (null, $"changes.team '{proposed}' isn't an active HaloPSA team." +
+                      (closest.Count > 0 ? $" Closest values: {string.Join(", ", closest.Select(v => $"'{v}'"))}." : "") +
+                      " Take values from list_lookups kind=team, or leave team out.");
+    }
+
+    private static string CollapseSpaces(string value) =>
+        string.Join(' ', value.Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
     private async Task<CategoryList> ListAsync(int number, CancellationToken cancellationToken) {
         if (_lists.TryGetValue(number, out var cached)) {
@@ -44,7 +100,7 @@ internal sealed class WorkflowCategories(WorkflowHalo halo) {
         }
         CategoryList list;
         try {
-            list = new CategoryList(await halo.RunAsync(c => HaloPsaMcpTools.CategoryValuesAsync(c, number, cancellationToken), cancellationToken)
+            list = new CategoryList(await halo.RunReferenceAsync(c => HaloPsaMcpTools.CategoryValuesAsync(c, number, cancellationToken), cancellationToken)
                 .ConfigureAwait(false), null);
         } catch (HaloPsaApiException ex) {
             var status = ex.StatusCode is { } code ? ((int)code).ToString(CultureInfo.InvariantCulture) : "error";

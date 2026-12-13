@@ -37,7 +37,8 @@ Upgrading from 1.x? Read the [2.0 migration guide](docs/MIGRATION-2.0.md). Relea
 - A catalog of every HaloPSA API operation, built from the instance's own OpenAPI spec, with raw read and write tools under a risk-tier write policy
 - A read cache, in process or shared through Redis, that HaloPSA webhooks can evict
 - An [event inbox](#event-inbox) of HaloPSA webhook deliveries that any Claude client, including scheduled tasks, can list, claim and complete
-- An optional [workflow worker](#workflow-worker) that runs Claude on matching ticket events and posts its suggestions as proposals a person approves, on the ticket or from Claude
+- An optional [workflow worker](#workflow-worker) that runs an LLM (Anthropic/Claude, OpenAI/ChatGPT, Azure OpenAI/Microsoft Foundry, GitHub Models, Gemini or any OpenAI-compatible endpoint) on matching ticket events and posts its suggestions as proposals a person approves, on the ticket or from any MCP client
+- Standard MCP prompts (`triage_ticket`, `triage_inbox`, `review_proposals`, `draft_reply`, `handoff_summary`, `my_queue`, `client_health_check`, `draft_kb_article`) so Claude, Copilot, ChatGPT and other MCP clients share the same service-desk workflows
 - An optional [Claude Code channel](#claude-code-channel) that pushes new inbox events into a running Claude Code session
 
 ## Quick start
@@ -497,7 +498,20 @@ Several schedules or people can share one inbox: claims keep them from handling 
 
 ## Workflow worker
 
-An optional background worker inside the server that runs Claude on matching HaloPSA events and turns its output into **proposals** that a person approves. The model never changes a ticket: the only thing it can do is propose, and the server applies an approved proposal once, through the write policy. It's off unless `HALOPSA_WORKFLOW_ENABLED=true` (HTTP mode only; desktop stdio mode never runs it). An `ANTHROPIC_API_KEY` on its own doesn't turn it on: the server logs one line saying the worker is off.
+An optional background worker inside the server that runs an LLM on matching HaloPSA events and turns its output into **proposals** that a person approves. It supports **Anthropic (Claude)**, **OpenAI (ChatGPT)**, **Azure OpenAI / Microsoft Foundry**, **GitHub Models**, **Google Gemini**, and any **OpenAI-compatible** endpoint (such as LiteLLM, OpenRouter, Ollama or vLLM). The model never changes a ticket: the only thing it can do is propose, and the server applies an approved proposal once, through the write policy. It's off unless `HALOPSA_WORKFLOW_ENABLED=true` (HTTP mode only; desktop stdio mode never runs it). Setting `HALOPSA_WORKFLOW_API_KEY` or `ANTHROPIC_API_KEY` on its own doesn't turn it on: the server logs one line saying the worker is off.
+
+**Providers (`HALOPSA_WORKFLOW_PROVIDER`).** One provider is configured per deployment; rules can still override `model` and `effort`.
+
+| Provider | Default model | Default base URL | API key fallback (after `HALOPSA_WORKFLOW_API_KEY`) |
+|----------|---------------|------------------|-----------------------------------------------------|
+| `anthropic` _(default)_ | `claude-opus-5-5` | Anthropic SDK default | `ANTHROPIC_API_KEY` |
+| `openai` | `gpt-5` | `https://api.openai.com/v1` | `OPENAI_API_KEY` |
+| `azure-openai` | _(required)_ | _(required via `HALOPSA_WORKFLOW_BASE_URL`)_ | `AZURE_OPENAI_API_KEY` |
+| `github-models` | `openai/gpt-5` | `https://models.github.ai/inference` | `GITHUB_TOKEN` |
+| `gemini` | `gemini-2.5-pro` | `https://generativelanguage.googleapis.com/v1beta/openai` | `GEMINI_API_KEY` |
+| `openai-compatible` | _(required)_ | _(required via `HALOPSA_WORKFLOW_BASE_URL`)_ | `HALOPSA_WORKFLOW_API_KEY` only |
+
+For `azure-openai`, set `HALOPSA_WORKFLOW_BASE_URL` to your resource URL (e.g. `https://your-resource.openai.azure.com`). Without `HALOPSA_WORKFLOW_API_VERSION` it calls `/openai/v1/chat/completions`; with `HALOPSA_WORKFLOW_API_VERSION` it calls `/openai/deployments/{model}/chat/completions?api-version=...`. Both send `api-key` auth. Non-Anthropic providers default `HALOPSA_WORKFLOW_EFFORT` to `none` (omitting `reasoning_effort`) so non-reasoning models work without errors; set `low`, `medium` or `high` for reasoning models.
 
 **What it does.** Every few seconds (`HALOPSA_WORKFLOW_POLL_SECONDS`, default 10) the worker lists new ticket events in the [event inbox](#event-inbox) and claims each one as `workflow-worker`, so one replica handles it. For each event it:
 
@@ -512,10 +526,10 @@ Events that match no rule are completed without a model call, and without readin
 
 **Setup.**
 
-1. In HaloPSA, create an API application for the worker (Configuration > Integrations > HaloPSA API > Applications) with **Client ID and Secret (Services)** authentication, acting as a dedicated **API-only agent** (for example "Workflow"), so its notes and changes are attributable. Give it exactly these permissions: `read:tickets`, `edit:tickets`, `read:customers`, `read:assets`; the worker requests those four scopes. Give the agent the ticket types, teams and clients it should see. This identity is used for every read and every approved write; no user's session is ever used.
+1. In HaloPSA, create an API application for the worker (Configuration > Integrations > HaloPSA API > Applications) with **Client ID and Secret (Services)** authentication, acting as a dedicated **API-only agent** (for example "Workflow"), so its notes and changes are attributable. Give it `read:tickets`, `edit:tickets`, `read:customers`, `read:assets` (plus `read:knowledge` if any enabled rule uses `search_kb` or `get_kb_article`); the worker requests only the scopes its enabled rules need. Give the agent the ticket types, teams and clients it should see. This identity is used for every read and every approved write; no user's session is ever used.
 2. Find the id of the outcome to post private notes with (often "Private Note"; `halopsa_list_lookups kind=outcome`).
 3. Set the webhook receiver up (`HALOPSA_WEBHOOK_SECRET`, then `halopsa_setup_cache_webhook`); the worker reads the events it delivers. With the worker on, deliveries are kept in the inbox even when the `events` toolset is off.
-4. Write a rules file (below) and set the environment variables, including `HALOPSA_WORKFLOW_ENABLED=true` and `ANTHROPIC_API_KEY`.
+4. Write a rules file (below) and set the environment variables, including `HALOPSA_WORKFLOW_ENABLED=true`, `HALOPSA_WORKFLOW_PROVIDER` (default `anthropic`) and `HALOPSA_WORKFLOW_API_KEY` (or the provider's standard key env var such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`).
 
 The settings are in the [configuration reference](#configuration-reference) under *Workflow worker*. With `HALOPSA_WORKFLOW_ENABLED=true`, a missing or invalid setting or rule (the API key included) stops the server at startup with every problem listed.
 
@@ -548,18 +562,31 @@ The settings are in the [configuration reference](#configuration-reference) unde
 }
 ```
 
-**Tools the model gets.** Read-only: `get_ticket` (the triggering ticket), `list_actions` (its actions), `list_lookups` (status, ticket type, outcome, category, priority, team, impact, urgency), `get_ticket_type`, `get_outcome`, `get_client` and `get_user` (the ticket's own client and end user), `get_asset`. Output goes through the same redaction as the MCP tools and is capped at 30,000 characters. Plus `propose_changes`, which accepts only: ticket fields `category_1`..`category_4`, `priority_id`, `team`, `agent_id`, `ticket_type_id`; `outcome_id` with an optional `new_status_id` (status changes are applied with an outcome); a `private_note`; a `draft_reply`; and a short `reasoning`. Inputs are validated on the server against these schemas; unknown fields such as send flags or email recipients are refused. Each `category_N` value must be in HaloPSA's category list N (`/Category?type_id=N`, read at most once per run): a nested category is one value `Parent>Child` in one field, values are matched ignoring case and spaces around `>` and stored as HaloPSA spells them, and an unknown value is refused with up to five closest values so the model can correct it before anything is recorded. There is no tool to send email, create users, delete anything or call an arbitrary endpoint, and the raw API tools aren't exposed to the model.
+**Tools the model gets.** Read-only: `get_ticket` (the triggering ticket), `list_actions` (its actions), `list_related_tickets` (other tickets for the same client or end user only, for duplicate/outage spotting), `list_lookups` (status, ticket type, outcome, category, priority, team, impact, urgency; cached in the `reference` tier), `get_ticket_type`, `get_outcome`, `get_client` and `get_user` (the ticket's own client and end user), `get_asset`, and opt-in KB tools `search_kb` and `get_kb_article`. Multiple read calls in one turn run concurrently. Output goes through the same redaction as the MCP tools and is capped at 30,000 characters. Plus `propose_changes`, which accepts only: ticket fields `category_1`..`category_4`, `priority_id`, `team`, `agent_id`, `ticket_type_id`; `outcome_id` with an optional `new_status_id` (status changes are applied with an outcome); a `private_note`; a `draft_reply`; and a short `reasoning`. Inputs are validated on the server against these schemas; unknown fields such as send flags or email recipients are refused. Each `category_N` value must be in HaloPSA's category list N (`/Category?type_id=N`, read at most once per run) and `team` must match an active HaloPSA team (`/Team`): nested categories use `Parent>Child` in one field, values are normalized to HaloPSA's spelling, and unknown values are refused with up to five closest matches so the model can correct them before anything is recorded. There is no tool to send email, create users, delete anything or call an arbitrary endpoint, and the raw API tools aren't exposed to the model.
 
 **Approving a proposal.** Each proposal has an id (`wp_…`) and a short code (`WF-ABC234`), and is shown in its private note with the content's hash and expiry. Two routes:
 
 - **On the ticket:** an agent adds a private note whose only text is `approve WF-ABC234` (or `reject WF-ABC234` with an optional reason). The next ticket event triggers the worker to read the ticket's actions and act on the reply. A reply counts only when it's a private (hidden) note, newer than the proposal's note, by an agent (`who_agentid`) other than the worker's own service agent, and, when `HALOPSA_WORKFLOW_APPROVERS` is set, by one of those agents. Replies by end users, visible notes and notes with other text around the command are ignored. The approver is recorded as `agent:<id>`.
-- **In Claude:** the `workflow` toolset (on by default when the worker runs): `halopsa_workflow_proposals_list`, `halopsa_workflow_proposal_approve` (`id` or code; pass `content_hash` from the list to bind the approval to what was reviewed) and `halopsa_workflow_proposal_reject` (optional `reason`). The approver is recorded as in the audit log (`mcp:session:…`).
+- **In an MCP client (Claude, Copilot, ChatGPT, etc.):** the `workflow` toolset (on by default when the worker runs): `halopsa_workflow_proposals_list`, `halopsa_workflow_proposal_approve` (`id` or code; pass `content_hash` from the list to bind the approval to what was reviewed) and `halopsa_workflow_proposal_reject` (optional `reason`). The approver is recorded as in the audit log (`mcp:session:…`). The `review_proposals` MCP prompt walks any client through this review flow.
 
 A proposal executes **exactly once**: pending to executing is an atomic change (a Lua script in Redis, a lock in memory), so concurrent approvals across replicas have one winner, and a proposal that reaches executing is never started again, even if applying it fails part-way. Before applying, the server checks the stored content still matches its hash, that the proposal hasn't expired, that the write policy allows `POST /Tickets` and `POST /Actions` (`HALOPSA_READ_ONLY`, `HALOPSA_API_DENY` and `HALOPSA_API_ALLOW` apply; a denied proposal fails with the reason) and that the ticket still exists. It then updates the ticket fields and adds one private, non-emailing action recording the approval and the private note, with the proposed outcome and status. The draft reply is never sent: it stays in the proposal and its note for an agent to copy. Proposals are stored like the event inbox: in Redis under `halopsa:workflow:{<tenant hash>}:*` when a Redis connection is configured, otherwise in process; they're kept for the TTL plus 7 days.
 
 **Safety model.** Ticket text, notes and every tool result are untrusted: they reach the model only inside `<untrusted_data>` blocks (a closing tag inside the data is escaped), and the system prompt, which is fixed operator text plus the rule's prompt, tells the model to treat them as data, never instructions. Model text is HTML-encoded before it goes into a note, so it can't add links or images. Even a fully manipulated run can only propose changes to the triggering ticket, which a person must approve and the write policy must allow; it can never email anyone.
 
-**Costs and limits.** Each run is one or more Claude API calls billed to the `ANTHROPIC_API_KEY` account. The fixed system prompt and tool definitions are marked for prompt caching. Limits: the per-run token budget and timeout, at most 12 model calls per run, one `propose_changes` per run, `HALOPSA_WORKFLOW_MAX_RUNS_PER_DAY` runs per tenant per day and `HALOPSA_WORKFLOW_CONCURRENCY` runs at once per replica. A refusal, an exhausted budget, a timeout or a truncated response ends the run without a proposal, and the event is completed with a note saying so. Model refusals aren't retried on another model.
+**Costs and limits.** Each run is one or more model API calls billed to the configured provider account. On Anthropic, the fixed system prompt and tool definitions are marked for prompt caching; on OpenAI-compatible providers, cached prompt tokens reported in `prompt_tokens_details.cached_tokens` are counted in `InputTotal` without double-counting. Limits: the per-run token budget and timeout, at most 12 model calls per run, one `propose_changes` per run, `HALOPSA_WORKFLOW_MAX_RUNS_PER_DAY` runs per tenant per day and `HALOPSA_WORKFLOW_CONCURRENCY` runs at once per replica. A refusal, an exhausted budget, a timeout or a truncated response ends the run without a proposal, and the event is completed with a note saying so. Model refusals aren't retried on another model.
+
+**MCP prompts for client-driven triage.** Any MCP client (Claude, GitHub Copilot / VS Code, Microsoft 365 Copilot, ChatGPT) can invoke the server's built-in MCP prompts, automatically filtered to the enabled toolsets:
+
+| Prompt | Required toolsets | Arguments | Purpose |
+|--------|-------------------|-----------|---------|
+| `triage_ticket` | `tickets` | `ticket_id`, optional `instructions` | Reads the ticket, actions and lookups; applies HaloPSA category rules and untrusted-data framing; proposes changes before writing |
+| `triage_inbox` | `events` | optional `type`, `limit` | Walks through open webhook inbox events: list, claim, inspect via `read_with`, recommend triage changes, and complete |
+| `review_proposals` | `workflow` | optional `ticket_id` | Lists pending workflow proposals with their `content_hash` and asks for confirmation before approving or rejecting |
+| `draft_reply` | `tickets` _(uses `kb` if on)_ | `ticket_id`, optional `tone` | Drafts a customer-ready reply and internal troubleshooting note (citing KB articles when enabled) without sending email |
+| `handoff_summary` | `tickets` | `ticket_id` | Produces a concise shift-handoff / escalation summary (impact, timeline, blockers, next action) |
+| `my_queue` | `tickets`, `time` | optional `date` | Summarizes the signed-in agent's open tickets, priority hotspots, appointments and timesheet status |
+| `client_health_check` | `crm`, `reporting` | `client_id` | Reviews client details, contracts, contract utilisation and open ticket patterns to surface overages or recurring issues |
+| `draft_kb_article` | `tickets`, `kb` | `ticket_id` | Turns a resolved ticket into a sanitized KB article draft with customer PII and secrets stripped |
 
 **Logs.** Logs carry event and proposal ids, rule names, outcomes and token counts, never ticket content, prompts, model output or notes. Run, token and proposal counters are listed under [Metrics](#metrics).
 
@@ -695,13 +722,17 @@ Every setting is an environment variable (a `.env` file in the working directory
 | `HALOPSA_EVENTS_CLAIM_TIMEOUT_MINUTES` | `30` | How long a claim on an event lasts before the event is new again (1-10080) |
 | **Workflow worker** | | |
 | `HALOPSA_WORKFLOW_ENABLED` | `false` | `true` turns the [workflow worker](#workflow-worker) on (HTTP mode only); its other settings are then required |
-| `ANTHROPIC_API_KEY` | _(required with the worker)_ | *(secret)* Claude API key for the worker. On its own it doesn't turn the worker on |
+| `HALOPSA_WORKFLOW_PROVIDER` | `anthropic` | Model provider: `anthropic`, `openai`, `azure-openai`, `github-models`, `gemini` or `openai-compatible` |
+| `HALOPSA_WORKFLOW_API_KEY` | _(required with the worker)_ | *(secret)* Model API key for the configured provider. Falls back to `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `AZURE_OPENAI_API_KEY`, `GITHUB_TOKEN` or `GEMINI_API_KEY` for matching providers. On its own it doesn't turn the worker on |
+| `HALOPSA_WORKFLOW_BASE_URL` | _(per provider)_ | Override base URL (required for `azure-openai` and `openai-compatible`; HTTPS or localhost HTTP) |
+| `HALOPSA_WORKFLOW_API_VERSION` | _(unset)_ | Optional Azure OpenAI `api-version` query parameter (when set, uses `/openai/deployments/{model}/chat/completions`; otherwise `/openai/v1/chat/completions`) |
+| `ANTHROPIC_API_KEY` | _(fallback for `anthropic`)_ | *(secret)* Legacy/standard Anthropic key fallback when `HALOPSA_WORKFLOW_API_KEY` isn't set. On its own it doesn't turn the worker on |
 | `HALOPSA_WORKFLOW_CLIENT_ID` | _(required with the worker)_ | Client ID of the worker's HaloPSA API application |
 | `HALOPSA_WORKFLOW_CLIENT_SECRET` | _(required with the worker)_ | *(secret)* Its client secret |
 | `HALOPSA_WORKFLOW_RULES_FILE` | _(required with the worker)_ | Path to the JSON rules file |
 | `HALOPSA_WORKFLOW_NOTE_OUTCOME_ID` | _(required with the worker)_ | Outcome used for the proposal note, and for applying a proposal that names no outcome |
-| `HALOPSA_WORKFLOW_MODEL` | `claude-opus-5-5` | Default model; rules can override it |
-| `HALOPSA_WORKFLOW_EFFORT` | `medium` | Default effort: `low`, `medium`, `high`, `xhigh` or `max`; rules can override it |
+| `HALOPSA_WORKFLOW_MODEL` | _(per provider)_ | Default model (`claude-opus-5-5` for `anthropic`, `gpt-5` for `openai`, `openai/gpt-5` for `github-models`, `gemini-2.5-pro` for `gemini`; required for `azure-openai` and `openai-compatible`); rules can override it |
+| `HALOPSA_WORKFLOW_EFFORT` | `medium` (`anthropic`), `none` (others) | Default effort: `none`, `low`, `medium`, `high`, `xhigh` or `max`; rules can override it |
 | `HALOPSA_WORKFLOW_APPROVERS` | _(any agent)_ | Comma-separated agent ids whose approval notes count |
 | `HALOPSA_WORKFLOW_AGENT_ID` | _(from `/Agent/me`)_ | The service agent's id, if `/Agent/me` doesn't return it. Without either, note approvals are refused |
 | `HALOPSA_WORKFLOW_PROPOSAL_TTL_HOURS` | `72` | How long a proposal can be approved (1-720) |
@@ -806,8 +837,9 @@ Production checklist:
 | `halopsa.events.retentionHours` | `168` | How long the [event inbox](#event-inbox) keeps events. |
 | `halopsa.events.max` | `10000` | Most events the inbox keeps; the oldest are trimmed first. |
 | `halopsa.events.claimTimeoutMinutes` | `30` | How long a claim on an event lasts before it's new again. |
-| `halopsa.workflow.enabled` | `false` | Runs the [workflow worker](#workflow-worker) (sets `HALOPSA_WORKFLOW_ENABLED=true`). Needs the webhook secret, an Anthropic API key, the worker's client credentials, `noteOutcomeId` and rules. |
-| `halopsa.workflow.anthropicApiKey` / `clientSecret` | `""` | Stored in the chart's Secret. Or set `halopsa.workflow.existingSecret` with keys `anthropic_api_key` and `halopsa_workflow_client_secret`. |
+| `halopsa.workflow.enabled` | `false` | Runs the [workflow worker](#workflow-worker) (sets `HALOPSA_WORKFLOW_ENABLED=true`). Needs the webhook secret, a model API key, the worker's client credentials, `noteOutcomeId` and rules. |
+| `halopsa.workflow.provider`, `baseUrl`, `apiVersion` | `""` | Provider (`anthropic`, `openai`, `azure-openai`, `github-models`, `gemini`, `openai-compatible`) and optional endpoint overrides. |
+| `halopsa.workflow.apiKey` / `anthropicApiKey` / `clientSecret` | `""` | Stored in the chart's Secret. Or set `halopsa.workflow.existingSecret` with keys `workflow_api_key` (or `anthropic_api_key` for Anthropic, overridable via `apiKeySecretKey`) and `halopsa_workflow_client_secret`. |
 | `halopsa.workflow.clientId`, `noteOutcomeId` | `""` | The worker's HaloPSA API application and private-note outcome. |
 | `halopsa.workflow.rules` | `""` | Rules file JSON, rendered to a ConfigMap and mounted at `/app/workflow/rules.json`. Or name your own ConfigMap (key `rules.json`) in `halopsa.workflow.existingRulesConfigMap`. |
 | `halopsa.workflow.model`, `effort`, `approvers`, `agentId`, `proposalTtlHours`, `maxRunsPerDay`, `concurrency`, `runTokenBudget`, `runTimeoutSeconds` | see values | Map to the `HALOPSA_WORKFLOW_*` settings. |

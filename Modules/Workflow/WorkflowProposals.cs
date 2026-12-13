@@ -133,19 +133,25 @@ internal interface IWorkflowStore {
 }
 
 internal sealed class MemoryWorkflowStore(TimeProvider clock) : IWorkflowStore {
+    internal static readonly TimeSpan RetentionAfterExpiry = TimeSpan.FromDays(7);
+    internal static readonly TimeSpan RunMarkerLifetime = TimeSpan.FromDays(8);
+    private const int DayRetentionDays = 7;
+
     private readonly Lock _gate = new();
     private readonly Dictionary<string, TenantState> _tenants = new(StringComparer.Ordinal);
 
     private sealed class TenantState {
         public Dictionary<string, WorkflowProposal> Proposals { get; } = new(StringComparer.Ordinal);
-        public HashSet<string> Runs { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, DateTimeOffset> Runs { get; } = new(StringComparer.Ordinal);
         public Dictionary<DateOnly, int> Days { get; } = [];
     }
 
     public Task<WorkflowProposal> CreateAsync(string tenant, WorkflowProposal proposal, CancellationToken cancellationToken) {
         ArgumentNullException.ThrowIfNull(proposal);
+        var now = clock.GetUtcNow();
         lock (_gate) {
             var state = Tenant(tenant);
+            Prune(state, now);
             if (state.Proposals.Values.FirstOrDefault(p => p.EventId == proposal.EventId) is { } existing) {
                 return Task.FromResult(existing);
             }
@@ -225,20 +231,48 @@ internal sealed class MemoryWorkflowStore(TimeProvider clock) : IWorkflowStore {
     }
 
     public Task<bool> TryStartRunAsync(string tenant, string eventId, CancellationToken cancellationToken) {
+        var now = clock.GetUtcNow();
         lock (_gate) {
-            return Task.FromResult(Tenant(tenant).Runs.Add(eventId));
+            var state = Tenant(tenant);
+            Prune(state, now);
+            return Task.FromResult(state.Runs.TryAdd(eventId, now));
         }
     }
 
     public Task<bool> TryConsumeDailyRunAsync(string tenant, DateOnly day, int max, CancellationToken cancellationToken) {
+        var now = clock.GetUtcNow();
         lock (_gate) {
-            var days = Tenant(tenant).Days;
+            var state = Tenant(tenant);
+            Prune(state, now);
+            var days = state.Days;
             var used = days.GetValueOrDefault(day);
             if (used >= max) {
                 return Task.FromResult(false);
             }
             days[day] = used + 1;
             return Task.FromResult(true);
+        }
+    }
+
+    private static void Prune(TenantState state, DateTimeOffset now) {
+        var staleProposals = state.Proposals
+            .Where(kv => (kv.Value.DecidedAt ?? kv.Value.ExpiresAt) + RetentionAfterExpiry <= now)
+            .Select(kv => kv.Key)
+            .ToList();
+        foreach (var id in staleProposals) {
+            state.Proposals.Remove(id);
+        }
+        var staleRuns = state.Runs
+            .Where(kv => kv.Value + RunMarkerLifetime <= now)
+            .Select(kv => kv.Key)
+            .ToList();
+        foreach (var run in staleRuns) {
+            state.Runs.Remove(run);
+        }
+        var cutoffDay = DateOnly.FromDateTime(now.UtcDateTime).AddDays(-DayRetentionDays);
+        var staleDays = state.Days.Keys.Where(d => d < cutoffDay).ToList();
+        foreach (var day in staleDays) {
+            state.Days.Remove(day);
         }
     }
 

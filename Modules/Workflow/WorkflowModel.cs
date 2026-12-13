@@ -27,6 +27,14 @@ internal sealed record WorkflowModelRequest(
 
 internal sealed record WorkflowModelResponse(string StopReason, IReadOnlyList<WorkflowToolCall> ToolCalls, object AssistantContent, WorkflowUsage Usage);
 
+internal sealed class WorkflowModelException : Exception {
+    public WorkflowModelException() { }
+
+    public WorkflowModelException(string message) : base(message) { }
+
+    public WorkflowModelException(string message, Exception innerException) : base(message, innerException) { }
+}
+
 internal interface IWorkflowModelClient {
     Task<WorkflowModelResponse> CreateAsync(WorkflowModelRequest request, CancellationToken cancellationToken);
 }
@@ -34,20 +42,22 @@ internal interface IWorkflowModelClient {
 internal sealed class AnthropicWorkflowModelClient(AnthropicClient client) : IWorkflowModelClient {
     public async Task<WorkflowModelResponse> CreateAsync(WorkflowModelRequest request, CancellationToken cancellationToken) {
         ArgumentNullException.ThrowIfNull(request);
+        var toolList = request.Tools.Select((t, index) => (ToolUnion)new Tool {
+            Name = t.Name,
+            Description = t.Description,
+            CacheControl = index == request.Tools.Count - 1 ? new CacheControlEphemeral() : null,
+            InputSchema = new InputSchema {
+                Properties = t.Properties().ToDictionary(p => p.Key, p => JsonSerializer.SerializeToElement(p.Value), StringComparer.Ordinal),
+                Required = [.. t.RequiredFields]
+            }
+        }).ToList();
         var parameters = new MessageCreateParams {
             Model = request.Model,
             MaxTokens = request.MaxTokens,
             System = new List<TextBlockParam> { new() { Text = request.System, CacheControl = new CacheControlEphemeral() } },
-            Tools = [.. request.Tools.Select(t => (ToolUnion)new Tool {
-                Name = t.Name,
-                Description = t.Description,
-                InputSchema = new InputSchema {
-                    Properties = t.Properties().ToDictionary(p => p.Key, p => JsonSerializer.SerializeToElement(p.Value), StringComparer.Ordinal),
-                    Required = [.. t.RequiredFields]
-                }
-            })],
+            Tools = toolList,
             Messages = [.. request.Messages.Select(ToParam)],
-            OutputConfig = new OutputConfig { Effort = ToEffort(request.Effort) }
+            OutputConfig = request.Effort == WorkflowOptions.NoEffort ? null : new OutputConfig { Effort = ToEffort(request.Effort) }
         };
         var message = await client.Messages.Create(parameters, cancellationToken).ConfigureAwait(false);
         var calls = message.Content

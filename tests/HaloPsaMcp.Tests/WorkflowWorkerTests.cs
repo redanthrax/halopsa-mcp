@@ -3,6 +3,9 @@ using System.Text.Json.Nodes;
 using HaloPsaMcp.Modules.HaloPsa.Events;
 using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.Workflow;
+using HaloPsaMcp.Tests.TestDoubles;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace HaloPsaMcp.Tests;
@@ -432,6 +435,49 @@ public sealed class WorkflowApprovalTests {
         Assert.Equal(ExecutionOutcome.AlreadyDecided, approve.Outcome);
         Assert.Equal(ExecutionOutcome.AlreadyDecided, reject.Outcome);
         Assert.Empty(kit.Halo.Posts("/api/Tickets"));
+    }
+
+    [Fact]
+    public async Task Expiry_sweeps_are_throttled_between_frequent_polls() {
+        using var kit = WorkflowKit.Create();
+        var proposal = await kit.ProposeAsync(42);
+
+        // First poll runs an expiry sweep at T0.
+        await kit.Worker.PollOnceAsync(CancellationToken.None);
+        // Advance just past proposal TTL (72h) minus 30s, then sweep; then advance 35s (< 1 min throttle).
+        kit.Clock.Advance(TimeSpan.FromHours(72) - TimeSpan.FromSeconds(30));
+        await kit.Worker.PollOnceAsync(CancellationToken.None);
+        Assert.Equal(0, kit.Metrics.ProposalsExpired);
+
+        kit.Clock.Advance(TimeSpan.FromSeconds(35));
+        await kit.Worker.PollOnceAsync(CancellationToken.None);
+        Assert.Equal(0, kit.Metrics.ProposalsExpired);
+
+        // Once a full minute passes since the last sweep, expiry runs.
+        kit.Clock.Advance(TimeSpan.FromSeconds(30));
+        await kit.Worker.PollOnceAsync(CancellationToken.None);
+        Assert.Equal(1, kit.Metrics.ProposalsExpired);
+        Assert.Equal(ProposalStatus.Expired, (await kit.Store.GetAsync(WorkflowKit.Tenant, proposal.Id, CancellationToken.None))!.Status);
+    }
+
+    [Fact]
+    public async Task WorkflowHalo_caches_reference_lookups_while_keeping_ticket_reads_uncached() {
+        using var kit = WorkflowKit.Create();
+        kit.Halo.AddTicket(42);
+        var cache = new HaloPsaMcp.Modules.HaloPsa.Caching.HaloPsaReadCache(
+            HaloPsaReadCacheTests.Options("reference,entity,list"), NullLoggerFactory.Instance);
+        var http = new SingleHttpClientFactory(new HttpClient(kit.Halo));
+        using var tokens = new WorkflowTokenProvider(WorkflowKit.Config, kit.Options, http,
+            kit.Clock, kit.Logs.CreateLogger<WorkflowTokenProvider>());
+        var halo = new WorkflowHalo(WorkflowKit.Config, kit.Options, tokens, http, kit.Logs, cache);
+
+        await halo.RunReferenceAsync(c => HaloPsaMcp.Modules.Mcp.HaloPsaMcpTools.TeamValuesAsync(c, CancellationToken.None), CancellationToken.None);
+        await halo.RunReferenceAsync(c => HaloPsaMcp.Modules.Mcp.HaloPsaMcpTools.TeamValuesAsync(c, CancellationToken.None), CancellationToken.None);
+        await halo.TicketAsync(42, CancellationToken.None);
+        await halo.TicketAsync(42, CancellationToken.None);
+
+        Assert.Equal(1, kit.Halo.Requests.Count(r => r.Path == "/api/Team"));
+        Assert.Equal(2, kit.Halo.Requests.Count(r => r.Path == "/api/Tickets/42"));
     }
 
     private sealed class TamperingStore(IWorkflowStore inner) : IWorkflowStore {

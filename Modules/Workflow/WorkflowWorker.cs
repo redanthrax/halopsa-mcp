@@ -18,7 +18,7 @@ internal sealed class WorkflowEventProcessor(
         string note;
         try {
             note = await HandleAsync(entry, cancellationToken).ConfigureAwait(false);
-        } catch (Exception ex) when (ex is HttpRequestException or AnthropicException or InvalidOperationException or System.Text.Json.JsonException) {
+        } catch (Exception ex) when (ex is HttpRequestException or AnthropicException or WorkflowModelException or InvalidOperationException or System.Text.Json.JsonException) {
             metrics.RunFailed();
             logger.WorkflowEventFailed(entry.Id, ex.GetType().Name);
             note = "failed: " + ex.GetType().Name;
@@ -93,8 +93,11 @@ internal sealed class WorkflowEventProcessor(
 internal sealed class WorkflowWorker(
     IEventInbox inbox, IWorkflowStore store, WorkflowHalo halo, WorkflowEventProcessor processor, WorkflowOptions options,
     WorkflowMetrics metrics, TimeProvider clock, ILogger<WorkflowWorker> logger) : BackgroundService {
+    internal static readonly TimeSpan ExpirySweepInterval = TimeSpan.FromMinutes(1);
+    private DateTimeOffset _lastExpirySweep = DateTimeOffset.MinValue;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken) {
-        logger.WorkflowWorkerStarted(options.Rules.Count(r => r.Enabled), options.Model, options.Concurrency, options.MaxRunsPerDay);
+        logger.WorkflowWorkerStarted(options.Rules.Count(r => r.Enabled), options.Provider, options.Model, options.Concurrency, options.MaxRunsPerDay);
         while (!stoppingToken.IsCancellationRequested) {
             try {
                 await PollOnceAsync(stoppingToken).ConfigureAwait(false);
@@ -111,7 +114,11 @@ internal sealed class WorkflowWorker(
     }
 
     internal async Task<int> PollOnceAsync(CancellationToken cancellationToken) {
-        await ExpireAsync(cancellationToken).ConfigureAwait(false);
+        var now = clock.GetUtcNow();
+        if (now - _lastExpirySweep >= ExpirySweepInterval) {
+            await ExpireAsync(cancellationToken).ConfigureAwait(false);
+            _lastExpirySweep = now;
+        }
         var page = await inbox.ListAsync(halo.Tenant,
             new EventQuery(null, "ticket", new HashSet<EventStatus> { EventStatus.New }, 50), cancellationToken).ConfigureAwait(false);
         using var gate = new SemaphoreSlim(options.Concurrency);
@@ -203,8 +210,8 @@ internal sealed class WorkflowMetrics {
 /// <summary>Workflow logs carry ids, counts and outcome names only: never ticket content, prompts, model output or notes.</summary>
 internal static partial class WorkflowLog {
     [LoggerMessage(EventId = 1700, Level = LogLevel.Information,
-        Message = "Workflow worker started | rules={Rules} model={Model} concurrency={Concurrency} maxRunsPerDay={MaxRunsPerDay}")]
-    public static partial void WorkflowWorkerStarted(this ILogger logger, int rules, string model, int concurrency, int maxRunsPerDay);
+        Message = "Workflow worker started | rules={Rules} provider={Provider} model={Model} concurrency={Concurrency} maxRunsPerDay={MaxRunsPerDay}")]
+    public static partial void WorkflowWorkerStarted(this ILogger logger, int rules, string provider, string model, int concurrency, int maxRunsPerDay);
 
     [LoggerMessage(EventId = 1701, Level = LogLevel.Warning, Message = "Workflow poll failed | error={Error}")]
     public static partial void WorkflowPollFailed(this ILogger logger, string error);

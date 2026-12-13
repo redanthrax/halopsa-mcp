@@ -31,12 +31,27 @@ internal sealed class WorkflowModuleRegistrar : IModuleRegistrar {
         services.AddSingleton(sp => new WorkflowHalo(
             sp.GetRequiredService<HaloPsaConfig>(), options, sp.GetRequiredService<WorkflowTokenProvider>(),
             sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<ILoggerFactory>(), sp.GetService<HaloPsaReadCache>()));
-        services.AddSingleton(_ => new AnthropicClient {
-            ApiKey = options.ApiKey,
-            MaxRetries = 2,
-            Timeout = TimeSpan.FromMinutes(5)
-        });
-        services.AddSingleton<IWorkflowModelClient>(sp => new AnthropicWorkflowModelClient(sp.GetRequiredService<AnthropicClient>()));
+        if (options.Provider == WorkflowOptions.AnthropicProvider) {
+            services.AddSingleton(_ => options.BaseUrl is { Length: > 0 } baseUrl
+                ? new AnthropicClient {
+                    ApiKey = options.ApiKey,
+                    BaseUrl = baseUrl,
+                    MaxRetries = 2,
+                    Timeout = TimeSpan.FromMinutes(5)
+                }
+                : new AnthropicClient {
+                    ApiKey = options.ApiKey,
+                    MaxRetries = 2,
+                    Timeout = TimeSpan.FromMinutes(5)
+                });
+            services.AddSingleton<IWorkflowModelClient>(sp => new AnthropicWorkflowModelClient(sp.GetRequiredService<AnthropicClient>()));
+        } else {
+            services.AddHttpClient(OpenAiWorkflowModelClient.HttpClientName, client => {
+                client.Timeout = TimeSpan.FromMinutes(5);
+            });
+            services.AddSingleton<IWorkflowModelClient>(sp => new OpenAiWorkflowModelClient(
+                sp.GetRequiredService<IHttpClientFactory>(), options, Clock(sp)));
+        }
         services.AddSingleton(sp => new WorkflowPolicy(sp.GetRequiredService<ApiPolicy>(), sp.GetRequiredService<ApiCatalogService>()));
         services.AddSingleton(sp => new WorkflowAgent(
             sp.GetRequiredService<IWorkflowModelClient>(), sp.GetRequiredService<WorkflowHalo>(), options, sp.GetRequiredService<ILogger<WorkflowAgent>>()));

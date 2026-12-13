@@ -20,8 +20,8 @@ internal static class HttpHost {
         Log.Information("OAuth login: http://localhost:{Port}/login", appConfig.HttpPort);
         Log.Information("MCP endpoint: http://localhost:{Port}/mcp", appConfig.HttpPort);
         if (WorkflowOptions.ApiKeyWithoutOptIn) {
-            Log.Information("{ApiKeyEnv} is set but {EnabledEnv} isn't true, so the workflow worker is off",
-                WorkflowOptions.ApiKeyEnv, WorkflowOptions.EnabledEnv);
+            Log.Information("A workflow model API key is set but {EnabledEnv} isn't true, so the workflow worker is off",
+                WorkflowOptions.EnabledEnv);
         }
 
         await app.RunAsync().ConfigureAwait(false);

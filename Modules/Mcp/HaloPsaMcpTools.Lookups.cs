@@ -157,6 +157,17 @@ internal partial class HaloPsaMcpTools {
             .Distinct(StringComparer.Ordinal)];
     }
 
+    internal static async Task<IReadOnlyList<string>> TeamValuesAsync(HaloPsaClient client, CancellationToken cancellationToken) {
+        var spec = LookupKinds["team"];
+        var data = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, spec.Endpoint, [], [spec.Tag!], cancellationToken)
+            .ConfigureAwait(false);
+        return [.. HaloPsaJson.Rows(data)
+            .Where(r => HaloPsaJson.Bool(r, "inactive") != true && HaloPsaJson.Bool(r, "disabled") != true)
+            .Select(r => Blank(HaloPsaJson.String(r, "name")))
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)];
+    }
+
     internal static async Task<string> RenderTicketTypeAsync(HaloPsaClient client, int id, CancellationToken cancellationToken) {
         var type = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Reference, $"/api/TicketType/{id}",
             new Dictionary<string, string> { ["includedetails"] = "true", ["isnewticket"] = "true" }, [HaloPsaCacheTags.RequestType(id)],

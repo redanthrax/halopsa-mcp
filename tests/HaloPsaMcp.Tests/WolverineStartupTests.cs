@@ -42,7 +42,7 @@ public sealed class WolverineStartupTests : IDisposable {
             using var host = builder.Build();
             await host.StartAsync();
             try {
-                var bus = host.Services.GetRequiredService<IMessageBus>();
+                var bus = host.MessageBus();
 
                 await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                     bus.InvokeAsync<ListAgentsResult>(new ListAgentsQuery()));
@@ -81,7 +81,7 @@ public sealed class WolverineStartupTests : IDisposable {
             try {
                 await host.Services.GetRequiredService<ITokenStore>().CreateSessionAsync(
                     "halo_access_desktop", "halo_refresh_desktop", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds());
-                var bus = host.Services.GetRequiredService<IMessageBus>();
+                var bus = host.MessageBus();
                 using var observation = HaloPsaCacheObservation.Begin();
 
                 await bus.InvokeAsync<ListAgentsResult>(new ListAgentsQuery());

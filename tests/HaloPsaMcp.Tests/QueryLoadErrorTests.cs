@@ -122,7 +122,7 @@ public sealed class QueryLoadErrorTests : IDisposable {
                     "halo_access_desktop", "halo_refresh_desktop", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds());
                 return await HaloPsaMcpTools.HalopsaQuery(
                     config,
-                    host.Services.GetRequiredService<IMessageBus>(),
+                    host.MessageBus(),
                     host.Services.GetRequiredService<SchemaCatalogService>(),
                     sql);
             } finally {

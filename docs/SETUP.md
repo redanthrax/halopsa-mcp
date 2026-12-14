@@ -8,6 +8,7 @@ One binary/container image runs in all three deployment modes; only environment 
 | **[Docker (HTTP)](#docker-http)** | Self-hosted single host or team server | `docker compose up -d` or `docker run ... --http` | Streamable HTTP on `:3000` | DCR gated or redirect-allowlisted; reverse proxy for TLS |
 | **[Kubernetes (Helm)](#kubernetes-helm)** | Multi-user, HA, internet-exposed production | `helm upgrade --install` (`helm/halopsa-mcp/`) | Streamable HTTP behind ingress + TLS | DCR gated, Redis HA, NetworkPolicy, HSTS, read-only rootfs |
 
+- Looking for hands-on walkthroughs of Ticket Playbooks, Open Backbone, Workflow Worker, and daily tech prompts? See **[Hero Capabilities Usage Guide](USAGE-GUIDE.md)**.
 - Looking for all MCP tools, prompts, resources, and write-policy details? See **[Complete MCP Surface](MCP-SURFACE.md)**.
 - Looking for external skill runners, CloudEvents 1.0, and headless auth? See **[Open Interop Spec](INTEROP-SPEC.md)**.
 - Upgrading from 1.x? See **[2.0 Migration Guide](MIGRATION-2.0.md)**.

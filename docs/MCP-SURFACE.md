@@ -2,6 +2,7 @@
 
 This document is the complete reference for every MCP capability exposed by **HaloPSA MCP Server**: all tools and toolsets, HaloPSA write semantics, the instance-derived OpenAPI catalog and risk-tier write policy, MCP prompts, resources & URI templates, completions, subscriptions, progress/elicitation, and protocol limits.
 
+- Looking for hands-on walkthroughs of the hero capabilities? See **[Hero Capabilities Usage Guide](USAGE-GUIDE.md)**.
 - Looking for deployment & environment setup? See **[Setup & Deployment Guide](SETUP.md)** (Local, Docker, Kubernetes).
 - Looking for outbound triggers, CloudEvents 1.0, and headless `client_credentials`? See **[Open Interop Spec](INTEROP-SPEC.md)**.
 

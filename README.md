@@ -44,6 +44,7 @@ Upgrading from 1.x? Read the [2.0 migration guide](docs/MIGRATION-2.0.md). Relea
 
 | Guide | What's inside |
 |-------|---------------|
+| **[Hero Capabilities Usage Guide](docs/USAGE-GUIDE.md)** | Practical day-to-day walkthroughs for Ticket Playbooks (auto-learning, shared mailbox SOPs, quarantine release investigations, dispatch/scheduling), Open Backbone triggers & runners, multi-provider proposals, and daily MCP workflows |
 | **[Setup & Deployment Guide](docs/SETUP.md)** | HaloPSA API app registration, **[Local (stdio)](docs/SETUP.md#local-stdio)** (WSL, macOS, Windows), **[Docker (HTTP)](docs/SETUP.md#docker-http)** (including Postgres + Redis Compose stack), **[Kubernetes (Helm)](docs/SETUP.md#kubernetes-helm)**, full configuration reference, and troubleshooting |
 | **[Complete MCP Surface](docs/MCP-SURFACE.md)** | All tools & toolsets (`core`, `api`, `tickets`, `crm`, `assets`, `time`, `kb`, `reporting`, `sales`, `billing`, `events`, `workflow`, `triggers`, `playbooks`), HaloPSA write semantics, Raw API catalog & risk-tier write policy, MCP prompts, resources/templates, completions, subscriptions, elicitation, and protocol limits |
 | **[Open Interop Spec](docs/INTEROP-SPEC.md)** | Outbound event, 5-field cron & `on_demand` CloudEvents 1.0 trigger schemas, HMAC verification, headless OAuth 2.1 `client_credentials`, and standalone proposals |

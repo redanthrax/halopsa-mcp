@@ -26,6 +26,7 @@ internal static class McpServerSetup {
         builder.WithRequestFilters(filters => {
             filters.AddCallToolFilter(ToolAuditFilter);
             filters.AddGetPromptFilter(PromptAccessFilter);
+            filters.AddReadResourceFilter(ResourceAccessFilter);
         });
 
     internal static void ConfigureHttpSessionInstructions(HttpServerTransportOptions options) {
@@ -132,6 +133,17 @@ internal static class McpServerSetup {
             return next(context, cancellationToken);
         };
 
+    private static McpRequestFilter<ReadResourceRequestParams, ReadResourceResult> ResourceAccessFilter =>
+        next => (context, cancellationToken) => {
+            var uri = context.Params?.Uri ?? "";
+            var services = context.Services ?? context.Server.Services
+                ?? throw new InvalidOperationException("MCP resource request has no service provider.");
+            if (!HaloPsaMcpResources.IsUriAllowed(uri, services.GetRequiredService<McpToolsets>())) {
+                throw new ModelContextProtocol.McpException($"Resource '{uri}' is not enabled on this deployment.");
+            }
+            return next(context, cancellationToken);
+        };
+
     private static CallToolResult ErrorResult(string text) =>
         new() { IsError = true, Content = [new TextContentBlock { Text = text }] };
 
@@ -163,6 +175,14 @@ internal static class McpServerSetup {
                 var hiddenPrompts = prompts.Where(p => !HaloPsaMcpPrompts.IsAllowed(p.ProtocolPrompt.Name, toolsets)).ToList();
                 foreach (var prompt in hiddenPrompts) {
                     prompts.Remove(prompt);
+                }
+            }
+            if (options.ResourceCollection is { } resources) {
+                var hiddenResources = resources
+                    .Where(r => !HaloPsaMcpResources.IsNameAllowed(r.ProtocolResource?.Name ?? r.ProtocolResourceTemplate?.Name, toolsets))
+                    .ToList();
+                foreach (var resource in hiddenResources) {
+                    resources.Remove(resource);
                 }
             }
         }

@@ -6,6 +6,7 @@ using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
+using ModelContextProtocol;
 using ModelContextProtocol.Server;
 
 namespace HaloPsaMcp.Modules.Mcp;
@@ -130,6 +131,7 @@ internal partial class HaloPsaMcpTools {
         AppConfig appConfig,
         ApiPolicy policy,
         [Description("Apply the change. Omit or false to preview only.")] bool confirm = false,
+        McpServer? server = null,
         CancellationToken cancellationToken = default) {
         if (confirm && policy.Options.ReadOnly) {
             throw new ToolInputException($"the server is read-only ({ApiPolicyOptions.ReadOnlyEnv}=true), so the webhook can only be previewed.");
@@ -138,8 +140,35 @@ internal partial class HaloPsaMcpTools {
         if (client == null) {
             return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
         }
-        return JsonSerializer.Serialize(
-            await CacheWebhookSetup.SetupAsync(client, appConfig, confirm, cancellationToken).ConfigureAwait(false), IndentedJsonOptions);
+        var preview = await CacheWebhookSetup.SetupAsync(client, appConfig, confirm, cancellationToken).ConfigureAwait(false);
+        var previewJson = JsonSerializer.Serialize(preview, IndentedJsonOptions);
+        if (!confirm && !policy.Options.ReadOnly && TryDescribeWebhookAction(previewJson, out var promptMessage)) {
+            var outcome = await McpInteractions.TryConfirmAsync(server, promptMessage, cancellationToken).ConfigureAwait(false);
+            if (outcome == ElicitationOutcome.Confirmed) {
+                var applied = await CacheWebhookSetup.SetupAsync(client, appConfig, confirm: true, cancellationToken).ConfigureAwait(false);
+                return JsonSerializer.Serialize(applied, IndentedJsonOptions);
+            }
+        }
+        return previewJson;
+    }
+
+    private static bool TryDescribeWebhookAction(string previewJson, out string message) {
+        message = "";
+        using var doc = JsonDocument.Parse(previewJson);
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("action", out var actionEl)
+            || actionEl.ValueKind != JsonValueKind.String
+            || actionEl.GetString() is not ("create" or "update") and var _) {
+            return false;
+        }
+        var action = actionEl.GetString()!;
+        var target = root.TryGetProperty("webhook", out var wh) && wh.ValueKind == JsonValueKind.Object
+            && wh.TryGetProperty("url", out var urlEl) && urlEl.ValueKind == JsonValueKind.String
+            ? urlEl.GetString()
+            : "this server";
+        message = $"Apply HaloPSA cache webhook {action} targeting {target}?";
+        return true;
     }
 
     [McpServerTool(Name = HaloPsaCacheObservation.ClearCacheToolName, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
@@ -172,12 +201,13 @@ internal partial class HaloPsaMcpTools {
         ITokenStore? tokenStorage,
         HaloPsaClientFactory clientFactory,
         [Description("Also probe HaloPSA endpoints to see which permissions the token really has")] bool probe_permissions = false,
+        IProgress<ProgressNotificationValue>? progress = null,
         CancellationToken cancellationToken = default) {
         var identity = await TokenIdentityAsync(appConfig, httpContextAccessor, tokenStorage, cancellationToken).ConfigureAwait(false);
         if (!probe_permissions || identity is null) {
             return identity ?? HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
         }
-        var probes = await ProbePermissionsAsync(clientFactory, httpContextAccessor, appConfig, cancellationToken).ConfigureAwait(false);
+        var probes = await ProbePermissionsAsync(clientFactory, httpContextAccessor, appConfig, progress, cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Serialize(new {
             identity = JsonElement.Parse(identity),
             permissions = JsonElement.Parse(probes)
@@ -256,14 +286,21 @@ internal partial class HaloPsaMcpTools {
         HaloPsaClientFactory clientFactory,
         IHttpContextAccessor? httpContextAccessor,
         AppConfig appConfig,
+        IProgress<ProgressNotificationValue>? progress,
         CancellationToken cancellationToken) {
         var client = await clientFactory.CreateClientAsync(GetContext(httpContextAccessor), cancellationToken).ConfigureAwait(false);
         if (client == null) {
             return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
         }
 
+        var totalSteps = PermissionProbes.Length + 1;
+        var completed = 0;
+        McpInteractions.ReportProgress(progress, 0, totalSteps, "Probing HaloPSA endpoint permissions...");
+
         var readResults = await Task.WhenAll(PermissionProbes.Select(async p => {
             var status = await client.ProbeAsync(p.Endpoint, cancellationToken).ConfigureAwait(false);
+            var done = Interlocked.Increment(ref completed);
+            McpInteractions.ReportProgress(progress, done, totalSteps, $"Probed {p.Label}");
             return new {
                 capability = p.Label,
                 endpoint = p.Endpoint,
@@ -278,6 +315,7 @@ internal partial class HaloPsaMcpTools {
             "/api/Report",
             new object[] { new { _loadreportonly = true, sql = "SELECT 1 WHERE 1=0" } },
             cancellationToken).ConfigureAwait(false);
+        McpInteractions.ReportProgress(progress, totalSteps, totalSteps, "Finished probing HaloPSA permissions");
 
         var writeResults = new[] {
             new {

@@ -7,6 +7,7 @@ using HaloPsaMcp.Modules.HaloPsa.Commands.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Handlers.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Typed;
+using HaloPsaMcp.Modules.Mcp;
 
 namespace HaloPsaMcp.Modules.Workflow;
 
@@ -15,7 +16,7 @@ internal sealed record ProposalResult(WorkflowProposal? Proposal, string? Refusa
 /// <summary>The proposal note is the only thing the worker writes without an approval.</summary>
 internal sealed class WorkflowProposer(
     IWorkflowStore store, WorkflowHalo halo, WorkflowPolicy policy, WorkflowOptions options, WorkflowMetrics metrics, TimeProvider clock,
-    ILogger<WorkflowProposer> logger) {
+    ILogger<WorkflowProposer> logger, IMcpResourceNotifier? notifier = null) {
     public async Task<ProposalResult> CreateAsync(WorkflowRunContext context, WorkflowRunResult run, CancellationToken cancellationToken) {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(run);
@@ -48,6 +49,10 @@ internal sealed class WorkflowProposer(
         }
         if (created.NoteActionId is null) {
             await PostNoteAsync(created, cancellationToken).ConfigureAwait(false);
+        }
+        if (notifier is not null) {
+            await notifier.NotifyUpdatedAsync([HaloPsaMcpResources.WorkflowProposalsUri, HaloPsaMcpResources.TicketUri(created.TicketId)],
+                cancellationToken).ConfigureAwait(false);
         }
         return new ProposalResult(created, null);
     }

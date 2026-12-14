@@ -6,6 +6,7 @@ using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
+using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using Wolverine;
 
@@ -19,15 +20,18 @@ internal partial class HaloPsaMcpTools {
         IMessageBus bus,
         SchemaCatalogService catalog,
         [Description("SQL SELECT query. Must include TOP N to limit results.")] string sql,
+        IProgress<ProgressNotificationValue>? progress = null,
         CancellationToken cancellationToken = default) {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(30));
 
         try {
+            McpInteractions.ReportProgress(progress, 0, 1, "Executing HaloPSA reporting SQL query...");
             var result = await bus.InvokeAsync<ExecuteQueryResult>(new ExecuteQueryQuery(sql), cts.Token).ConfigureAwait(false);
             if (result == null) {
                 return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
             }
+            McpInteractions.ReportProgress(progress, 1, 1, $"Query returned {result.Count} rows");
 
             var jsonResponse = JsonSerializer.Serialize(result.Rows, IndentedJsonOptions);
             var responseSizeKB = Encoding.UTF8.GetByteCount(jsonResponse) / 1024.0;

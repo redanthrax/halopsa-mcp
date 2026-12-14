@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. Version numbers match [GitHub Releases](https://github.com/redanthrax/halopsa-mcp/releases) and Docker Hub semver tags (`redanthrax/halopsa-mcp:<version>`).
 
+## [2.2.2] - 2026-12-14
+
+### Added
+- **Zero-config custom Ticket Playbook kinds:** `PatternWorker` now automatically matches ready/pinned playbooks of any custom kind stored in PostgreSQL on `New Ticket Logged` without requiring a `playbooks.json` edit (while still respecting kinds explicitly set to `"enabled": false`).
+- `halopsa_playbook_upsert` now returns `auto_match_active` (and a `warning` listing enabled kinds whenever saved into an explicitly disabled kind), and `halopsa_playbook_match` / fast `_playbooks` hints include stored custom kinds alongside configured enabled kinds.
+
+### Changed
+- `McpSessionInstructions` now directs assistants to call `halopsa_playbook_upsert` directly once a user confirms creating a Ticket Playbook (using `status="pinned"` for immediate activation) instead of handing users raw JSON configuration files.
+
 ## [2.2.1] - 2026-12-14
 
 ### Changed

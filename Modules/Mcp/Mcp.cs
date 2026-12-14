@@ -18,6 +18,8 @@ internal class McpModuleRegistrar : IModuleRegistrar {
         services.AddSingleton(McpToolsets.FromConfiguration(
             configuration, EventInboxOptions.ReceiverConfigured, WorkflowOptions.WorkerConfigured));
         services.AddSingleton(McpToolLimits.FromConfiguration(configuration));
+        services.AddSingleton<McpResourceSubscriptionRegistry>();
+        services.AddSingleton<IMcpResourceNotifier>(sp => sp.GetRequiredService<McpResourceSubscriptionRegistry>());
         var backend = configuration["HALOPSA_TOKEN_STORE_BACKEND"] ?? "file";
         var stateless = McpHttpTransportConfiguration.ResolveStateless();
         if (!stateless &&

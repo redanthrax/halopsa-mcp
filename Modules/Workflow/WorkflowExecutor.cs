@@ -6,6 +6,7 @@ using HaloPsaMcp.Modules.HaloPsa.Handlers.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.HaloPsa.Typed;
+using HaloPsaMcp.Modules.Mcp;
 
 namespace HaloPsaMcp.Modules.Workflow;
 
@@ -23,7 +24,7 @@ internal sealed record ExecutionResult(ExecutionOutcome Outcome, WorkflowProposa
 /// <summary>A proposal that reaches executing is never started again, even if applying it fails part-way.</summary>
 internal sealed class WorkflowExecutor(
     IWorkflowStore store, WorkflowHalo halo, WorkflowPolicy policy, WorkflowOptions options, WorkflowMetrics metrics,
-    ILogger<WorkflowExecutor> logger) {
+    ILogger<WorkflowExecutor> logger, IMcpResourceNotifier? notifier = null) {
     public async Task<ExecutionResult> ApproveAsync(string idOrCode, string approver, string? expectedHash, CancellationToken cancellationToken) {
         var tenant = halo.Tenant;
         if (await store.GetAsync(tenant, idOrCode, cancellationToken).ConfigureAwait(false) is not { } proposal) {
@@ -65,6 +66,10 @@ internal sealed class WorkflowExecutor(
             metrics.ExecutionFailed();
             logger.WorkflowProposalFailed(approved.Id, approved.TicketId, LogNames.Clean(detail.Split(':')[0]));
         }
+        if (notifier is not null) {
+            await notifier.NotifyUpdatedAsync([HaloPsaMcpResources.WorkflowProposalsUri, HaloPsaMcpResources.TicketUri(approved.TicketId)],
+                CancellationToken.None).ConfigureAwait(false);
+        }
         return new(ok ? ExecutionOutcome.Executed : ExecutionOutcome.Failed, finish.Proposal ?? approved, detail);
     }
 
@@ -79,6 +84,10 @@ internal sealed class WorkflowExecutor(
             case TransitionOutcome.Done:
                 metrics.ProposalRejected();
                 logger.WorkflowProposalRejected(proposal.Id, LogNames.Approver(by));
+                if (notifier is not null) {
+                    await notifier.NotifyUpdatedAsync([HaloPsaMcpResources.WorkflowProposalsUri, HaloPsaMcpResources.TicketUri(proposal.TicketId)],
+                        CancellationToken.None).ConfigureAwait(false);
+                }
                 return new(ExecutionOutcome.Executed, result.Proposal, $"Proposal {proposal.Code} rejected; nothing was changed.");
             case TransitionOutcome.Expired:
                 metrics.ProposalExpired();

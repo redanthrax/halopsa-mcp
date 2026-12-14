@@ -4,6 +4,7 @@ using HaloPsaMcp.Modules.HaloPsa.Catalog;
 using HaloPsaMcp.Modules.HaloPsa.Events;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.RawApi;
+using HaloPsaMcp.Modules.Mcp;
 
 namespace HaloPsaMcp.Modules.Workflow;
 
@@ -57,10 +58,12 @@ internal sealed class WorkflowModuleRegistrar : IModuleRegistrar {
             sp.GetRequiredService<IWorkflowModelClient>(), sp.GetRequiredService<WorkflowHalo>(), options, sp.GetRequiredService<ILogger<WorkflowAgent>>()));
         services.AddSingleton(sp => new WorkflowProposer(
             sp.GetRequiredService<IWorkflowStore>(), sp.GetRequiredService<WorkflowHalo>(), sp.GetRequiredService<WorkflowPolicy>(), options,
-            sp.GetRequiredService<WorkflowMetrics>(), Clock(sp), sp.GetRequiredService<ILogger<WorkflowProposer>>()));
+            sp.GetRequiredService<WorkflowMetrics>(), Clock(sp), sp.GetRequiredService<ILogger<WorkflowProposer>>(),
+            sp.GetService<IMcpResourceNotifier>()));
         services.AddSingleton(sp => new WorkflowExecutor(
             sp.GetRequiredService<IWorkflowStore>(), sp.GetRequiredService<WorkflowHalo>(), sp.GetRequiredService<WorkflowPolicy>(), options,
-            sp.GetRequiredService<WorkflowMetrics>(), sp.GetRequiredService<ILogger<WorkflowExecutor>>()));
+            sp.GetRequiredService<WorkflowMetrics>(), sp.GetRequiredService<ILogger<WorkflowExecutor>>(),
+            sp.GetService<IMcpResourceNotifier>()));
         services.AddSingleton(sp => new WorkflowApprovals(
             sp.GetRequiredService<IWorkflowStore>(), sp.GetRequiredService<WorkflowHalo>(), sp.GetRequiredService<WorkflowExecutor>(), options,
             sp.GetRequiredService<ILogger<WorkflowApprovals>>()));

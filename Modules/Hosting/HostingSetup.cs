@@ -101,6 +101,10 @@ internal static class HostingSetup {
         return builder.Services.AddMcpServer()
             .WithTools<HaloPsaMcpTools>()
             .WithPrompts<HaloPsaMcpPrompts>()
+            .WithResources<HaloPsaMcpResources>()
+            .WithCompleteHandler(McpCompletions.HandleAsync)
+            .WithSubscribeToResourcesHandler(McpResourceSubscriptionRegistry.HandleSubscribeAsync)
+            .WithUnsubscribeFromResourcesHandler(McpResourceSubscriptionRegistry.HandleUnsubscribeAsync)
             .AddMcpToolPolicies();
     }
 

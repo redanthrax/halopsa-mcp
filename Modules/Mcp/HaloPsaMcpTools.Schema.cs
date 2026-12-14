@@ -6,6 +6,7 @@ using HaloPsaMcp.Modules.HaloPsa.Queries.Contracts;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.HaloPsa.Typed;
+using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using Wolverine;
 
@@ -151,10 +152,24 @@ internal partial class HaloPsaMcpTools {
         }, HaloPsaMcpConstants.IndentedJsonOptions);
     }
 
-    private static readonly string[] s_validErdDomains = [
+    internal static readonly string[] ValidErdDomains = [
         "tickets", "crm", "assets", "billing", "contracts", "kb", "projects",
         "comms", "email", "auth", "workflow", "audit", "integrations", "system", "other"
     ];
+
+    internal static string? ReadSchemaReferenceText() =>
+        ResolveSchemaFile("reference.md") is { } path ? File.ReadAllText(path) : null;
+
+    internal static (string? Domain, string? Text, string? Error) ReadSchemaErdText(string domain) {
+        var d = (domain ?? "").Trim().ToLowerInvariant();
+        if (!ValidErdDomains.Contains(d)) {
+            return (null, null, $"Unknown domain '{domain}'. Valid: {string.Join(", ", ValidErdDomains)}");
+        }
+        var path = ResolveSchemaFile(Path.Join("erd", $"{d}.md"));
+        return path is null
+            ? (d, null, $"schema/erd/{d}.md not found beside the binary.")
+            : (d, File.ReadAllText(path), null);
+    }
 
     internal static bool TryParseUtc(string? value, DateTime fallback, out DateTime utc) {
         if (string.IsNullOrWhiteSpace(value)) {
@@ -199,21 +214,13 @@ internal partial class HaloPsaMcpTools {
     }
 
     private static string DbErd(string domain) {
-        var d = (domain ?? "").Trim().ToLowerInvariant();
-        if (!s_validErdDomains.Contains(d)) {
+        var (d, text, error) = ReadSchemaErdText(domain);
+        if (text is null) {
             return JsonSerializer.Serialize(new {
                 available = false,
-                error = $"Unknown domain '{domain}'. Valid: {string.Join(", ", s_validErdDomains)}"
+                error
             }, HaloPsaMcpConstants.IndentedJsonOptions);
         }
-        var path = ResolveSchemaFile(Path.Join("erd", $"{d}.md"));
-        if (path == null) {
-            return JsonSerializer.Serialize(new {
-                available = false,
-                error = $"schema/erd/{d}.md not found beside the binary."
-            }, HaloPsaMcpConstants.IndentedJsonOptions);
-        }
-        var text = File.ReadAllText(path);
         return JsonSerializer.Serialize(new {
             available = true,
             domain = d,
@@ -240,6 +247,7 @@ internal partial class HaloPsaMcpTools {
         [Description("UTC ISO 8601 end (exclusive). Defaults to first of next UTC month.")] string? end_date = null,
         [Description("Optional client ID (omit for all clients with activity)")] int? client_id = null,
         [Description("Max client rows to return (1-500)")] int limit = 100,
+        IProgress<ProgressNotificationValue>? progress = null,
         CancellationToken cancellationToken = default) {
         var startDate = start_date;
         var endDate = end_date;
@@ -276,11 +284,13 @@ WHERE ac.Whe_ >= '{start}'
 GROUP BY f.Areaint, a.aareadesc, ac.ActionContractID
 ORDER BY charge_hours DESC";
 
+            McpInteractions.ReportProgress(progress, 0, 2, "Querying contract hours and entitlements...");
             var hoursTask = bus.InvokeAsync<ExecuteQueryResult>(new ExecuteQueryQuery(sql), cancellationToken);
             var contractsTask = bus.InvokeAsync<ListContractsResult>(
                 new ListContractsQuery(HaloPsaPaging.MaxLimit, clientId > 0 ? clientId : null, null), cancellationToken);
 
             await Task.WhenAll(hoursTask, contractsTask).ConfigureAwait(false);
+            McpInteractions.ReportProgress(progress, 1, 2, "Computing contract utilisation and overages...");
 
             var hoursResult = await hoursTask.ConfigureAwait(false);
             var contractsResult = await contractsTask.ConfigureAwait(false);
@@ -337,6 +347,7 @@ ORDER BY charge_hours DESC";
                 }
             }
 
+            McpInteractions.ReportProgress(progress, 2, 2, $"Computed utilisation for {rows.Count} contract rows");
             return JsonSerializer.Serialize(new {
                 period_start_utc = start,
                 period_end_utc = end,

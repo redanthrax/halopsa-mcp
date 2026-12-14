@@ -11,6 +11,7 @@ using HaloPsaMcp.Modules.HaloPsa.Queries.Reports;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Sites;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Users;
 using HaloPsaMcp.Modules.HaloPsa.Typed;
+using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using Wolverine;
 
@@ -191,7 +192,7 @@ internal partial class HaloPsaMcpTools {
     [Description("Run a saved HaloPSA report by ID and return its rows. start_date and end_date set the reporting period of reports " +
                  "that filter on a date (halopsa_get_report_definition shows reportingperiod and reportingperioddatefield); " +
                  "for ad hoc SQL use halopsa_query.")]
-    public static Task<string> HalopsaRunReport(
+    public static async Task<string> HalopsaRunReport(
         AppConfig appConfig,
         IMessageBus bus,
         [Description("Report ID (halopsa_list_reports)")] int id,
@@ -200,11 +201,16 @@ internal partial class HaloPsaMcpTools {
         [Description("Reporting period end, ISO 8601 (sent as reportingperiodenddate)")] string? end_date = null,
         [Description("HaloPSA reporting period code, as in the report definition's reportingperiod; omit for the report's own")] int? reporting_period = null,
         [Description("Client ID, for reports that filter by client")] int? client_id = null,
-        CancellationToken cancellationToken = default) =>
-        Invoke<RunReportResult>(
+        IProgress<ProgressNotificationValue>? progress = null,
+        CancellationToken cancellationToken = default) {
+        McpInteractions.ReportProgress(progress, 0, 1, $"Running HaloPSA report #{id}...");
+        var output = await Invoke<RunReportResult>(
             bus, appConfig,
             new RunReportQuery(id, Math.Clamp(limit, 1, HaloPsaPaging.MaxLimit), start_date, end_date, reporting_period, client_id is > 0 ? client_id : null),
-            r => RenderRows("rows", r, null, new JsonObject { ["report_id"] = id, ["name"] = r.Name }), cancellationToken);
+            r => RenderRows("rows", r, null, new JsonObject { ["report_id"] = id, ["name"] = r.Name }), cancellationToken).ConfigureAwait(false);
+        McpInteractions.ReportProgress(progress, 1, 1, $"Finished HaloPSA report #{id}");
+        return output;
+    }
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
     [Description("List customer satisfaction feedback (survey responses: score, comment, date, ticket), newest first, optionally for one ticket.")]

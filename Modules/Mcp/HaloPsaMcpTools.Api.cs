@@ -67,11 +67,21 @@ internal partial class HaloPsaMcpTools {
         [Description("JSON body (object or array) for POST; omit for DELETE")] JsonElement? body = null,
         [Description("true to execute with confirmation_token; false for a dry run only")] bool? confirm = null,
         [Description("Token from a previous dry run of this exact request")] string? confirmation_token = null,
+        McpServer? server = null,
         CancellationToken cancellationToken = default) {
         var client = await clientFactory.CreateClientAsync(GetContext(httpContextAccessor), cancellationToken).ConfigureAwait(false);
         if (client == null) {
             return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
         }
-        return await api.InvokeAsync(client, endpoint, method, body, confirm, confirmation_token, cancellationToken).ConfigureAwait(false);
+        var result = await api.InvokeAsync(client, endpoint, method, body, confirm, confirmation_token, cancellationToken).ConfigureAwait(false);
+        if (confirm is null
+            && McpInteractions.TryExtractPendingConfirmation(result, out var pendingToken, out var summary)) {
+            var outcome = await McpInteractions.TryConfirmAsync(server, summary, cancellationToken).ConfigureAwait(false);
+            if (outcome == ElicitationOutcome.Confirmed) {
+                return await api.InvokeAsync(client, endpoint, method, body, confirm: true, confirmationToken: pendingToken, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+        return result;
     }
 }

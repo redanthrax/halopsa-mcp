@@ -35,7 +35,8 @@ internal static class HaloPsaWebhookEndpoint {
 
     private static async Task<IResult> HandleAsync(
         HttpContext http, HaloPsaReadCache cache, HaloPsaConfig config, ILoggerFactory loggerFactory,
-        IEventInbox inbox, EventInboxMetrics metrics, McpToolsets toolsets, Workflow.WorkflowOptions workflow) {
+        IEventInbox inbox, EventInboxMetrics metrics, McpToolsets toolsets, Workflow.WorkflowOptions workflow,
+        IMcpResourceNotifier resourceNotifier) {
         var logger = loggerFactory.CreateLogger(typeof(HaloPsaWebhookEndpoint));
         if (!IsAuthorized(http.Request.Headers.Authorization.ToString())) {
             logger.LogWarning("HaloPSA webhook rejected — bad credentials | ip={Ip}",
@@ -62,15 +63,21 @@ internal static class HaloPsaWebhookEndpoint {
         var (records, tenantWide) = await EvictAsync(cache, tenant, body, http.RequestAborted).ConfigureAwait(false);
         logger.LogInformation("HaloPSA webhook | records={Records} tenantWide={TenantWide}",
             records.Count == 0 ? "none" : string.Join(",", records), tenantWide);
+        var deliveries = EventInboxDeliveries.Parse(body);
         if (toolsets.EnabledToolsets.Contains(McpToolsets.Events) || workflow.Enabled) {
-            await AppendToInboxAsync(inbox, metrics, logger, tenant, body, http.RequestAborted).ConfigureAwait(false);
+            await AppendToInboxAsync(inbox, metrics, logger, tenant, deliveries, http.RequestAborted).ConfigureAwait(false);
         }
+        await NotifyResourcesAsync(resourceNotifier, deliveries, toolsets, http.RequestAborted).ConfigureAwait(false);
         return Results.NoContent();
     }
 
-    internal static async Task AppendToInboxAsync(
-        IEventInbox inbox, EventInboxMetrics metrics, ILogger logger, string tenant, byte[] body, CancellationToken cancellationToken) {
-        var deliveries = EventInboxDeliveries.Parse(body);
+    internal static Task AppendToInboxAsync(
+        IEventInbox inbox, EventInboxMetrics metrics, ILogger logger, string tenant, byte[] body, CancellationToken cancellationToken) =>
+        AppendToInboxAsync(inbox, metrics, logger, tenant, EventInboxDeliveries.Parse(body), cancellationToken);
+
+    private static async Task AppendToInboxAsync(
+        IEventInbox inbox, EventInboxMetrics metrics, ILogger logger, string tenant, List<InboxDelivery> deliveries,
+        CancellationToken cancellationToken) {
         if (deliveries.Count == 0) {
             return;
         }
@@ -83,6 +90,34 @@ internal static class HaloPsaWebhookEndpoint {
             metrics.Failure();
             logger.EventAppendFailed(ex.GetType().Name);
         }
+    }
+
+    private static Task NotifyResourcesAsync(
+        IMcpResourceNotifier notifier, List<InboxDelivery> deliveries, McpToolsets toolsets, CancellationToken cancellationToken) {
+        if (deliveries.Count == 0) {
+            return Task.CompletedTask;
+        }
+        var uris = new List<string>();
+        if (toolsets.EnabledToolsets.Contains(McpToolsets.Events)) {
+            uris.Add(HaloPsaMcpResources.EventsInboxUri);
+        }
+        foreach (var d in deliveries) {
+            if (d.RecordId is { } id and > 0) {
+                switch (d.RecordType) {
+                    case "ticket":
+                        uris.Add(HaloPsaMcpResources.TicketUri(id));
+                        break;
+                    case "client":
+                        uris.Add(HaloPsaMcpResources.ClientUri(id));
+                        break;
+                    case "asset":
+                        uris.Add(HaloPsaMcpResources.AssetUri(id));
+                        break;
+                }
+            }
+            uris.AddRange(d.RelatedTicketIds.Where(t => t > 0).Select(HaloPsaMcpResources.TicketUri));
+        }
+        return uris.Count == 0 ? Task.CompletedTask : notifier.NotifyUpdatedAsync(uris, cancellationToken);
     }
 
     internal static async Task<(List<WebhookRecord> Records, bool TenantWide)> EvictAsync(

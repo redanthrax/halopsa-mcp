@@ -139,20 +139,24 @@ internal sealed class McpToolsets {
         Add(Api, false, "api_search", "api_describe", "api_get", "api_invoke");
         Add(Tickets, false, "list_tickets", "get_ticket", "list_actions", "list_lookups", "get_ticket_type", "get_outcome",
             "list_attachments", "download_attachment");
-        Add(Tickets, true, "create_ticket", "update_ticket", "add_action", "upload_attachment");
+        Add(Tickets, true, "create_ticket", "update_ticket", "add_action", "upload_attachment", "link_tickets");
         Add(Crm, false, "list_clients", "get_client", "list_sites", "list_users", "get_user", "list_agents", "list_contracts");
-        Add(Crm, true, "create_user");
+        Add(Crm, true, "create_user", "update_user");
         Add(Assets, false, "list_assets", "get_asset");
+        Add(Assets, true, "create_asset", "update_asset");
         Add(Time, false, "get_timesheet", "list_timesheet_events", "list_appointments");
-        Add(Time, true, "create_timesheet", "update_timesheet", "upsert_timesheet_event", "delete_timesheet_event");
+        Add(Time, true, "create_timesheet", "update_timesheet", "upsert_timesheet_event", "delete_timesheet_event",
+            "create_appointment", "update_appointment", "delete_appointment");
         Add(Kb, false, "list_kb_articles", "get_kb_article");
+        Add(Kb, true, "create_kb_article", "update_kb_article");
         Add(Reporting, false, "query", "get_schema", "db_catalog", "db_reference", "get_contract_utilisation",
             "list_reports", "get_report_definition", "run_report", "list_surveys");
         Add(Sales, false, "list_projects", "list_opportunities");
-        Add(Billing, false, "list_invoices", "get_invoice", "list_items");
+        Add(Billing, false, "list_invoices", "get_invoice", "list_items", "list_recurring_invoices");
         Add(Events, false, "events_list", "events_claim", "events_complete");
         Add(Workflow, false, "workflow_proposals_list", "workflow_proposal_reject");
         Add(Workflow, true, "workflow_proposal_approve");
+        tools["halopsa_list_slas"] = new McpToolInfo([Tickets, Reporting], false);
         foreach (var quoteTool in new[] { "halopsa_list_quotes", "halopsa_get_quote" }) {
             tools[quoteTool] = new McpToolInfo([Sales, Billing], false);
         }

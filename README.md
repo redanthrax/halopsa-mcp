@@ -38,7 +38,7 @@ Upgrading from 1.x? Read the [2.0 migration guide](docs/MIGRATION-2.0.md). Relea
 - A read cache, in process or shared through Redis, that HaloPSA webhooks can evict
 - An [event inbox](#event-inbox) of HaloPSA webhook deliveries that any Claude client, including scheduled tasks, can list, claim and complete
 - An optional [workflow worker](#workflow-worker) that runs an LLM (Anthropic/Claude, OpenAI/ChatGPT, Azure OpenAI/Microsoft Foundry, GitHub Models, Gemini or any OpenAI-compatible endpoint) on matching ticket events and posts its suggestions as proposals a person approves, on the ticket or from any MCP client
-- Standard MCP prompts (`triage_ticket`, `triage_inbox`, `review_proposals`, `draft_reply`, `handoff_summary`, `my_queue`, `client_health_check`, `draft_kb_article`) so Claude, Copilot, ChatGPT and other MCP clients share the same service-desk workflows
+- Standard MCP prompts (`triage_ticket`, `triage_inbox`, `review_proposals`, `draft_reply`, `handoff_summary`, `my_queue`, `client_health_check`, `draft_kb_article`), resources & templates (`halopsa://tickets/{id}`, `halopsa://clients/{id}`, `halopsa://assets/{id}`, `halopsa://kb/{id}`, `halopsa://lookups/{kind}`, `halopsa://events/inbox`, `halopsa://workflow/proposals`, `halopsa://schema/...`), argument completions (`completion/complete`), webhook-driven resource subscriptions (`resources/subscribe`), progress notifications, and form elicitation for confirmations
 - An optional [Claude Code channel](#claude-code-channel) that pushes new inbox events into a running Claude Code session
 
 ## Quick start
@@ -238,6 +238,8 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 | `halopsa_list_attachments` | R I O | A ticket's attachments; rows for other tickets are dropped. |
 | `halopsa_upload_attachment` | W O | Attach a file (base64 or data URI) to a ticket; hidden from the end user unless `visible_to_user=true`. |
 | `halopsa_download_attachment` | R I O | Download an attachment through HaloPSA's short-lived link (no credentials, HTTPS on the HaloPSA host or `HALOPSA_ATTACHMENT_HOSTS`, no redirects, `HALOPSA_ATTACHMENT_MAX_BYTES`). Images return as images and other files as embedded resources up to the inline limits (`HALOPSA_ATTACHMENT_INLINE_IMAGE_BYTES`, `HALOPSA_ATTACHMENT_INLINE_BYTES`), larger ones as name, type and size only; text returns as text. |
+| `halopsa_link_tickets` | W I O | Link a child/duplicate ticket to a parent ticket (`parent_id`), then read the child ticket back to confirm. |
+| `halopsa_list_slas` | R I O | SLA definitions (`/SLA`, reference-cached; also in `reporting`). |
 
 ### crm
 
@@ -249,6 +251,7 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 | `halopsa_list_users` | R I O | End users by `client_id`, `site_id` or `search`. |
 | `halopsa_get_user` | R I O | One end user with roles; without `id`, whoever is signed in (`/Agent/me`, or `/Users/me` for an end user): a compact identity labelled by `identity` with the names of the granted permissions; `include_claims=true` adds the raw claims list. |
 | `halopsa_create_user` | W O | Create an end user for a client; refuses a duplicate email and confirms by reading back. |
+| `halopsa_update_user` | W I O | Update an existing end user by ID; only fields you pass are sent. |
 | `halopsa_list_agents` | R I O | Agents; `search`, `limit`. |
 | `halopsa_list_contracts` | R I O | Client contracts with budget and usage hours; `client_id`, `search`, `limit`. |
 
@@ -258,6 +261,8 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 |------|-------------|-------------|
 | `halopsa_list_assets` | R I O | Assets by `client_id`, `site_id`, `user_id` or `search`. |
 | `halopsa_get_asset` | R I O | One asset. |
+| `halopsa_create_asset` | W O | Create an asset (`assettype_id`, `client_id`, `inventory_number`, optional site/status/key fields/notes). |
+| `halopsa_update_asset` | W I O | Update an existing asset by ID; only fields you pass are sent. |
 
 ### time
 
@@ -270,6 +275,9 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 | `halopsa_upsert_timesheet_event` | W O | Create (`id=0`) or update a time entry (`ticket_id`, `agent_id`, `start_date`, `end_date`, `time_taken`, `note`, `subject`, `client_id`, `site_id`). |
 | `halopsa_delete_timesheet_event` | W D I O | Delete a time entry. |
 | `halopsa_list_appointments` | R I O | Appointments by `agent_id` and a UTC date range; `limit`. |
+| `halopsa_create_appointment` | W O | Create an appointment (ISO 8601 UTC `start_date`/`end_date`, `subject`; defaults `agent_id` to the signed-in agent). |
+| `halopsa_update_appointment` | W I O | Update an existing appointment by ID; only fields you pass are sent. |
+| `halopsa_delete_appointment` | W D I O | Delete an appointment by ID. |
 
 ### kb
 
@@ -277,6 +285,8 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 |------|-------------|-------------|
 | `halopsa_list_kb_articles` | R I O | Knowledge base articles; `search`, `limit`. Article text (`description`, `resolution`, `notes`) is an excerpt; `halopsa_get_kb_article` has it in full. |
 | `halopsa_get_kb_article` | R I O | One article. |
+| `halopsa_create_kb_article` | W O | Create a knowledge base article (`name` plus `description`, `resolution` or `notes`, optional `type`, `tags`, `inactive`). |
+| `halopsa_update_kb_article` | W I O | Update an existing knowledge base article by ID; only fields you pass are sent. |
 
 ### reporting
 
@@ -308,6 +318,7 @@ The server ships an offline dump of the reporting database schema in `schema/cat
 | Tool | Annotations | Description |
 |------|-------------|-------------|
 | `halopsa_list_invoices` | R I O | Invoices by `client_id`, `ticket_id`, invoice date range or `search`. |
+| `halopsa_list_recurring_invoices` | R I O | Recurring invoices by `client_id`, `contract_id`, `search` or `include_inactive`. |
 | `halopsa_get_invoice` | R I O | One invoice with its lines. |
 | `halopsa_list_items` | R I O | Item catalogue with prices; `search`, `recurring_only`. |
 | `halopsa_list_quotes`, `halopsa_get_quote` | R I O | As in `sales`. |
@@ -587,6 +598,13 @@ A proposal executes **exactly once**: pending to executing is an atomic change (
 | `my_queue` | `tickets`, `time` | optional `date` | Summarizes the signed-in agent's open tickets, priority hotspots, appointments and timesheet status |
 | `client_health_check` | `crm`, `reporting` | `client_id` | Reviews client details, contracts, contract utilisation and open ticket patterns to surface overages or recurring issues |
 | `draft_kb_article` | `tickets`, `kb` | `ticket_id` | Turns a resolved ticket into a sanitized KB article draft with customer PII and secrets stripped |
+
+**MCP Resources, Templates, Completions, Subscriptions, Progress & Elicitation.** Beyond tools and prompts, the server exposes standard MCP capabilities gated by `MCP_TOOLSETS`:
+
+- **Resources & templates (`resources/list`, `resources/templates/list`, `resources/read`):** `halopsa://schema/reference` and `halopsa://schema/erd/{domain}` (`reporting`), `halopsa://events/inbox` (`events`), `halopsa://workflow/proposals` (`workflow`), `halopsa://lookups/{kind}` and `halopsa://tickets/{id}` (`tickets`), `halopsa://clients/{id}` (`crm`), `halopsa://assets/{id}` (`assets`), and `halopsa://kb/{id}` (`kb`). All entity responses are secret-redacted and size-capped.
+- **Argument completions (`completion/complete`):** autocomplete for `halopsa://lookups/{kind}`, `halopsa://schema/erd/{domain}`, `triage_inbox.type`, and `draft_reply.tone`.
+- **Resource subscriptions (`resources/subscribe`):** stateful sessions subscribed to `halopsa://events/inbox`, `halopsa://workflow/proposals`, or `halopsa://tickets/{id}` / `clients/{id}` / `assets/{id}` receive `notifications/resources/updated` whenever HaloPSA webhooks or workflow proposals update them.
+- **Progress & form elicitation:** multi-step tools (`halopsa_whoami probe_permissions=true`, `halopsa_get_contract_utilisation`, `halopsa_query`, `halopsa_run_report`) emit `notifications/progress` when a `progressToken` is supplied. When a client advertises `elicitation.form`, `halopsa_api_invoke` confirmations and `halopsa_setup_cache_webhook` offer native interactive confirmation prompts (falling back transparently to dry-run tokens/previews on clients without elicitation).
 
 **Logs.** Logs carry event and proposal ids, rule names, outcomes and token counts, never ticket content, prompts, model output or notes. Run, token and proposal counters are listed under [Metrics](#metrics).
 

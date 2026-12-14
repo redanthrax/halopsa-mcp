@@ -58,6 +58,24 @@ public sealed class PatternLearningTests : IDisposable {
     }
 
     [Fact]
+    public void UnwrapCollectionPayload_preserves_entity_with_single_customfields_array() {
+        var ticket = JsonElement.Parse("""
+            {
+              "id": 42,
+              "summary": "Quarantine release",
+              "customfields": [
+                { "id": 1, "name": "CFMessageId", "value": "msg-42" }
+              ]
+            }
+            """);
+
+        var unwrapped = HaloPsaMcpTools.UnwrapCollectionPayload(ticket, "ticket", "tickets", "item", "result", "data", "value");
+        Assert.Equal(JsonValueKind.Object, unwrapped.ValueKind);
+        Assert.Equal(42, unwrapped.GetProperty("id").GetInt32());
+        Assert.Equal("msg-42", unwrapped.GetProperty("customfields")[0].GetProperty("value").GetString());
+    }
+
+    [Fact]
     public async Task End_to_end_learning_reaches_threshold_and_auto_posts_private_likely_solution_note() {
         var postedActions = new List<string>();
         var stub = new StubHttpHandler {

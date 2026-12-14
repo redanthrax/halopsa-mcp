@@ -103,6 +103,12 @@ internal partial class HaloPsaMcpTools {
             }
         }
 
+        // A HaloPSA entity response carrying an "id" (e.g. a ticket with a single "customfields" array)
+        // is already the record itself — do not unwrap its only child array as if it were a collection wrapper.
+        if (payload.TryGetProperty("id", out _)) {
+            return payload;
+        }
+
         JsonElement singleCollection = default;
         var collectionCount = 0;
         foreach (var value in payload.EnumerateObject()

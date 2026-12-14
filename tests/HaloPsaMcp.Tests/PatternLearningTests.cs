@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Catalog;
+using HaloPsaMcp.Modules.HaloPsa.Commands.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.Mcp;
@@ -69,7 +70,10 @@ public sealed class PatternLearningTests : IDisposable {
         var enabledInstructions = McpSessionInstructions.Build(config, authenticated: true, McpHostMode.Http, readOnly: false, playbooksEnabled: true);
         Assert.Contains("Ticket Playbooks (enabled)", enabledInstructions, StringComparison.Ordinal);
         Assert.Contains("halopsa_playbook_upsert", enabledInstructions, StringComparison.Ordinal);
+        Assert.Contains("halopsa_list_actions", enabledInstructions, StringComparison.Ordinal);
+        Assert.Contains("halopsa_add_action", enabledInstructions, StringComparison.Ordinal);
         Assert.Contains("shared mailbox", enabledInstructions, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("internal runbook", enabledInstructions, StringComparison.OrdinalIgnoreCase);
 
         var disabledInstructions = McpSessionInstructions.Build(config, authenticated: true, McpHostMode.Http, readOnly: false, playbooksEnabled: false);
         Assert.Contains("Ticket Playbooks (not enabled", disabledInstructions, StringComparison.Ordinal);
@@ -83,7 +87,7 @@ public sealed class PatternLearningTests : IDisposable {
         Assert.True(HaloPsaMcpPrompts.IsAllowed(HaloPsaMcpPrompts.CapturePlaybookName, withPlaybooks));
         Assert.False(HaloPsaMcpPrompts.IsAllowed(HaloPsaMcpPrompts.CapturePlaybookName, withoutPlaybooks));
 
-        // BuildTicketPlaybookHintAsync returns capture hint when empty, and candidate match when saved
+        // BuildTicketPlaybookHintAsync, BuildActionsPlaybookHintAsync, BuildTextPlaybookHintAsync & FormatAddActionResponse
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 14, 16, 0, 0, TimeSpan.Zero));
         var store = new MemoryPatternStore(clock);
         var options = new PatternOptions {
@@ -104,6 +108,22 @@ public sealed class PatternLearningTests : IDisposable {
         Assert.NotNull(emptyHint);
         Assert.Equal(0, emptyHint!["matched_count"]!.GetValue<int>());
         Assert.Contains("halopsa_playbook_upsert", emptyHint["hint"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("runbook or skill elsewhere", emptyHint["hint"]!.GetValue<string>(), StringComparison.OrdinalIgnoreCase);
+
+        var actions = new[] { JsonElement.Parse("""{"id":1,"note":"Released quarantined phishing email without checking SPF/DKIM"}""") };
+        var emptyActionsHint = await HaloPsaMcpTools.BuildActionsPlaybookHintAsync(hub, actions, CancellationToken.None);
+        Assert.NotNull(emptyActionsHint);
+        Assert.Equal(0, emptyActionsHint!["matched_count"]!.GetValue<int>());
+
+        var emptyNoteHint = await HaloPsaMcpTools.BuildTextPlaybookHintAsync(hub, "Reviewed quarantine release ticket against runbook.", CancellationToken.None);
+        Assert.NotNull(emptyNoteHint);
+        Assert.Equal(0, emptyNoteHint!["matched_count"]!.GetValue<int>());
+
+        var actionResult = new AddActionResult(JsonElement.Parse("""{"id":90,"outcome":"Private Note"}"""), 1, 1, 1, false);
+        var withoutHint = JsonElement.Parse(HaloPsaMcpTools.FormatAddActionResponse(actionResult, 501));
+        Assert.False(withoutHint.TryGetProperty("_playbooks", out _));
+        var withHint = JsonElement.Parse(HaloPsaMcpTools.FormatAddActionResponse(actionResult, 501, emptyNoteHint));
+        Assert.Equal(0, withHint.GetProperty("_playbooks").GetProperty("matched_count").GetInt32());
 
         await store.UpsertAsync(halo.Tenant, new PatternRecord {
             Id = PatternIds.NewId(),
@@ -120,6 +140,11 @@ public sealed class PatternLearningTests : IDisposable {
         Assert.NotNull(matchedHint);
         Assert.Equal(1, matchedHint!["matched_count"]!.GetValue<int>());
         Assert.Equal("Add User to Shared Mailbox", matchedHint["matches"]![0]!["title"]!.GetValue<string>());
+
+        var matchedNoteHint = await HaloPsaMcpTools.BuildTextPlaybookHintAsync(hub, "Added user to Exchange shared mailbox after POC approval.", CancellationToken.None);
+        Assert.NotNull(matchedNoteHint);
+        Assert.Equal(1, matchedNoteHint!["matched_count"]!.GetValue<int>());
+        Assert.Equal("Add User to Shared Mailbox", matchedNoteHint["matches"]![0]!["title"]!.GetValue<string>());
     }
 
     [Fact]

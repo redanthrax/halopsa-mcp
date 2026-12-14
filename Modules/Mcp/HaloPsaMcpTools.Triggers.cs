@@ -30,7 +30,11 @@ internal partial class HaloPsaMcpTools {
         var items = options.Triggers.Select(t => new {
             name = t.Name,
             enabled = t.Enabled,
-            kind = t.Kind == TriggerKind.Schedule ? "schedule" : "event",
+            kind = t.Kind switch {
+                TriggerKind.Schedule => "schedule",
+                TriggerKind.OnDemand => "on_demand",
+                _ => "event"
+            },
             description = t.Description,
             events = t.Events?.OrderBy(e => e).ToArray(),
             record_types = t.RecordTypes?.OrderBy(r => r, StringComparer.Ordinal).ToArray(),

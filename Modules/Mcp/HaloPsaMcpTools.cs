@@ -27,6 +27,18 @@ internal partial class HaloPsaMcpTools {
         }
     }
 
+    private static async Task<string> InvokeAsync<TResult>(
+        IMessageBus bus, AppConfig appConfig, object message, Func<TResult, Task<string>> render,
+        CancellationToken cancellationToken)
+        where TResult : class {
+        try {
+            var result = await bus.InvokeAsync<TResult>(message, cancellationToken).ConfigureAwait(false);
+            return await render(result).ConfigureAwait(false);
+        } catch (UnauthorizedAccessException) {
+            return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
+        }
+    }
+
     private static Task<string> InvokeJson<TQuery, TResult>(
         IMessageBus bus, AppConfig appConfig, TQuery query, Func<TResult, JsonElement> select,
         CancellationToken cancellationToken)
@@ -101,6 +113,12 @@ internal partial class HaloPsaMcpTools {
                 (candidate.ValueKind == JsonValueKind.Array || candidate.ValueKind == JsonValueKind.Object)) {
                 return candidate;
             }
+        }
+
+        // A HaloPSA entity response carrying an "id" (e.g. a ticket with a single "customfields" array)
+        // is already the record itself — do not unwrap its only child array as if it were a collection wrapper.
+        if (payload.TryGetProperty("id", out _)) {
+            return payload;
         }
 
         JsonElement singleCollection = default;

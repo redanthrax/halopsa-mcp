@@ -32,7 +32,7 @@ HaloPSA ──(webhook)──► halopsa-mcp ──(signed CloudEvents 1.0)─�
 
 ## 1. Outbound CloudEvents 1.0 Webhook Contract
 
-When a configured event trigger or 5-field cron schedule fires (`HALOPSA_TRIGGERS_FILE`), `halopsa-mcp` sends an HTTP `POST` to the trigger's `target_url`.
+When a configured event trigger, 5-field cron schedule, or `"on_demand": true` trigger (invoked by Ticket Playbooks matches or `halopsa_trigger_fire`) fires (`HALOPSA_TRIGGERS_FILE`), `halopsa-mcp` sends an HTTP `POST` to the trigger's `target_url`.
 
 ### HTTP Headers
 

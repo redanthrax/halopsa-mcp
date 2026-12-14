@@ -121,6 +121,7 @@ data/
 !tests/HaloPsaMcp.Tests/Fixtures/openapi-fixture.json
 !docs/workflow-rules.example.json
 !docs/triggers.example.json
+!docs/playbooks.example.json
 
 # Secrets (never commit these)
 *.key

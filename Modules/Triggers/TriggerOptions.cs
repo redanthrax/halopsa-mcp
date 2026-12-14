@@ -67,7 +67,8 @@ internal sealed record TriggerConditions {
 
 internal enum TriggerKind {
     Event,
-    Schedule
+    Schedule,
+    OnDemand
 }
 
 internal sealed record TriggerDefinition {
@@ -103,7 +104,7 @@ internal sealed partial record TriggerOptions {
 
     private static readonly string[] TriggerFields = [
         "name", "enabled", "description", "events", "record_types", "conditions",
-        "schedule", "timezone", "target_url", "signing_secret_env", "auth_header_env",
+        "schedule", "timezone", "on_demand", "target_url", "signing_secret_env", "auth_header_env",
         "skill", "metadata"
     ];
 
@@ -264,18 +265,27 @@ internal sealed partial record TriggerOptions {
         var hasEvents = item.TryGetProperty("events", out _);
         var hasRecordTypes = item.TryGetProperty("record_types", out _);
         var hasSchedule = item.TryGetProperty("schedule", out _);
+        var onDemand = false;
+        if (item.TryGetProperty("on_demand", out var od)) {
+            if (od.ValueKind is JsonValueKind.True or JsonValueKind.False) {
+                onDemand = od.GetBoolean();
+            } else {
+                errors.Add($"{where}: on_demand must be true or false");
+            }
+        }
         var isEvent = hasEvents || hasRecordTypes;
+        var modeCount = (isEvent ? 1 : 0) + (hasSchedule ? 1 : 0) + (onDemand ? 1 : 0);
 
-        if (isEvent && hasSchedule) {
-            errors.Add($"{where}: specify either events/record_types OR schedule, not both");
-        } else if (!isEvent && !hasSchedule) {
-            errors.Add($"{where}: must specify either events/record_types or a 5-field cron schedule");
+        if (modeCount > 1) {
+            errors.Add($"{where}: specify only one of events/record_types, schedule, or on_demand: true (not both)");
+        } else if (modeCount == 0) {
+            errors.Add($"{where}: must specify events/record_types, a 5-field cron schedule, or on_demand: true");
         }
 
         HashSet<int>? events = hasEvents ? ParseEvents(item, where, errors) : null;
         HashSet<string>? recordTypes = hasRecordTypes ? ParseRecordTypes(item, where, errors) : null;
         var conditions = ParseConditions(item, where, errors);
-        if (hasSchedule && conditions.HasAny) {
+        if ((hasSchedule || onDemand) && conditions.HasAny) {
             errors.Add($"{where}: ticket conditions are only supported on event triggers");
         }
 
@@ -327,7 +337,7 @@ internal sealed partial record TriggerOptions {
             Name = name,
             Enabled = enabled,
             Description = description,
-            Kind = hasSchedule ? TriggerKind.Schedule : TriggerKind.Event,
+            Kind = hasSchedule ? TriggerKind.Schedule : onDemand ? TriggerKind.OnDemand : TriggerKind.Event,
             Events = events,
             RecordTypes = recordTypes,
             Conditions = conditions,

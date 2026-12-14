@@ -10,6 +10,7 @@ using HaloPsaMcp.Modules.Common;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
+using HaloPsaMcp.Modules.Patterns;
 
 namespace HaloPsaMcp.Modules.Mcp;
 
@@ -34,8 +35,9 @@ internal static class McpServerSetup {
             var config = context.RequestServices.GetRequiredService<AppConfig>();
             var tokenStore = context.RequestServices.GetRequiredService<ITokenStore>();
             var readOnly = context.RequestServices.GetService<ApiPolicy>()?.Options.ReadOnly ?? false;
+            var playbooksEnabled = context.RequestServices.GetService<PatternOptions>()?.Enabled ?? false;
             mcpOptions.ServerInstructions = await McpSessionInstructions
-                .BuildForHttpSessionAsync(context, config, tokenStore, readOnly, cancellationToken).ConfigureAwait(false);
+                .BuildForHttpSessionAsync(context, config, tokenStore, readOnly, cancellationToken, playbooksEnabled).ConfigureAwait(false);
         };
     }
 
@@ -150,11 +152,12 @@ internal static class McpServerSetup {
     private sealed class McpServerInstructionsConfigurer(
         AppConfig config,
         ITokenStore tokenStore,
-        ApiPolicy policy) : IConfigureOptions<McpServerOptions> {
+        ApiPolicy policy,
+        PatternOptions playbooks) : IConfigureOptions<McpServerOptions> {
         public void Configure(McpServerOptions options) {
             // IConfigureOptions is synchronous and runs once at stdio startup.
             var authenticated = tokenStore.HasValidTokensAsync().GetAwaiter().GetResult();
-            options.ServerInstructions = McpSessionInstructions.Build(config, authenticated, McpRuntime.HostMode, policy.Options.ReadOnly);
+            options.ServerInstructions = McpSessionInstructions.Build(config, authenticated, McpRuntime.HostMode, policy.Options.ReadOnly, playbooks.Enabled);
         }
     }
 

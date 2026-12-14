@@ -71,6 +71,12 @@
           "ModelContextProtocol": "[2.4.1]"
         }
       },
+      "Npgsql": {
+        "type": "Direct",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "ozQ8GJcEAiW6XSKz2RUpdJDvM4l380BdHx/MRB7QJHL2cTH/0js7f/cisCaYMrZvVUj4/HIW80UjXxI+ikQQzQ=="
+      },
       "Serilog.AspNetCore": {
         "type": "Direct",
         "requested": "[11.0.1, )",

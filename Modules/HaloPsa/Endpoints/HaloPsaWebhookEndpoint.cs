@@ -7,6 +7,7 @@ using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Events;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.Mcp;
+using HaloPsaMcp.Modules.Patterns;
 using HaloPsaMcp.Modules.Triggers;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Endpoints;
@@ -37,7 +38,8 @@ internal static class HaloPsaWebhookEndpoint {
     private static async Task<IResult> HandleAsync(
         HttpContext http, HaloPsaReadCache cache, HaloPsaConfig config, ILoggerFactory loggerFactory,
         IEventInbox inbox, EventInboxMetrics metrics, McpToolsets toolsets, Workflow.WorkflowOptions workflow,
-        IMcpResourceNotifier resourceNotifier, TriggerEventRouter triggerRouter, TriggerOptions triggerOptions) {
+        IMcpResourceNotifier resourceNotifier, TriggerEventRouter triggerRouter, TriggerOptions triggerOptions,
+        PatternEventRouter patternRouter) {
         var logger = loggerFactory.CreateLogger(typeof(HaloPsaWebhookEndpoint));
         if (!IsAuthorized(http.Request.Headers.Authorization.ToString())) {
             logger.LogWarning("HaloPSA webhook rejected — bad credentials | ip={Ip}",
@@ -70,6 +72,7 @@ internal static class HaloPsaWebhookEndpoint {
         }
         await NotifyResourcesAsync(resourceNotifier, deliveries, toolsets, http.RequestAborted).ConfigureAwait(false);
         await triggerRouter.RouteAsync(tenant, deliveries, http.RequestAborted).ConfigureAwait(false);
+        patternRouter.EnqueueDeliveries(deliveries);
         return Results.NoContent();
     }
 

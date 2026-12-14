@@ -39,8 +39,9 @@ public partial class ToolNameReferenceTests {
             from mode in Enum.GetValues<McpHostMode>()
             from authenticated in flags
             from readOnly in flags
-            select ($"instructions {mode} auth={authenticated} ro={readOnly}",
-                McpSessionInstructions.Build(config, authenticated, mode, readOnly));
+            from playbooksEnabled in flags
+            select ($"instructions {mode} auth={authenticated} ro={readOnly} pb={playbooksEnabled}",
+                McpSessionInstructions.Build(config, authenticated, mode, readOnly, playbooksEnabled));
         var prompts =
             from readOnly in flags
             from item in new (string Name, string Text)[] {
@@ -52,7 +53,9 @@ public partial class ToolNameReferenceTests {
                 ("prompt handoff_summary", HaloPsaMcpPrompts.BuildHandoffSummaryPrompt(42, readOnly)),
                 ("prompt my_queue", HaloPsaMcpPrompts.BuildMyQueuePrompt("2026-12-12")),
                 ("prompt client_health_check", HaloPsaMcpPrompts.BuildClientHealthCheckPrompt(10, ticketsEnabled: true)),
-                ("prompt draft_kb_article", HaloPsaMcpPrompts.BuildDraftKbArticlePrompt(42))
+                ("prompt draft_kb_article", HaloPsaMcpPrompts.BuildDraftKbArticlePrompt(42)),
+                ("prompt capture_playbook ticket", HaloPsaMcpPrompts.BuildCapturePlaybookPrompt(42, "investigation", null, triggersEnabled: true, readOnly)),
+                ("prompt capture_playbook topic", HaloPsaMcpPrompts.BuildCapturePlaybookPrompt(null, "procedure", "Add user to shared mailbox", triggersEnabled: false, readOnly))
             }
             select ($"{item.Name} ro={readOnly}", item.Text);
         return session

@@ -68,9 +68,73 @@ public sealed class TriggerRouterTests : IDisposable {
         var json = await File.ReadAllTextAsync(path);
         var (triggers, errors) = TriggerOptions.Parse(json, validateSecrets: false);
         Assert.Empty(errors);
-        Assert.Equal(3, triggers.Count);
+        Assert.Equal(4, triggers.Count);
         Assert.Contains(triggers, t => t.Name == "quarantine-release-review" && t.Kind == TriggerKind.Event);
         Assert.Contains(triggers, t => t.Name == "morning-dispatch-brief" && t.Kind == TriggerKind.Schedule);
+        Assert.Contains(triggers, t => t.Name == "playbook-investigation-runner" && t.Kind == TriggerKind.OnDemand);
+    }
+
+    [Fact]
+    public async Task On_demand_trigger_does_not_fire_on_raw_webhooks_or_cron_ticks_and_rejects_mixed_modes() {
+        const string badJson = """
+            {
+              "triggers": [
+                {
+                  "name": "bad-ondemand",
+                  "on_demand": true,
+                  "events": ["New Ticket Logged"],
+                  "target_url": "https://runner.example.com/hook"
+                }
+              ]
+            }
+            """;
+        var (_, badErrors) = TriggerOptions.Parse(badJson);
+        Assert.NotEmpty(badErrors);
+
+        const string validJson = """
+            {
+              "triggers": [
+                {
+                  "name": "pattern-only",
+                  "on_demand": true,
+                  "target_url": "https://runner.example.com/patterns",
+                  "skill": "quarantine-review"
+                }
+              ]
+            }
+            """;
+        var (triggers, errors) = TriggerOptions.Parse(validJson);
+        Assert.Empty(errors);
+        Assert.Single(triggers);
+        Assert.Equal(TriggerKind.OnDemand, triggers[0].Kind);
+
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 14, 16, 0, 0, TimeSpan.Zero));
+        var options = new TriggerOptions { Enabled = true, Triggers = triggers };
+        var appConfig = new AppConfig {
+            AuthBaseUrl = "https://mcp.example.com",
+            PublicBaseUrl = "https://mcp.example.com",
+            HaloPsa = new HaloPsaSettings { Url = "https://tenant.halopsa.example", ClientId = "c" }
+        };
+        var haloConfig = new HaloPsaConfig { Url = "https://tenant.halopsa.example", ClientId = "c" };
+        var factory = new SingleHttpClientFactory(new HttpClient(new StubHttpHandler()));
+        var metrics = new TriggerMetrics();
+        var dedupe = new MemoryTriggerDedupeStore(clock);
+        using var ticketReader = new TriggerTicketReader(haloConfig, options, factory, clock);
+        using var dispatcher = new TriggerDispatcher(options, factory, metrics, clock, NullLogger<TriggerDispatcher>.Instance);
+        var router = new TriggerEventRouter(appConfig, options, dispatcher, dedupe, ticketReader, metrics, clock, NullLogger<TriggerEventRouter>.Instance);
+        using var scheduler = new TriggerSchedulerService(appConfig, haloConfig, options, dedupe, dispatcher, metrics, clock, NullLogger<TriggerSchedulerService>.Instance);
+
+        var delivery = new InboxDelivery("id:d1", "d1", "New Ticket Logged", 3, "ticket", 42, [], null, clock.GetUtcNow());
+        Assert.Equal(0, await router.RouteAsync("tenant.halopsa.example", [delivery], CancellationToken.None));
+        Assert.Equal(0, await scheduler.EvaluateTickAsync(clock.GetUtcNow(), CancellationToken.None));
+
+        var list = JsonElement.Parse(HaloPsaMcpTools.HalopsaTriggersList(options, clock));
+        Assert.Equal("on_demand", list.GetProperty("triggers")[0].GetProperty("kind").GetString());
+
+        var preview = JsonElement.Parse(await HaloPsaMcpTools.HalopsaTriggerFire(
+            appConfig, haloConfig, options, dispatcher, "pattern-only", record_id: 42, dry_run: true, clock: clock));
+        Assert.True(preview.GetProperty("dry_run").GetBoolean());
+        Assert.Equal("quarantine-review", preview.GetProperty("cloudevent").GetProperty("data").GetProperty("skill").GetString());
     }
 
     [Fact]

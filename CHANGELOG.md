@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Version numbers match [
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-13
+
 ### Added
 - Multi-provider workflow worker: set `HALOPSA_WORKFLOW_PROVIDER` (`anthropic`, `openai`, `azure-openai`, `github-models`, `gemini` or `openai-compatible`), `HALOPSA_WORKFLOW_API_KEY` (with provider-specific fallbacks `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `AZURE_OPENAI_API_KEY`, `GITHUB_TOKEN`, `GEMINI_API_KEY`), and optional `HALOPSA_WORKFLOW_BASE_URL` / `HALOPSA_WORKFLOW_API_VERSION`. Existing `ANTHROPIC_API_KEY` setups continue working unchanged. `HALOPSA_WORKFLOW_EFFORT` also accepts `none` (the default for non-Anthropic providers) and model ids now allow `/` and `:` for namespaced models
 - Workflow worker read-only tools `list_related_tickets` (scoped to the triggering ticket's client or end user), `search_kb` and `get_kb_article` (automatically requesting `read:knowledge` only when enabled in a rule), plus `detect-duplicates-or-outage` and `escalation-summary` examples in `docs/workflow-rules.example.json`

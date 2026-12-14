@@ -364,18 +364,63 @@ internal partial class HaloPsaMcpTools {
         }, EventJsonOptions);
     }
 
-    internal static async Task<JsonObject?> BuildTicketPlaybookHintAsync(
+    private const string NoPlaybookHint =
+        "No HaloPSA Ticket Playbook matched yet. Even if you already have a runbook or skill elsewhere, technicians will not automatically see guidance on future HaloPSA tickets until it is saved here. When wrapping up a ticket review, missed-runbook post-mortem, or repeatable request (such as a quarantine release review, adding a user to a shared mailbox, or a recurring fix), offer to save it with halopsa_playbook_upsert.";
+
+    internal static Task<JsonObject?> BuildTicketPlaybookHintAsync(
         PatternHub? playbooks, JsonElement ticket, CancellationToken cancellationToken) {
         if (playbooks is not { Options.Enabled: true, Store: not null, Halo: not null }) {
+            return Task.FromResult<JsonObject?>(null);
+        }
+        return BuildPlaybookHintCoreAsync(
+            playbooks,
+            clientId: HaloPsaJson.Int(ticket, "client_id"),
+            category1: HaloPsaJson.String(ticket, "category_1"),
+            ticketTypeId: HaloPsaJson.Int(ticket, "tickettype_id"),
+            team: HaloPsaJson.String(ticket, "team"),
+            searchText: HaloPsaJson.String(ticket, "summary") ?? "",
+            cancellationToken);
+    }
+
+    internal static Task<JsonObject?> BuildActionsPlaybookHintAsync(
+        PatternHub? playbooks, IReadOnlyList<JsonElement> actions, CancellationToken cancellationToken) {
+        if (playbooks is not { Options.Enabled: true, Store: not null, Halo: not null }) {
+            return Task.FromResult<JsonObject?>(null);
+        }
+        var sb = new System.Text.StringBuilder(320);
+        foreach (var action in actions) {
+            var text = HaloPsaJson.String(action, "note") ?? HaloPsaJson.String(action, "outcome") ?? "";
+            if (string.IsNullOrWhiteSpace(text)) {
+                continue;
+            }
+            if (sb.Length > 0) {
+                sb.Append(' ');
+            }
+            var remaining = 300 - sb.Length;
+            if (remaining <= 0) {
+                break;
+            }
+            sb.Append(text.Length <= remaining ? text : text[..remaining]);
+        }
+        return BuildPlaybookHintCoreAsync(playbooks, null, null, null, null, sb.ToString(), cancellationToken);
+    }
+
+    internal static Task<JsonObject?> BuildTextPlaybookHintAsync(
+        PatternHub? playbooks, string? text, CancellationToken cancellationToken) {
+        if (playbooks is not { Options.Enabled: true, Store: not null, Halo: not null } || string.IsNullOrWhiteSpace(text)) {
+            return Task.FromResult<JsonObject?>(null);
+        }
+        var snippet = text.Length <= 300 ? text : text[..300];
+        return BuildPlaybookHintCoreAsync(playbooks, null, null, null, null, snippet, cancellationToken);
+    }
+
+    private static async Task<JsonObject?> BuildPlaybookHintCoreAsync(
+        PatternHub playbooks, int? clientId, string? category1, int? ticketTypeId, string? team, string searchText,
+        CancellationToken cancellationToken) {
+        if (playbooks.Store is null || playbooks.Halo is null) {
             return null;
         }
         try {
-            var summary = HaloPsaJson.String(ticket, "summary") ?? "";
-            var category1 = HaloPsaJson.String(ticket, "category_1");
-            var ticketTypeId = HaloPsaJson.Int(ticket, "tickettype_id");
-            var team = HaloPsaJson.String(ticket, "team");
-            var clientId = HaloPsaJson.Int(ticket, "client_id");
-
             var enabledKinds = playbooks.Options.Kinds.Where(k => k.Enabled).DefaultIfEmpty(PatternOptions.DefaultSolutionKind).ToList();
             var matches = new List<PatternRecord>();
             foreach (var k in enabledKinds) {
@@ -386,7 +431,7 @@ internal partial class HaloPsaMcpTools {
                     Category1: category1,
                     TicketTypeId: ticketTypeId,
                     Team: team,
-                    SearchText: summary,
+                    SearchText: searchText,
                     Limit: 3,
                     ReadyOnly: false,
                     DefaultMinCount: defaultMin), cancellationToken).ConfigureAwait(false);
@@ -404,7 +449,7 @@ internal partial class HaloPsaMcpTools {
             if (top.Count == 0) {
                 return new JsonObject {
                     ["matched_count"] = 0,
-                    ["hint"] = "No Ticket Playbook matched this ticket yet. If this is a repeatable investigation or request (such as a quarantine release review, adding a user to a shared mailbox, or a recurring fix), offer to save the process as a Ticket Playbook with halopsa_playbook_upsert so future matching tickets automatically receive guidance."
+                    ["hint"] = NoPlaybookHint
                 };
             }
 

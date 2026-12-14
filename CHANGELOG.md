@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. Version numbers match [GitHub Releases](https://github.com/redanthrax/halopsa-mcp/releases) and Docker Hub semver tags (`redanthrax/halopsa-mcp:<version>`).
 
+## [2.2.1] - 2026-12-14
+
+### Changed
+- Strengthened proactive **Ticket Playbooks** capture detection:
+  - `McpSessionInstructions` now explicitly guides connected LLMs to offer saving a HaloPSA Ticket Playbook during ticket QA / missed-runbook reviews and multi-connector investigations — even when an external runbook or skill already exists — and to surface that offer at wrap-up whenever `_playbooks.matched_count == 0`.
+  - `halopsa_list_actions` and `halopsa_add_action` now also attach fast, zero-LLM-token PostgreSQL `_playbooks` match/capture hints (alongside `halopsa_get_ticket`) when Ticket Playbooks is enabled, fail-open and omitted when disabled.
+
 ## [2.2.0] - 2026-12-14
 
 ### Added

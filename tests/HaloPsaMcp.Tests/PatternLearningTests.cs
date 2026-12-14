@@ -54,7 +54,7 @@ public sealed class PatternLearningTests : IDisposable {
         Assert.Contains(kinds, k => k.Name == "solution" && k.DefaultAction == PatternActionMode.PrivateNote);
         Assert.Contains(kinds, k => k.Name == "dispatch" && k.DefaultAction == PatternActionMode.Proposal);
         Assert.Contains(kinds, k => k.Name == "scheduling" && k.DefaultAction == PatternActionMode.PrivateNote);
-        Assert.Contains(kinds, k => k.Name == "investigation" && k.DefaultAction == PatternActionMode.Trigger && k.TriggerName == "quarantine-release-review");
+        Assert.Contains(kinds, k => k.Name == "investigation" && k.DefaultAction == PatternActionMode.Trigger && k.TriggerName == "pattern-investigation-runner");
     }
 
     [Fact]

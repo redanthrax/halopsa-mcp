@@ -41,7 +41,7 @@
       "match_events": ["New Ticket Logged"],
       "min_count": 3,
       "default_action": "trigger",
-      "trigger_name": "quarantine-release-review",
+      "trigger_name": "pattern-investigation-runner",
       "scope": "tenant",
       "extract_prompt": "Identify repeatable diagnostic or security verification requests and list the exact checks technicians performed before deciding next steps. Strip all customer PII and credentials."
     }

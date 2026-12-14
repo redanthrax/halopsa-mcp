@@ -1,0 +1,11 @@
+{{- if and .Values.halopsa.patterns.enabled .Values.halopsa.patterns.config (not .Values.halopsa.patterns.existingConfigMap) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "halopsa-mcp.fullname" . }}-patterns
+  labels:
+    {{- include "halopsa-mcp.labels" . | nindent 4 }}
+data:
+  patterns.json: |
+    {{- .Values.halopsa.patterns.config | nindent 4 }}
+{{- end }}

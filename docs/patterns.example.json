@@ -1,0 +1,49 @@
+{
+  "kinds": [
+    {
+      "name": "solution",
+      "enabled": true,
+      "description": "Recurring ticket problems and their verified resolutions. Once observed 3 times, automatically posts a private Likely Solution note on matching new tickets.",
+      "learn_events": ["Closed"],
+      "match_events": ["New Ticket Logged"],
+      "min_count": 3,
+      "default_action": "private_note",
+      "scope": "tenant",
+      "extract_prompt": "Extract the underlying repeatable technical issue and the concrete steps that resolved it. Strip all customer names, people names, email addresses, ticket IDs, hostnames, IPs, and secrets. Skip one-off requests or tickets without a clear resolution."
+    },
+    {
+      "name": "dispatch",
+      "enabled": false,
+      "description": "Recurring routing patterns (team, category, priority) learned from resolved tickets. Proposes ticket routing changes via WF-XXXXXX proposals once observed 4 times.",
+      "learn_events": ["Closed"],
+      "match_events": ["New Ticket Logged"],
+      "min_count": 4,
+      "default_action": "proposal",
+      "scope": "tenant",
+      "extract_prompt": "Identify the repeatable request type and which team, category_1, and priority_id handled it successfully. Put structured routing fields in metadata_json (e.g. {\"team\":\"Network\",\"category_1\":\"Infrastructure>VPN\",\"priority_id\":3}) and summarize routing criteria in guidance."
+    },
+    {
+      "name": "scheduling",
+      "enabled": false,
+      "description": "Recurring work types with predictable appointment durations and preparation checklists. Posts a private scheduling brief for the dispatcher.",
+      "learn_events": ["Closed"],
+      "match_events": ["New Ticket Logged"],
+      "min_count": 3,
+      "default_action": "private_note",
+      "scope": "tenant",
+      "extract_prompt": "Extract repeatable scheduled tasks (such as onsite installs, workstation swaps, or maintenance windows), typical time required, prerequisites to verify before booking, and any tools/access needed. Include estimated_minutes in metadata_json."
+    },
+    {
+      "name": "investigation",
+      "enabled": false,
+      "description": "Recurring security or diagnostic requests that should trigger an external skill runner via CloudEvents once established.",
+      "learn_events": ["Closed"],
+      "match_events": ["New Ticket Logged"],
+      "min_count": 3,
+      "default_action": "trigger",
+      "trigger_name": "quarantine-release-review",
+      "scope": "tenant",
+      "extract_prompt": "Identify repeatable diagnostic or security verification requests and list the exact checks technicians performed before deciding next steps. Strip all customer PII and credentials."
+    }
+  ]
+}

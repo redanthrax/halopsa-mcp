@@ -260,6 +260,43 @@ spec:
         {{- end }}
         {{- end }}
         {{- end }}
+        {{- with .Values.halopsa.patterns }}
+        {{- if .enabled }}
+        - name: HALOPSA_PATTERNS_ENABLED
+          value: "true"
+        {{- if $.Values.halopsa.postgres.existingSecret }}
+        - name: HALOPSA_POSTGRES_CONNECTION
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.halopsa.postgres.existingSecret | quote }}
+              key: {{ $.Values.halopsa.postgres.existingSecretKey | quote }}
+        {{- else if $.Values.halopsa.postgres.connection }}
+        - name: HALOPSA_POSTGRES_CONNECTION
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "halopsa-mcp.fullname" $ }}-secret
+              key: halopsa_postgres_connection
+        {{- end }}
+        - name: HALOPSA_PATTERNS_MIN_COUNT
+          value: {{ .minCount | int | quote }}
+        - name: HALOPSA_PATTERNS_MAX_RUNS_PER_DAY
+          value: {{ .maxRunsPerDay | int | quote }}
+        - name: HALOPSA_PATTERNS_CONCURRENCY
+          value: {{ .concurrency | int | quote }}
+        {{- with .noteOutcomeId }}
+        - name: HALOPSA_PATTERNS_NOTE_OUTCOME_ID
+          value: {{ . | toString | quote }}
+        {{- end }}
+        {{- with .model }}
+        - name: HALOPSA_PATTERNS_MODEL
+          value: {{ . | quote }}
+        {{- end }}
+        {{- if or .config .existingConfigMap }}
+        - name: HALOPSA_PATTERNS_CONFIG_FILE
+          value: /app/patterns/patterns.json
+        {{- end }}
+        {{- end }}
+        {{- end }}
         {{- if .Values.dcrAllowedRedirectUris }}
         - name: MCP_DCR_ALLOWED_REDIRECT_URIS
           value: {{ .Values.dcrAllowedRedirectUris | quote }}
@@ -336,6 +373,11 @@ spec:
           mountPath: /app/triggers
           readOnly: true
         {{- end }}
+        {{- if and .Values.halopsa.patterns.enabled (or .Values.halopsa.patterns.config .Values.halopsa.patterns.existingConfigMap) }}
+        - name: patterns-config
+          mountPath: /app/patterns
+          readOnly: true
+        {{- end }}
         livenessProbe:
           {{- toYaml .Values.livenessProbe | nindent 12 }}
         readinessProbe:
@@ -361,6 +403,11 @@ spec:
       - name: triggers-config
         configMap:
           name: {{ default (printf "%s-triggers" (include "halopsa-mcp.fullname" .)) .Values.halopsa.triggers.existingConfigMap | quote }}
+      {{- end }}
+      {{- if and .Values.halopsa.patterns.enabled (or .Values.halopsa.patterns.config .Values.halopsa.patterns.existingConfigMap) }}
+      - name: patterns-config
+        configMap:
+          name: {{ default (printf "%s-patterns" (include "halopsa-mcp.fullname" .)) .Values.halopsa.patterns.existingConfigMap | quote }}
       {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:

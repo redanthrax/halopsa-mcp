@@ -1,0 +1,421 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using HaloPsaMcp.Modules.Common.Models;
+using HaloPsaMcp.Modules.HaloPsa.Catalog;
+using HaloPsaMcp.Modules.HaloPsa.Models;
+using HaloPsaMcp.Modules.HaloPsa.RawApi;
+using HaloPsaMcp.Modules.Mcp;
+using HaloPsaMcp.Modules.Patterns;
+using HaloPsaMcp.Modules.Triggers;
+using HaloPsaMcp.Modules.Workflow;
+using HaloPsaMcp.Tests.TestDoubles;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace HaloPsaMcp.Tests;
+
+[Collection("ProcessState")]
+public sealed class PatternLearningTests : IDisposable {
+    private readonly Dictionary<string, string?> _priorEnv = [];
+
+    private void SetEnv(string name, string? value) {
+        _priorEnv.TryAdd(name, Environment.GetEnvironmentVariable(name));
+        Environment.SetEnvironmentVariable(name, value);
+    }
+
+    public void Dispose() {
+        foreach (var (name, value) in _priorEnv) {
+            Environment.SetEnvironmentVariable(name, value);
+        }
+    }
+
+    [Fact]
+    public void Options_fail_closed_when_missing_postgres_or_provider_key_and_parse_example_config() {
+        SetEnv(WorkflowOptions.WorkflowApiKeyEnv, null);
+        SetEnv(WorkflowOptions.ApiKeyEnv, null);
+        SetEnv(PatternOptions.PostgresConnectionEnv, null);
+
+        var badConfig = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> {
+            [PatternOptions.EnabledEnv] = "true"
+        }).Build();
+
+        var ex = Assert.Throws<InvalidOperationException>(() => PatternOptions.FromConfiguration(badConfig, McpHostMode.Http));
+        Assert.Contains(PatternOptions.PostgresConnectionEnv, ex.Message, StringComparison.Ordinal);
+        Assert.Contains(WorkflowOptions.WorkflowApiKeyEnv, ex.Message, StringComparison.Ordinal);
+        Assert.Contains(PatternOptions.NoteOutcomeEnv, ex.Message, StringComparison.Ordinal);
+
+        var examplePath = Path.Join(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "docs", "patterns.example.json");
+        var (kinds, errors) = PatternOptions.ParseConfig(File.ReadAllText(examplePath));
+        Assert.Empty(errors);
+        Assert.Equal(4, kinds.Count);
+        Assert.Contains(kinds, k => k.Name == "solution" && k.DefaultAction == PatternActionMode.PrivateNote);
+        Assert.Contains(kinds, k => k.Name == "dispatch" && k.DefaultAction == PatternActionMode.Proposal);
+        Assert.Contains(kinds, k => k.Name == "scheduling" && k.DefaultAction == PatternActionMode.PrivateNote);
+        Assert.Contains(kinds, k => k.Name == "investigation" && k.DefaultAction == PatternActionMode.Trigger && k.TriggerName == "quarantine-release-review");
+    }
+
+    [Fact]
+    public async Task End_to_end_learning_reaches_threshold_and_auto_posts_private_likely_solution_note() {
+        var postedActions = new List<string>();
+        var stub = new StubHttpHandler {
+            Responder = req => {
+                var path = req.RequestUri!.AbsolutePath;
+                if (path.EndsWith("/auth/token", StringComparison.Ordinal)) {
+                    return JsonOk("""{"access_token":"svc-tok","expires_in":3600}""");
+                }
+                if (path.EndsWith("/api/Agent/me", StringComparison.Ordinal)) {
+                    return JsonOk("""{"id":99,"name":"Pattern Bot"}""");
+                }
+                if (path.StartsWith("/api/Tickets/", StringComparison.Ordinal) && req.Method == HttpMethod.Get) {
+                    var idText = path.Split('/')[^1];
+                    return JsonOk($$"""{"id":{{idText}},"summary":"VPN split tunnel DNS fails after sleep","details":"Users lose internal DNS after laptop wakes.","category_1":"Network>VPN","team":"Network","tickettype_id":1,"status_id":1,"client_id":10}""");
+                }
+                if (path.EndsWith("/api/Actions", StringComparison.Ordinal) && req.Method == HttpMethod.Get) {
+                    return JsonOk("""{"actions":[{"id":1,"outcome":"Resolve","note":"Flushed DNS cache and restarted VPN adapter; confirmed internal DNS resolved."}]}""");
+                }
+                if (path.EndsWith("/api/Actions", StringComparison.Ordinal) && req.Method == HttpMethod.Post) {
+                    postedActions.Add(req.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+                    return JsonOk("""{"id":5001}""");
+                }
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+        };
+
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 14, 16, 0, 0, TimeSpan.Zero));
+        var store = new MemoryPatternStore(clock);
+        var metrics = new PatternMetrics();
+        var options = new PatternOptions {
+            Enabled = true,
+            Provider = WorkflowOptions.OpenAiProvider,
+            ApiKey = "sk-test",
+            Model = "gpt-5",
+            ClientId = "svc",
+            ClientSecret = "sec",
+            NoteOutcomeId = 7,
+            DefaultMinCountThreshold = 3,
+            Kinds = [PatternOptions.DefaultSolutionKind]
+        };
+        var haloConfig = new HaloPsaConfig { Url = "https://tenant.halopsa.example", ClientId = "svc" };
+        var appConfig = new AppConfig {
+            AuthBaseUrl = "https://mcp.example.com",
+            PublicBaseUrl = "https://mcp.example.com",
+            HaloPsa = new HaloPsaSettings { Url = "https://tenant.halopsa.example", ClientId = "svc" }
+        };
+        var httpFactory = new SingleHttpClientFactory(new HttpClient(stub));
+        using var halo = new PatternHalo(haloConfig, options, httpFactory, NullLoggerFactory.Instance, null, clock);
+
+        string? learnedPatternId = null;
+        var model = new ScriptedPatternModel(req => {
+            var toolName = req.Tools[0].Name;
+            if (toolName == PatternLearner.RecordPatternTool.Name) {
+                if (learnedPatternId is null) {
+                    return new WorkflowToolCall("c1", toolName, JsonElement.Parse("""
+                        {
+                          "decision": "create_new",
+                          "fingerprint": "vpn-split-tunnel-dns-sleep",
+                          "title": "VPN Split-Tunnel DNS Failure After Sleep",
+                          "problem_summary": "Internal DNS resolution stops working after laptop wakes from sleep while connected to VPN.",
+                          "guidance": "1. Run ipconfig /flushdns.\n2. Restart the VPN client adapter.\n3. Verify <script>nslookup</script> resolves internal host.",
+                          "tags_csv": "vpn,dns,sleep"
+                        }
+                        """));
+                }
+                return new WorkflowToolCall("c2", toolName, JsonElement.Parse($$"""
+                    {
+                      "decision": "match_existing",
+                      "existing_pattern_id": "{{learnedPatternId}}",
+                      "tags_csv": "vpn,windows",
+                      "reason": "Same VPN wake-from-sleep DNS issue."
+                    }
+                    """));
+            }
+
+            // Matcher tool
+            return new WorkflowToolCall("m1", toolName, JsonElement.Parse($$"""
+                {
+                  "matched": true,
+                  "pattern_id": "{{learnedPatternId}}",
+                  "confidence": "high",
+                  "reason": "Ticket describes the exact VPN split-tunnel DNS failure after sleep."
+                }
+                """));
+        });
+
+        var learner = new PatternLearner(store, halo, model, options, metrics, clock, NullLogger<PatternLearner>.Instance);
+        using var triggerDispatcher = new TriggerDispatcher(TriggerOptions.Disabled, httpFactory, new TriggerMetrics(), clock, NullLogger<TriggerDispatcher>.Instance);
+        var matcher = new PatternMatcher(
+            store, halo, model, options, metrics,
+            new WorkflowHub(WorkflowOptions.Disabled, null, null, null),
+            TriggerOptions.Disabled, triggerDispatcher, appConfig,
+            new ApiPolicy(new ApiPolicyOptions()), clock, NullLogger<PatternMatcher>.Instance);
+        using var worker = new PatternWorker(store, halo, learner, matcher, options, metrics, NullLogger<PatternWorker>.Instance);
+
+        // Ticket #101 closed -> creates pattern (count=1)
+        await worker.ProcessItemAsync(new PatternWorkItem(101, 39, 5), CancellationToken.None);
+        var after1 = await store.ListAsync(halo.Tenant, new PatternQuery("solution", null, null, null, null, 10), CancellationToken.None);
+        Assert.Single(after1);
+        learnedPatternId = after1[0].Id;
+        Assert.Equal(1, after1[0].MatchCount);
+        Assert.False(after1[0].IsReadyToApply(3));
+
+        // Incoming ticket #200 while count=1 -> below threshold, NO note posted
+        await worker.ProcessItemAsync(new PatternWorkItem(200, 3, 5), CancellationToken.None);
+        Assert.Empty(postedActions);
+
+        // Tickets #102 and #103 closed -> increments to count=3 (ready!)
+        await worker.ProcessItemAsync(new PatternWorkItem(102, 39, 5), CancellationToken.None);
+        await worker.ProcessItemAsync(new PatternWorkItem(103, 39, 5), CancellationToken.None);
+        // Re-observing ticket #103 does NOT double-increment!
+        await worker.ProcessItemAsync(new PatternWorkItem(103, 39, 5), CancellationToken.None);
+
+        var after3 = await store.GetAsync(halo.Tenant, learnedPatternId, CancellationToken.None);
+        Assert.NotNull(after3);
+        Assert.Equal(3, after3!.MatchCount);
+        Assert.Equal([101, 102, 103], after3.SampleTicketIds);
+        Assert.True(after3.IsReadyToApply(3));
+
+        // Incoming ticket #201 now matches and auto-posts HTML-encoded private non-emailing note!
+        await worker.ProcessItemAsync(new PatternWorkItem(201, 3, 5), CancellationToken.None);
+        Assert.Single(postedActions);
+        var postedObj = JsonElement.Parse(postedActions[0])[0];
+        var html = postedObj.GetProperty("note_html").GetString()!;
+        Assert.Contains("Likely Solution: VPN Split-Tunnel DNS Failure After Sleep", html, StringComparison.Ordinal);
+        Assert.Contains("Observed 3 times", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<script>", html, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("&lt;script&gt;", html, StringComparison.Ordinal);
+        Assert.True(postedObj.GetProperty("hiddenfromuser").GetBoolean());
+        Assert.False(postedObj.GetProperty("sendemail").GetBoolean());
+
+        // Re-processing ticket #201 does NOT double-post!
+        await worker.ProcessItemAsync(new PatternWorkItem(201, 3, 5), CancellationToken.None);
+        Assert.Single(postedActions);
+
+        // Verify MCP pattern tools (list, get, upsert, match, delete)
+        var hub = new PatternHub(options, store, halo, learner, matcher);
+        var listRes = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPatternsList(hub, kind: "solution"));
+        Assert.Equal(1, listRes.GetProperty("count").GetInt32());
+
+        var upserted = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPatternUpsert(
+            hub, null, kind: "dispatch", title: "Firewall Rule Request",
+            problem_summary: "Requests to open firewall ports.",
+            guidance: "Route to Network team with P3 priority.",
+            action_mode: "proposal", status: "pinned",
+            metadata_json: """{"team":"Network","priority_id":3}"""));
+        var dispatchId = upserted.GetProperty("pattern").GetProperty("id").GetString()!;
+        Assert.True(upserted.GetProperty("pattern").GetProperty("ready_to_apply").GetBoolean());
+
+        var matchRes = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPatternMatch(hub, query: "VPN DNS sleep", kind: "solution"));
+        Assert.Equal(1, matchRes.GetProperty("candidate_count").GetInt32());
+
+        var delRes = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPatternDelete(hub, null, dispatchId));
+        Assert.True(delRes.GetProperty("deleted").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Custom_kind_actions_support_proposal_and_trigger_dispatch() {
+        var stub = new StubHttpHandler {
+            Responder = req => {
+                var path = req.RequestUri!.AbsolutePath;
+                if (path.EndsWith("/auth/token", StringComparison.Ordinal)) {
+                    return JsonOk("""{"access_token":"svc-tok","expires_in":3600}""");
+                }
+                if (path.EndsWith("/api/Agent/me", StringComparison.Ordinal)) {
+                    return JsonOk("""{"id":99}""");
+                }
+                if (path.EndsWith("/api/Tickets/800", StringComparison.Ordinal) && req.Method == HttpMethod.Get) {
+                    return JsonOk("""{"id":800,"summary":"Open port 443","status_id":1}""");
+                }
+                if (path.EndsWith("/api/Actions", StringComparison.Ordinal) && req.Method == HttpMethod.Get) {
+                    return JsonOk("""{"actions":[]}""");
+                }
+                if (path.EndsWith("/api/Actions", StringComparison.Ordinal) && req.Method == HttpMethod.Post) {
+                    return JsonOk("""{"id":7001}""");
+                }
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+        };
+
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 14, 16, 0, 0, TimeSpan.Zero));
+        var store = new MemoryPatternStore(clock);
+        var metrics = new PatternMetrics();
+        var options = new PatternOptions {
+            Enabled = true,
+            ClientId = "svc",
+            ClientSecret = "sec",
+            NoteOutcomeId = 7,
+            Kinds = [
+                new PatternKindConfig {
+                    Name = "dispatch",
+                    LearnEvents = new HashSet<int> { 39 },
+                    MatchEvents = new HashSet<int> { 3 },
+                    DefaultAction = PatternActionMode.Proposal,
+                    ExtractPrompt = "Extract routing"
+                },
+                new PatternKindConfig {
+                    Name = "investigation",
+                    LearnEvents = new HashSet<int> { 39 },
+                    MatchEvents = new HashSet<int> { 3 },
+                    DefaultAction = PatternActionMode.Trigger,
+                    TriggerName = "sec-runner",
+                    ExtractPrompt = "Extract checks"
+                }
+            ]
+        };
+
+        var haloConfig = new HaloPsaConfig { Url = "https://tenant.halopsa.example", ClientId = "svc" };
+        var appConfig = new AppConfig {
+            AuthBaseUrl = "https://mcp.example.com",
+            PublicBaseUrl = "https://mcp.example.com",
+            HaloPsa = new HaloPsaSettings { Url = "https://tenant.halopsa.example", ClientId = "svc" }
+        };
+        var httpFactory = new SingleHttpClientFactory(new HttpClient(stub));
+        using var halo = new PatternHalo(haloConfig, options, httpFactory, NullLoggerFactory.Instance, null, clock);
+
+        var wfOptions = new WorkflowOptions { Enabled = false, ProposalsEnabled = true, ClientId = "svc", ClientSecret = "sec", NoteOutcomeId = 7 };
+        using var wfTokens = new WorkflowTokenProvider(haloConfig, wfOptions, httpFactory, clock, NullLogger<WorkflowTokenProvider>.Instance);
+        var wfHalo = new WorkflowHalo(haloConfig, wfOptions, wfTokens, httpFactory, NullLoggerFactory.Instance, null);
+        var wfStore = new MemoryWorkflowStore(clock);
+        var wfPolicy = new WorkflowPolicy(new ApiPolicy(new ApiPolicyOptions()), new ApiCatalogService());
+        var wfProposer = new WorkflowProposer(wfStore, wfHalo, wfPolicy, wfOptions, new WorkflowMetrics(), clock, NullLogger<WorkflowProposer>.Instance);
+        var wfExecutor = new WorkflowExecutor(wfStore, wfHalo, wfPolicy, wfOptions, new WorkflowMetrics(), NullLogger<WorkflowExecutor>.Instance);
+        var wfHub = new WorkflowHub(wfOptions, wfStore, wfExecutor, wfHalo, wfProposer);
+
+        var triggerDef = new TriggerDefinition {
+            Name = "sec-runner",
+            Kind = TriggerKind.Event,
+            TargetUrl = new Uri("https://runner.example.com/events"),
+            Skill = "security-review"
+        };
+        var triggerOptions = new TriggerOptions { Enabled = true, Triggers = [triggerDef] };
+        var triggerMetrics = new TriggerMetrics();
+        using var triggerDispatcher = new TriggerDispatcher(triggerOptions, httpFactory, triggerMetrics, clock, NullLogger<TriggerDispatcher>.Instance);
+
+        var dispatchPattern = await store.UpsertAsync(halo.Tenant, new PatternRecord {
+            Id = PatternIds.NewId(),
+            Tenant = halo.Tenant,
+            Kind = "dispatch",
+            Fingerprint = "firewall-port-change",
+            Title = "Firewall Port Change",
+            ProblemSummary = "Firewall rule modification request.",
+            Guidance = "Assign to Network team.",
+            Metadata = new JsonObject { ["team"] = "Network", ["priority_id"] = 3 },
+            ActionMode = PatternActionMode.Proposal,
+            Status = PatternStatus.Pinned
+        }, CancellationToken.None);
+
+        var invPattern = await store.UpsertAsync(halo.Tenant, new PatternRecord {
+            Id = PatternIds.NewId(),
+            Tenant = halo.Tenant,
+            Kind = "investigation",
+            Fingerprint = "quarantine-release",
+            Title = "Quarantine Release",
+            ProblemSummary = "User asks to release quarantined email.",
+            Guidance = "Run email header and sender checks.",
+            ActionMode = PatternActionMode.Trigger,
+            TriggerName = "sec-runner",
+            Status = PatternStatus.Pinned
+        }, CancellationToken.None);
+
+        var matcher = new PatternMatcher(
+            store, halo, new ScriptedPatternModel(_ => null), options, metrics,
+            wfHub, triggerOptions, triggerDispatcher, appConfig,
+            new ApiPolicy(new ApiPolicyOptions()), clock, NullLogger<PatternMatcher>.Instance);
+
+        var ticket = JsonElement.Parse("""{"id":800,"summary":"Open port 443","status_id":1}""");
+
+        var propOutcome = await matcher.ApplyMatchAsync(ticket, options.Kinds[0],
+            new PatternMatchResult(dispatchPattern, "high", "Matches firewall rule pattern."), CancellationToken.None);
+        Assert.True(propOutcome.Applied);
+        Assert.NotNull(propOutcome.ProposalCode);
+        Assert.StartsWith("WF-", propOutcome.ProposalCode, StringComparison.Ordinal);
+
+        var trigOutcome = await matcher.ApplyMatchAsync(ticket, options.Kinds[1],
+            new PatternMatchResult(invPattern, "high", "Matches quarantine pattern."), CancellationToken.None);
+        Assert.True(trigOutcome.Applied);
+        Assert.NotNull(trigOutcome.CloudEventId);
+        Assert.Equal(1, triggerMetrics.Enqueued);
+    }
+
+    [Fact]
+    public async Task Postgres_pattern_store_persists_counts_searches_and_deduplicates_when_configured() {
+        var conn = Environment.GetEnvironmentVariable("HALOPSA_TEST_POSTGRES");
+        if (string.IsNullOrWhiteSpace(conn)) {
+            return;
+        }
+
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 14, 16, 0, 0, TimeSpan.Zero));
+        using var store = new PostgresPatternStore(conn, clock);
+        await store.EnsureSchemaAsync(CancellationToken.None);
+        Assert.True(await store.CheckHealthAsync(CancellationToken.None));
+
+        var tenant = "pg-test-" + Guid.NewGuid().ToString("N")[..8];
+        var incoming = new PatternRecord {
+            Id = PatternIds.NewId(),
+            Tenant = tenant,
+            Kind = "solution",
+            Fingerprint = "outlook-ost-corruption",
+            Title = "Outlook OST Profile Corruption",
+            ProblemSummary = "Outlook fails to start or sync mail due to corrupt OST file.",
+            Guidance = "Close Outlook, rename the OST file, and reopen Outlook to rebuild cache.",
+            Category1 = "Email>Outlook",
+            Team = "Service Desk",
+            Tags = ["outlook", "ost", "sync"],
+            Metadata = new JsonObject { ["estimated_minutes"] = 15 }
+        };
+
+        var (first, created1) = await store.RecordMatchAsync(tenant, incoming, 301, CancellationToken.None);
+        Assert.True(created1);
+        Assert.Equal(1, first.MatchCount);
+        Assert.Equal([301], first.SampleTicketIds);
+
+        var (second, created2) = await store.RecordMatchAsync(tenant, incoming, 302, CancellationToken.None);
+        Assert.False(created2);
+        Assert.Equal(first.Id, second.Id);
+        Assert.Equal(2, second.MatchCount);
+        Assert.Equal([301, 302], second.SampleTicketIds);
+
+        var third = await store.IncrementMatchAsync(tenant, first.Id, 303, null, ["exchange"], CancellationToken.None);
+        Assert.NotNull(third);
+        Assert.Equal(3, third!.MatchCount);
+        Assert.Contains("exchange", third.Tags);
+
+        // Full-text tsvector search finds it when ReadyOnly=true (count=3 >= 3)
+        var candidates = await store.SearchCandidatesAsync(tenant, new PatternCandidateQuery(
+            Kind: "solution", ClientId: null, Category1: "Email>Outlook", TicketTypeId: null,
+            Team: "Service Desk", SearchText: "Outlook corrupt OST sync", Limit: 5, ReadyOnly: true, DefaultMinCount: 3), CancellationToken.None);
+        Assert.Single(candidates);
+        Assert.Equal(first.Id, candidates[0].Id);
+
+        // Observation, application, and daily cap dedupe
+        Assert.True(await store.TryRecordObservationAsync(tenant, "solution", 301, CancellationToken.None));
+        Assert.False(await store.TryRecordObservationAsync(tenant, "solution", 301, CancellationToken.None));
+        Assert.True(await store.TryRecordApplicationAsync(tenant, first.Id, 999, CancellationToken.None));
+        Assert.False(await store.TryRecordApplicationAsync(tenant, first.Id, 999, CancellationToken.None));
+
+        var day = new DateOnly(2026, 12, 14);
+        Assert.True(await store.TryConsumeDailyRunAsync(tenant, day, 2, CancellationToken.None));
+        Assert.True(await store.TryConsumeDailyRunAsync(tenant, day, 2, CancellationToken.None));
+        Assert.False(await store.TryConsumeDailyRunAsync(tenant, day, 2, CancellationToken.None));
+
+        Assert.True(await store.DeleteAsync(tenant, first.Id, CancellationToken.None));
+        Assert.Null(await store.GetAsync(tenant, first.Id, CancellationToken.None));
+    }
+
+    private static HttpResponseMessage JsonOk(string json) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+    private sealed class ScriptedPatternModel(Func<WorkflowModelRequest, WorkflowToolCall?> handler) : IWorkflowModelClient {
+        public Task<WorkflowModelResponse> CreateAsync(WorkflowModelRequest request, CancellationToken cancellationToken) {
+            var call = handler(request);
+            var calls = call is null ? Array.Empty<WorkflowToolCall>() : [call];
+            return Task.FromResult(new WorkflowModelResponse(
+                calls.Length > 0 ? "tool_use" : "end_turn",
+                calls,
+                new object(),
+                new WorkflowUsage(100, 50, 0, 0)));
+        }
+    }
+}

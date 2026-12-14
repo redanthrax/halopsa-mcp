@@ -4,6 +4,7 @@ using System.Text;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Events;
+using HaloPsaMcp.Modules.Patterns;
 using HaloPsaMcp.Modules.Triggers;
 using HaloPsaMcp.Modules.Workflow;
 
@@ -33,6 +34,8 @@ internal static class MetricsEndpoint {
             WorkflowOptions workflowOptions,
             TriggerMetrics triggers,
             TriggerOptions triggerOptions,
+            PatternMetrics patterns,
+            PatternOptions patternOptions,
             HttpContext http) => {
             if (!IsAuthorized(http)) {
                 return Results.Unauthorized();
@@ -55,6 +58,9 @@ internal static class MetricsEndpoint {
             }
             if (triggerOptions.Enabled) {
                 AppendTriggerCounters(sb, triggers);
+            }
+            if (patternOptions.Enabled) {
+                AppendPatternCounters(sb, patterns);
             }
             return Results.Text(sb.ToString(), "text/plain; version=0.0.4; charset=utf-8");
         });
@@ -97,6 +103,12 @@ internal static class MetricsEndpoint {
     }
 
     internal static void AppendTriggerCounters(StringBuilder sb, TriggerMetrics metrics) {
+        foreach (var (name, value) in metrics.Counters()) {
+            AppendCounter(sb, name, value);
+        }
+    }
+
+    internal static void AppendPatternCounters(StringBuilder sb, PatternMetrics metrics) {
         foreach (var (name, value) in metrics.Counters()) {
             AppendCounter(sb, name, value);
         }

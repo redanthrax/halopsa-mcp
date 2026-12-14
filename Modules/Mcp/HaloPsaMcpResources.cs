@@ -8,6 +8,7 @@ using HaloPsaMcp.Modules.HaloPsa.Events;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
+using HaloPsaMcp.Modules.Patterns;
 using HaloPsaMcp.Modules.Triggers;
 using HaloPsaMcp.Modules.Workflow;
 using ModelContextProtocol;
@@ -26,6 +27,7 @@ internal sealed class HaloPsaMcpResources {
     internal const string EventsInboxUri = "halopsa://events/inbox";
     internal const string WorkflowProposalsUri = "halopsa://workflow/proposals";
     internal const string TriggersRoutesUri = "halopsa://triggers/routes";
+    internal const string PatternsCatalogUri = "halopsa://patterns/catalog";
     internal const string SchemaErdTemplate = "halopsa://schema/erd/{domain}";
     internal const string LookupTemplate = "halopsa://lookups/{kind}";
     internal const string TicketTemplate = "halopsa://tickets/{id}";
@@ -37,6 +39,7 @@ internal sealed class HaloPsaMcpResources {
     internal const string EventsInboxName = "events_inbox";
     internal const string WorkflowProposalsName = "workflow_proposals";
     internal const string TriggersRoutesName = "triggers_routes";
+    internal const string PatternsCatalogName = "patterns_catalog";
     internal const string SchemaErdName = "schema_erd";
     internal const string LookupName = "lookup";
     internal const string TicketName = "ticket";
@@ -51,6 +54,7 @@ internal sealed class HaloPsaMcpResources {
             [EventsInboxName] = McpToolsets.Events,
             [WorkflowProposalsName] = McpToolsets.Workflow,
             [TriggersRoutesName] = McpToolsets.Triggers,
+            [PatternsCatalogName] = McpToolsets.Patterns,
             [LookupName] = McpToolsets.Tickets,
             [TicketName] = McpToolsets.Tickets,
             [ClientName] = McpToolsets.Crm,
@@ -75,6 +79,7 @@ internal sealed class HaloPsaMcpResources {
             EventsInboxUri => McpToolsets.Events,
             WorkflowProposalsUri => McpToolsets.Workflow,
             TriggersRoutesUri => McpToolsets.Triggers,
+            PatternsCatalogUri => McpToolsets.Patterns,
             _ when uri.StartsWith("halopsa://schema/erd/", StringComparison.Ordinal) => McpToolsets.Reporting,
             _ when uri.StartsWith("halopsa://lookups/", StringComparison.Ordinal) => McpToolsets.Tickets,
             _ when uri.StartsWith("halopsa://tickets/", StringComparison.Ordinal) => McpToolsets.Tickets,
@@ -123,6 +128,13 @@ internal sealed class HaloPsaMcpResources {
     public static ResourceContents ReadTriggersRoutes(TriggerOptions options) {
         var json = HaloPsaMcpTools.HalopsaTriggersList(options);
         return Text(TriggersRoutesUri, "application/json", json);
+    }
+
+    [McpServerResource(UriTemplate = PatternsCatalogUri, Name = PatternsCatalogName, Title = "AI Pattern Catalog", MimeType = "application/json")]
+    [Description("Learned and customized recurring ticket patterns stored in PostgreSQL (solutions, dispatch, scheduling, investigation, and custom kinds).")]
+    public static async Task<ResourceContents> ReadPatternsCatalog(PatternHub patterns, CancellationToken cancellationToken) {
+        var json = await HaloPsaMcpTools.HalopsaPatternsList(patterns, limit: 100, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return Text(PatternsCatalogUri, "application/json", json);
     }
 
     [McpServerResource(UriTemplate = SchemaErdTemplate, Name = SchemaErdName, Title = "HaloPSA Domain ERD", MimeType = "text/markdown")]

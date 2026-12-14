@@ -3,22 +3,56 @@
 [![CI](https://github.com/redanthrax/halopsa-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/redanthrax/halopsa-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-An [MCP](https://modelcontextprotocol.io/) server for [HaloPSA](https://halopsa.com/). It lets Claude and other MCP clients read and work on tickets, clients, assets, time and reporting data as the signed-in agent, through typed tools, SQL against the reporting database, and a policy-checked route to the rest of HaloPSA's REST API.
+An open-ended, AI-provider-agnostic [MCP](https://modelcontextprotocol.io/) server and automation backbone for [HaloPSA](https://halopsa.com/). Connect **Claude**, **ChatGPT**, **GitHub Copilot**, **Microsoft 365 Copilot**, **Gemini**, or any MCP client or external skill runner to read and operate HaloPSA as the signed-in agent, capture recurring ticket knowledge into **Ticket Playbooks**, and trigger external skills or human-approved workflows across your entire MSP stack.
 
 > **Disclaimer:** This is an independent open-source project. It is not affiliated with, endorsed by, or supported by HaloPSA or NinjaOne.
 
 Upgrading from 1.x? Read the [2.0 migration guide](docs/MIGRATION-2.0.md). Release history is in [CHANGELOG.md](CHANGELOG.md). Docker images are published as semver tags on [Docker Hub](https://hub.docker.com/r/redanthrax/halopsa-mcp) (`redanthrax/halopsa-mcp:<version>`; there's no `latest` tag).
 
+## Hero capabilities
+
+### 1. [Ticket Playbooks](#ticket-playbooks) — AI Pattern Learning & Reusable MSP Workflows
+- **Learn from real ticket history:** Connect any supported AI provider and PostgreSQL (`Npgsql`) to categorize recurring issues, resolutions, and repeatable operational processes (`solution`, `procedure`, `investigation`, `dispatch`, `scheduling`, or any custom kind in `HALOPSA_PLAYBOOKS_CONFIG_FILE`) automatically from `Closed` webhooks or on-demand closed-ticket backfill (`halopsa_playbooks_learn`).
+- **Auto-act once proven (or immediately when pinned):** Each playbook tracks its PostgreSQL `match_count` and sample ticket IDs. Once `match_count >= min_count` (default `3`) — or immediately when `status="pinned"` — matching incoming tickets automatically trigger the playbook's action: post a private non-emailing guidance note (`private_note`), create a `WF-XXXXXX` approval proposal (`proposal`), fire an on-demand CloudEvents trigger (`trigger`), or surface passively (`suggest_only`).
+- **Proactive capture during live work:** Three built-in layers detect when a tech or manager is working through a repeatable process (such as investigating a quarantine release request or adding a user to a shared mailbox) and prompt them to save it as a Ticket Playbook: MCP session instructions, a zero-LLM-token PostgreSQL `_playbooks` match/capture hint attached to `halopsa_get_ticket`, and the `capture_playbook` MCP prompt.
+
+### 2. [Open Automation Backbone](#open-automation-backbone) — Provider-Agnostic Skills, Triggers & Proposals
+- **Event, cron & on-demand triggers:** Route HaloPSA webhooks, built-in 5-field UTC cron schedules, or Ticket Playbook matches (`"on_demand": true`) to *any* external skill runner, workflow engine, or AI provider over HMAC-SHA256–signed **CloudEvents 1.0** webhooks (`HALOPSA_TRIGGERS_FILE`, `triggers` toolset, `halopsa://triggers/routes`).
+- **Headless OAuth 2.1 `client_credentials`:** External skill runners authenticate directly against `/token` to read live HaloPSA context, execute company skills across other connectors, and write private notes or proposals back into HaloPSA — no interactive browser session required.
+- **Standalone human-in-the-loop proposals:** Turn on `HALOPSA_PROPOSALS_ENABLED=true` so external runners or MCP clients can submit HaloPSA-validated `WF-XXXXXX` change proposals (`halopsa_workflow_proposal_create`) without needing an embedded LLM API key. See [docs/INTEROP-SPEC.md](docs/INTEROP-SPEC.md).
+
+### 3. [Multi-Provider AI Workflow Worker](#workflow-worker) & Safe Ticket Automation
+- **Bring any major model:** Supports **Anthropic (Claude)**, **OpenAI (ChatGPT)**, **Azure OpenAI / Microsoft Foundry**, **GitHub Models**, **Google Gemini**, and any **OpenAI-compatible** endpoint (LiteLLM, OpenRouter, Ollama, vLLM).
+- **Human-approved, exactly-once execution:** Untrusted ticket text is isolated in `<untrusted_data>` blocks; the model can only propose validated changes, which techs approve directly on the ticket (`approve WF-XXXXXX`) or from any MCP client (`review_proposals`) for atomic, exactly-once execution.
+
+### 4. Complete HaloPSA MCP Surface — Typed Tools, Reporting SQL & Full OpenAPI Catalog
+- **Typed tools built for HaloPSA's real write quirks:** Full ticket, CRM, asset, time, KB, sales, and billing coverage with built-in safeguards — never sends surprise emails, preserves explicit statuses with post-write read-back, converts attachments to data URIs, and surfaces mandatory outcome fields.
+- **Read-only SQL & instance-derived OpenAPI:** Run guarded read-only `SELECT` queries against the HaloPSA reporting database (`halopsa_query`) and access every HaloPSA REST endpoint via the instance's own OpenAPI catalog under a risk-tier write policy (`halopsa_api_invoke`).
+- **Full modern MCP protocol support:** 9 built-in prompts (`triage_ticket`, `triage_inbox`, `review_proposals`, `draft_reply`, `handoff_summary`, `my_queue`, `client_health_check`, `draft_kb_article`, `capture_playbook`), live resources & URI templates (`halopsa://tickets/{id}`, `halopsa://playbooks/catalog`, `halopsa://triggers/routes`, `halopsa://events/inbox`, `halopsa://workflow/proposals`, `halopsa://schema/...`), argument completions, webhook-driven resource subscriptions, progress notifications, and form elicitation.
+
+---
+
+## Additional capabilities
+
+- **Per-agent OAuth 2.1 + PKCE:** Every interactive MCP tool call runs as the signed-in HaloPSA agent with that agent's exact permissions (with optional DCR gating and redirect allowlists for multi-user HTTP deployments).
+- **One binary, three deployment modes:** Run as desktop **stdio** (with a local sign-in page), self-hosted **Docker HTTP**, or multi-replica **Kubernetes** using the included [Helm chart](#helm) (non-root, read-only rootfs, NetworkPolicy, HSTS).
+- **Webhook-evicted read caching:** In-process or shared Redis read cache (`reference`, `entity`, and `list` tiers) automatically evicted by HaloPSA webhooks.
+- **Shared [event inbox](#event-inbox) & [Claude Code channel](#claude-code-channel):** Durable HaloPSA webhook inbox with claim/complete coordination for any MCP client or scheduled task, plus optional real-time event push into Claude Code via `--channel`.
+- **Modular toolsets & defense in depth:** Scope exposed capabilities with `MCP_TOOLSETS` and `MCP_ENABLED_TOOLS`, enforce `HALOPSA_READ_ONLY` and API allow/deny rules, redact secrets from outputs, and export Bearer-authenticated Prometheus `/metrics`.
+
 ## Contents
 
-- [Features](#features)
+- [Hero capabilities](#hero-capabilities)
+- [Additional capabilities](#additional-capabilities)
 - [Quick start](#quick-start)
 - [Tools and toolsets](#tools-and-toolsets)
+- [Ticket Playbooks](#ticket-playbooks)
+- [Open Automation Backbone](#open-automation-backbone)
+- [Workflow worker](#workflow-worker)
 - [Raw API catalog and the write policy](#raw-api-catalog-and-the-write-policy)
 - [Caching](#caching)
 - [Webhook receiver](#webhook-receiver)
 - [Event inbox](#event-inbox)
-- [Workflow worker](#workflow-worker)
 - [Claude Code channel](#claude-code-channel)
 - [MCP protocol and limits](#mcp-protocol-and-limits)
 - [Configuration reference](#configuration-reference)
@@ -26,20 +60,6 @@ Upgrading from 1.x? Read the [2.0 migration guide](docs/MIGRATION-2.0.md). Relea
 - [Security](#security)
 - [Metrics](#metrics)
 - [Troubleshooting](#troubleshooting)
-
-## Features
-
-- OAuth 2.1 sign-in with PKCE: every tool runs as the signed-in HaloPSA agent, with that agent's permissions
-- Two modes from one binary: stdio for a desktop MCP client (with a background sign-in page), and Streamable HTTP for remote, multi-user deployments
-- Typed tools for the full ticket lifecycle, with HaloPSA's write quirks handled: no surprise emails, explicit statuses read back, data-URI attachments
-- Toolsets (`MCP_TOOLSETS`) to offer only what a deployment needs, with opt-in read-only sales and billing tools
-- SQL against the reporting database for counts, aggregation and date filtering, guarded to read-only `SELECT`
-- A catalog of every HaloPSA API operation, built from the instance's own OpenAPI spec, with raw read and write tools under a risk-tier write policy
-- A read cache, in process or shared through Redis, that HaloPSA webhooks can evict
-- An [event inbox](#event-inbox) of HaloPSA webhook deliveries that any Claude client, including scheduled tasks, can list, claim and complete
-- An optional [workflow worker](#workflow-worker) that runs an LLM (Anthropic/Claude, OpenAI/ChatGPT, Azure OpenAI/Microsoft Foundry, GitHub Models, Gemini or any OpenAI-compatible endpoint) on matching ticket events and posts its suggestions as proposals a person approves, on the ticket or from any MCP client
-- Standard MCP prompts (`triage_ticket`, `triage_inbox`, `review_proposals`, `draft_reply`, `handoff_summary`, `my_queue`, `client_health_check`, `draft_kb_article`), resources & templates (`halopsa://tickets/{id}`, `halopsa://clients/{id}`, `halopsa://assets/{id}`, `halopsa://kb/{id}`, `halopsa://lookups/{kind}`, `halopsa://events/inbox`, `halopsa://workflow/proposals`, `halopsa://schema/...`), argument completions (`completion/complete`), webhook-driven resource subscriptions (`resources/subscribe`), progress notifications, and form elicitation for confirmations
-- An optional [Claude Code channel](#claude-code-channel) that pushes new inbox events into a running Claude Code session
 
 ## Quick start
 
@@ -529,6 +549,30 @@ No Claude client can be woken by the server, so HaloPSA changes are pulled: the 
 > Call halopsa_events_list. For each new event, call halopsa_events_claim; if it's refused, skip it. Read the record with the tool in read_with and handle it according to our triage rules. Then call halopsa_events_complete with a one-line note of what you did.
 
 Several schedules or people can share one inbox: claims keep them from handling the same event twice, and an abandoned claim expires.
+
+## Ticket Playbooks
+
+An optional PostgreSQL-backed, AI-provider-agnostic pattern learning and workflow capability (`HALOPSA_PLAYBOOKS_ENABLED=true`, HTTP mode only). It turns repetitive MSP tickets, troubleshooting resolutions, standard operating procedures, and pre-action investigations into persistent **Ticket Playbooks** (`pb_<16 hex>`) that automatically assist technicians on matching future tickets.
+
+- **Open-ended playbook kinds:** Out of the box, Ticket Playbooks ships with a default `solution` kind. Mount a custom `HALOPSA_PLAYBOOKS_CONFIG_FILE` (see [`docs/playbooks.example.json`](docs/playbooks.example.json)) to define any kinds your MSP needs — such as `solution`, `procedure` (e.g., adding a user to a shared mailbox), `investigation` (e.g., quarantine release verification), `dispatch`, or `scheduling` — each with its own prompt, learn/match events, scope (`tenant` or `client`), threshold (`min_count`, default `3`), and action mode.
+- **Four action modes per kind or per playbook:**
+  - `private_note` _(default)_ — posts an HTML-encoded private, non-emailing guidance note directly on matching tickets once `match_count >= min_count` (or immediately when `status="pinned"`).
+  - `proposal` — creates a `WF-XXXXXX` approval proposal with structured field changes from the playbook's `metadata_json`.
+  - `trigger` — dispatches a named trigger from `HALOPSA_TRIGGERS_FILE` (including `"on_demand": true` triggers) with `matched_playbook` metadata so an external skill runner can pull live evidence from other connectors and write findings back to HaloPSA.
+  - `suggest_only` — keeps the playbook searchable via `halopsa_playbook_match`, `halopsa://playbooks/catalog`, and `halopsa_get_ticket`'s `_playbooks` hint without auto-posting on webhooks.
+- **Proactive capture during live sessions:** When a tech or manager works through a ticket or asks their AI assistant how to handle a repeatable task (like a quarantine release investigation or shared mailbox access request), three layers help capture it cleanly:
+  1. **Session instructions** guide every connected LLM to offer saving repeatable processes as Ticket Playbooks (or explain how to enable them when off).
+  2. **`halopsa_get_ticket` `_playbooks` hint** runs a fast PostgreSQL full-text check (zero extra LLM tokens, fail-open) and returns either matching playbook previews or a capture hint pointing to `halopsa_playbook_upsert`.
+  3. **`capture_playbook` MCP prompt** walks techs or managers through sanitizing and saving a repeatable process or external-skill runbook into PostgreSQL.
+- **Management & backfill:** Use the [`playbooks` toolset](#playbooks-default-when-halopsa_playbooks_enabledtrue), `halopsa://playbooks/catalog`, and `halopsa_playbooks_learn` (supports both single-ticket learning and closed-ticket historical backfill with `dry_run=true` by default). Settings live in the [configuration reference](#configuration-reference) under *Ticket Playbooks* and in [Helm](#helm) under `halopsa.postgres.*` / `halopsa.playbooks.*`.
+
+## Open Automation Backbone
+
+An open-ended, provider-agnostic interop layer (HTTP mode, all components opt-in) for wiring HaloPSA into *any* external AI agent, skill runner, or automation platform without hardcoding vendor-specific workflows into the MCP server. Full wire specification, schemas, and examples are in [`docs/INTEROP-SPEC.md`](docs/INTEROP-SPEC.md).
+
+- **Outbound event, cron & on-demand triggers (`HALOPSA_TRIGGERS_FILE`):** Define event routes (matching HaloPSA webhooks), 5-field UTC cron schedules, or `"on_demand": true` routes (fired exclusively by Ticket Playbooks or `halopsa_trigger_fire`) in JSON (see [`docs/triggers.example.json`](docs/triggers.example.json)). Each delivery is a standard **CloudEvents 1.0** payload signed with `X-HaloPsaMcp-Timestamp` + `X-HaloPsaMcp-Signature: v1=<hmac-sha256>` and carries IDs + metadata only (never raw ticket PII).
+- **Headless OAuth 2.1 `client_credentials` (`MCP_CLIENT_CREDENTIALS_ENABLED=true`):** Lets trusted external runners exchange `MCP_SERVICE_CLIENT_ID` / `MCP_SERVICE_CLIENT_SECRET` at `POST /token` for a scoped MCP bearer token backed by a dedicated HaloPSA service app (`HALOPSA_SERVICE_CLIENT_ID` / `HALOPSA_SERVICE_CLIENT_SECRET`), so runners can call `halopsa_get_ticket`, `halopsa_add_action`, `halopsa_workflow_proposal_create`, etc., headlessly.
+- **Standalone proposal engine (`HALOPSA_PROPOSALS_ENABLED=true`):** Enables the `WF-XXXXXX` human-in-the-loop proposal lifecycle (`halopsa_workflow_proposal_create`, `approve`, `reject`, `list`, and `halopsa://workflow/proposals`) without enabling the embedded LLM workflow worker.
 
 ## Workflow worker
 

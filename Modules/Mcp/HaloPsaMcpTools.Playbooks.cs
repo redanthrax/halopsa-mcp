@@ -184,8 +184,18 @@ internal partial class HaloPsaMcpTools {
             await notifier.NotifyUpdatedAsync([HaloPsaMcpResources.PlaybooksCatalogUri], cancellationToken).ConfigureAwait(false);
         }
 
+        var configuredKind = playbooks.Options.Kinds.FirstOrDefault(
+            k => string.Equals(k.Name, cleanKind, StringComparison.Ordinal));
+        var explicitlyDisabled = configuredKind is { Enabled: false };
+        var enabledKinds = playbooks.Options.Kinds.Where(k => k.Enabled).Select(k => k.Name).ToArray();
+        var warning = explicitlyDisabled
+            ? $"Kind '{cleanKind}' is explicitly disabled in the server's playbooks config, so this playbook will not auto-match incoming tickets until '{cleanKind}' is enabled or the playbook is saved under an enabled kind ({string.Join(", ", enabledKinds)}) or a custom kind name."
+            : null;
+
         return JsonSerializer.Serialize(new {
             saved = true,
+            auto_match_active = !explicitlyDisabled && saved.Status != PatternStatus.Disabled,
+            warning,
             playbook = PlaybookView(saved, playbooks.Options.DefaultMinCountThreshold)
         }, EventJsonOptions);
     }
@@ -232,9 +242,8 @@ internal partial class HaloPsaMcpTools {
             throw new ToolInputException("limit must be between 1 and 25");
         }
 
-        var kindsToSearch = string.IsNullOrWhiteSpace(kind)
-            ? playbooks.Options.Kinds.Where(k => k.Enabled).DefaultIfEmpty(PatternOptions.DefaultSolutionKind).ToList()
-            : [ResolveKind(playbooks.Options, kind)];
+        var kindsToSearch = await ResolveSearchKindsAsync(
+            playbooks, kind, readyOnly: !include_learning, cancellationToken).ConfigureAwait(false);
 
         int? clientId = null;
         string? category1 = null;
@@ -421,7 +430,8 @@ internal partial class HaloPsaMcpTools {
             return null;
         }
         try {
-            var enabledKinds = playbooks.Options.Kinds.Where(k => k.Enabled).DefaultIfEmpty(PatternOptions.DefaultSolutionKind).ToList();
+            var enabledKinds = await ResolveSearchKindsAsync(
+                playbooks, requestedKind: null, readyOnly: false, cancellationToken).ConfigureAwait(false);
             var matches = new List<PatternRecord>();
             foreach (var k in enabledKinds) {
                 var defaultMin = k.MinCount ?? playbooks.Options.DefaultMinCountThreshold;
@@ -475,6 +485,31 @@ internal partial class HaloPsaMcpTools {
         } catch (Exception ex) when (ex is not OperationCanceledException) {
             return null;
         }
+    }
+
+    private static async Task<List<PatternKindConfig>> ResolveSearchKindsAsync(
+        PatternHub playbooks, string? requestedKind, bool readyOnly, CancellationToken cancellationToken) {
+        if (!string.IsNullOrWhiteSpace(requestedKind)) {
+            return [ResolveKind(playbooks.Options, requestedKind)];
+        }
+        var kinds = playbooks.Options.Kinds.Where(k => k.Enabled).ToList();
+        var configuredNames = playbooks.Options.Kinds
+            .Select(k => k.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        if (playbooks.Store is not null && playbooks.Halo is not null) {
+            var storedKinds = await playbooks.Store.ListActiveKindsAsync(
+                playbooks.Halo.Tenant, readyOnly, playbooks.Options.DefaultMinCountThreshold, cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var customKind in storedKinds) {
+                if (!configuredNames.Contains(customKind)) {
+                    kinds.Add(PatternOptions.BuildCustomMatchKind(customKind));
+                }
+            }
+        }
+        if (kinds.Count == 0) {
+            kinds.Add(PatternOptions.DefaultSolutionKind);
+        }
+        return kinds;
     }
 
     private static PatternKindConfig ResolveKind(PatternOptions options, string? requestedKind) {

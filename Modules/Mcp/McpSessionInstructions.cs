@@ -73,7 +73,7 @@ internal static class McpSessionInstructions {
         1. Check existing HaloPSA playbooks with halopsa_playbook_match (or inspect the _playbooks hint returned by halopsa_get_ticket, halopsa_list_actions, and halopsa_add_action).
         2. Even when the team already has an internal runbook or skill in another tool or repo, if HaloPSA returns _playbooks.matched_count == 0, technicians will NOT automatically see guidance or trigger automated checks on future HaloPSA tickets until it is also saved as a HaloPSA Ticket Playbook (action_mode="private_note" for an automatic private checklist note, "proposal" for a human-approved change, or "trigger" for an external skill runner).
         3. When wrapping up a ticket review, multi-connector investigation, or repeatable how-to where _playbooks.matched_count == 0 (or where better steps were found), include a brief, concrete offer alongside your wrap-up to save it as a Ticket Playbook (halopsa_playbook_upsert).
-        4. Always confirm with the user before calling halopsa_playbook_upsert, and strip all customer PII, user names, domains, ticket numbers and credentials.
+        4. Always confirm with the user before calling halopsa_playbook_upsert, and strip all customer PII, user names, domains, ticket numbers and credentials. Once the user says yes, call halopsa_playbook_upsert directly (using status="pinned" when they want it applied on the very next matching ticket) — do NOT hand the user raw JSON files or ask them to edit server config; both enabled kinds and custom kind names match incoming tickets automatically. Check the returned auto_match_active/warning field and never leave a playbook in a disabled kind.
         """;
 
     private const string PlaybooksAvailableNote = """

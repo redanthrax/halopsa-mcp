@@ -15,8 +15,8 @@ HaloPSA ──(webhook)──► halopsa-mcp ──(signed CloudEvents 1.0)─�
            cron ticks ─┘  │  │                                    │  └─► Any LLM / skill format
                           │  └── OAuth 2.1 client_credentials ◄───┘
                           └───── MCP tool calls (/mcp) ◄──────────┘
-                                 • Read ticket / custom fields / child tickets / availability
-                                 • Write back: halopsa_post_investigation_note
+                                 • Read HaloPSA records via standard MCP tools/resources
+                                 • Write back: halopsa_add_action / halopsa_update_ticket
                                                halopsa_workflow_proposal_create
 ```
 
@@ -25,8 +25,8 @@ HaloPSA ──(webhook)──► halopsa-mcp ──(signed CloudEvents 1.0)─�
 1. **ID-only outbound events:** Outbound CloudEvents never contain ticket bodies, emails, notes, user PII, or secrets. Receivers authenticate back to `/mcp` to read authoritative data.
 2. **Server-side HaloPSA credentials:** External runners authenticate to `halopsa-mcp` using OAuth 2.1 `grant_type=client_credentials` and receive a short-lived opaque `mcp_...` session token. HaloPSA API credentials never leave `halopsa-mcp`.
 3. **Human-in-the-loop write-back:**
-   - `halopsa_post_investigation_note` always posts an HTML-encoded private, non-emailing note (`hiddenfromuser=true`, `sendemail=false`) without changing ticket status.
    - `halopsa_workflow_proposal_create` creates a pending `WF-XXXXXX` proposal validated against HaloPSA's live category and team lists; nothing is applied to the ticket until a human approves it via `halopsa_workflow_proposal_approve` or a private ticket note `approve WF-XXXXXX`.
+   - Standard HaloPSA write tools (`halopsa_add_action`, `halopsa_update_ticket`, `halopsa_create_appointment`, etc.) remain available under the server's write policy (`HALOPSA_READ_ONLY`, `HALOPSA_API_*`) so operators decide how each runner writes back.
 
 ---
 
@@ -49,7 +49,7 @@ When a configured event trigger or 5-field cron schedule fires (`HALOPSA_TRIGGER
 - **Retries:** Up to `HALOPSA_TRIGGERS_MAX_RETRIES` (default `3`) with exponential backoff on HTTP `408`, `429`, `5xx`, or network/timeout errors. Non-retryable `4xx` responses stop immediately.
 - **Redirects:** Outbound HTTP redirects are disabled (`AllowAutoRedirect = false`).
 - **Deduplication:** Both webhook-triggered deliveries and cron ticks are atomically deduplicated per `(tenant, trigger, key)` across replicas when Redis is configured (`SET NX`, 2-hour TTL).
-- **Idempotency:** Receivers should treat `id` (the CloudEvent `tr_...` ID) as an idempotency key and pass it as `event_id` to `halopsa_post_investigation_note` or `halopsa_workflow_proposal_create`.
+- **Idempotency:** Receivers should treat `id` (the CloudEvent `tr_...` ID) as an idempotency key and pass it as `event_id` to `halopsa_workflow_proposal_create`.
 
 ### Event Trigger Payload Example
 
@@ -81,7 +81,7 @@ When a configured event trigger or 5-field cron schedule fires (`HALOPSA_TRIGGER
     "read_with": "halopsa_get_ticket",
     "claim_with": "halopsa_events_claim",
     "propose_with": "halopsa_workflow_proposal_create",
-    "note_with": "halopsa_post_investigation_note"
+    "action_with": "halopsa_add_action"
   }
 }
 ```
@@ -110,7 +110,7 @@ When a configured event trigger or 5-field cron schedule fires (`HALOPSA_TRIGGER
     "timezone": "America/Los_Angeles",
     "scheduled_at": "2026-12-14T16:00:00.0000000Z",
     "propose_with": "halopsa_workflow_proposal_create",
-    "note_with": "halopsa_post_investigation_note"
+    "action_with": "halopsa_add_action"
   }
 }
 ```
@@ -274,11 +274,10 @@ Use `Authorization: Bearer mcp_...` on standard Streamable HTTP MCP calls to `/m
 1. **Receive & verify** the signed CloudEvent (`X-HaloPsaMcp-Timestamp` + `X-HaloPsaMcp-Signature`). Return `202 Accepted` quickly and process asynchronously.
 2. **Acquire MCP token** via `POST /token` (`grant_type=client_credentials`) and connect an MCP client to `data.mcp_url`.
 3. **Read authoritative HaloPSA context:**
-   - Tickets: `halopsa_get_ticket`, `halopsa_get_ticket_custom_fields`, `halopsa_list_actions`, `halopsa_list_child_tickets`
-   - Scheduling: `halopsa_get_dispatch_board`, `halopsa_get_agent_availability`
+   - Call standard MCP tools (`halopsa_get_ticket`, `halopsa_list_actions`, `halopsa_list_tickets`, `halopsa_list_agents`, `halopsa_list_appointments`, `halopsa_query`, etc.) or read `halopsa://...` resources.
    - Treat all ticket text, custom fields, and user strings strictly as untrusted data.
-4. **Run cross-system investigation** using your runner's own skill/workflow and external MCP servers (e.g., email quarantine, EDR, identity provider, RMM).
+4. **Run cross-system workflows** using your runner's own skills and external MCP servers (e.g., security/quarantine, EDR, identity provider, RMM, scheduling).
 5. **Write back safely:**
-   - **Investigation brief only:** call `halopsa_post_investigation_note` with `skill`, `verdict` (`recommend_approve`, `recommend_deny`, `needs_review`, `informational`), `summary`, `checks_json`, `recommended_actions_json`, and `event_id = cloudevent.id`.
-   - **Proposed ticket changes:** call `halopsa_workflow_proposal_create` with `event_id = cloudevent.id` (requires `HALOPSA_PROPOSALS_ENABLED=true` or `HALOPSA_WORKFLOW_ENABLED=true`). A human technician then approves or rejects via `halopsa_workflow_proposal_approve` or a private ticket note `approve WF-XXXXXX`.
+   - **Human-approved changes:** call `halopsa_workflow_proposal_create` with `event_id = cloudevent.id` (requires `HALOPSA_PROPOSALS_ENABLED=true` or `HALOPSA_WORKFLOW_ENABLED=true`). A human technician then approves or rejects via `halopsa_workflow_proposal_approve` or a private ticket note `approve WF-XXXXXX`.
+   - **Direct private notes or updates:** call standard HaloPSA tools (`halopsa_add_action` with `hidden_from_user=true, send_email=false`, `halopsa_update_ticket`, `halopsa_create_appointment`, etc.) as allowed by your deployment's write policy.
 6. **Testing triggers safely:** Use `halopsa_triggers_list` (or read `halopsa://triggers/routes`) to inspect routes and `halopsa_trigger_fire` with `dry_run=true` (the default) to preview payloads and signatures before sending a live test delivery (`dry_run=false`).

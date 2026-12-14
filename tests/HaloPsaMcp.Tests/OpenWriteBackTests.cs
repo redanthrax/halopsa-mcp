@@ -2,7 +2,6 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using HaloPsaMcp.Modules.Authentication.Services;
-using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Catalog;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.RawApi;
@@ -10,7 +9,6 @@ using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.Mcp;
 using HaloPsaMcp.Modules.Workflow;
 using HaloPsaMcp.Tests.TestDoubles;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -139,91 +137,6 @@ public sealed class OpenWriteBackTests : IDisposable {
             source: "external-runner/1.0", event_id: "tr_abc1234567890000"));
         Assert.Equal(firstProp.GetProperty("id").GetString(), second.GetProperty("proposal").GetProperty("id").GetString());
         Assert.Single(postedActions);
-    }
-
-    [Fact]
-    public async Task Post_investigation_note_encodes_html_preserves_status_and_deduplicates_by_event_id() {
-        var postedBodies = new List<string>();
-        var existingActionsJson = """{"actions":[]}""";
-        var stub = new StubHttpHandler {
-            Responder = req => {
-                var path = req.RequestUri!.AbsolutePath;
-                if (path.EndsWith("/api/Tickets/600", StringComparison.Ordinal) && req.Method == HttpMethod.Get) {
-                    return JsonOk("""{"id":600,"status_id":2}""");
-                }
-                if (path.EndsWith("/api/Actions", StringComparison.Ordinal) && req.Method == HttpMethod.Get) {
-                    return JsonOk(existingActionsJson);
-                }
-                if (path.EndsWith("/api/Actions", StringComparison.Ordinal) && req.Method == HttpMethod.Post) {
-                    postedBodies.Add(req.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
-                    return JsonOk("""{"id":777}""");
-                }
-                return new HttpResponseMessage(HttpStatusCode.NotFound);
-            }
-        };
-
-        var (clientFactory, accessor, appConfig) = CreateTestClientFactory(stub);
-        var wfOptions = new WorkflowOptions { NoteOutcomeId = 11 };
-
-        var first = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPostInvestigationNote(
-            clientFactory, accessor, appConfig, wfOptions,
-            ticket_id: 600,
-            skill: "quarantine-release-review",
-            verdict: "recommend_deny",
-            summary: "Sender <script>alert(1)</script> failed DMARC.",
-            checks_json: """[{"name":"DMARC","status":"fail","detail":"p=reject <img src=x>"}]""",
-            recommended_actions_json: """["Keep message quarantined","Notify user"]""",
-            outcome_id: null,
-            event_id: "tr_dedupe0001"));
-
-        Assert.True(first.GetProperty("posted").GetBoolean());
-        Assert.False(first.GetProperty("duplicate").GetBoolean());
-        Assert.Equal(777, first.GetProperty("action_id").GetInt32());
-        Assert.Equal(11, first.GetProperty("outcome_id").GetInt32());
-        Assert.Single(postedBodies);
-
-        var bodyDoc = JsonElement.Parse(postedBodies[0])[0];
-        var noteHtml = bodyDoc.GetProperty("note_html").GetString()!;
-        Assert.DoesNotContain("<script>", noteHtml, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("<img", noteHtml, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("&lt;script&gt;", noteHtml, StringComparison.Ordinal);
-        Assert.Contains("RECOMMEND DENY", noteHtml, StringComparison.Ordinal);
-        Assert.Contains("[FAIL] DMARC", noteHtml, StringComparison.Ordinal);
-        Assert.Contains("Investigation ref: tr_dedupe0001", noteHtml, StringComparison.Ordinal);
-        Assert.True(bodyDoc.GetProperty("hiddenfromuser").GetBoolean());
-        Assert.False(bodyDoc.GetProperty("sendemail").GetBoolean());
-
-        // Second call with same event_id finds existing action and skips posting
-        existingActionsJson = """{"actions":[{"id":777,"note":"<p>Investigation ref: tr_dedupe0001</p>"}]}""";
-        var second = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPostInvestigationNote(
-            clientFactory, accessor, appConfig, wfOptions,
-            ticket_id: 600,
-            skill: "quarantine-release-review",
-            verdict: "recommend_deny",
-            summary: "Retry summary",
-            event_id: "tr_dedupe0001"));
-
-        Assert.False(second.GetProperty("posted").GetBoolean());
-        Assert.True(second.GetProperty("duplicate").GetBoolean());
-        Assert.Equal(777, second.GetProperty("existing_action_id").GetInt32());
-        Assert.Single(postedBodies);
-    }
-
-    private static (HaloPsaClientFactory Factory, IHttpContextAccessor Accessor, AppConfig Config) CreateTestClientFactory(StubHttpHandler stub) {
-        var config = new AppConfig {
-            AuthBaseUrl = "http://localhost:3000",
-            PublicBaseUrl = "http://localhost:3000",
-            HaloPsa = new HaloPsaSettings { Url = "https://tenant.halopsa.example", ClientId = "client" }
-        };
-        var haloConfig = new HaloPsaConfig { Url = "https://tenant.halopsa.example", ClientId = "client" };
-        var httpFactory = new SingleHttpClientFactory(new HttpClient(stub));
-        var tokenStore = new StubTokenStore();
-        var authService = new McpAuthenticationService(tokenStore, NullLogger<McpAuthenticationService>.Instance);
-        var refresher = new HaloPsaTokenRefresher(haloConfig, tokenStore, httpFactory, NullLogger<HaloPsaTokenRefresher>.Instance);
-        var factory = new HaloPsaClientFactory(haloConfig, authService, tokenStore, httpFactory, refresher, NullLoggerFactory.Instance);
-        var httpContext = new DefaultHttpContext();
-        authService.StoreSessionInContext(httpContext, "sess-1", "halo-jwt", null, DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds());
-        return (factory, new HttpContextAccessor { HttpContext = httpContext }, config);
     }
 
     private static HttpResponseMessage JsonOk(string json) =>

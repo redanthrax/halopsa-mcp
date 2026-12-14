@@ -52,9 +52,7 @@ public partial class ToolNameReferenceTests {
                 ("prompt handoff_summary", HaloPsaMcpPrompts.BuildHandoffSummaryPrompt(42, readOnly)),
                 ("prompt my_queue", HaloPsaMcpPrompts.BuildMyQueuePrompt("2026-12-12")),
                 ("prompt client_health_check", HaloPsaMcpPrompts.BuildClientHealthCheckPrompt(10, ticketsEnabled: true)),
-                ("prompt draft_kb_article", HaloPsaMcpPrompts.BuildDraftKbArticlePrompt(42)),
-                ("prompt dispatch_ticket", HaloPsaMcpPrompts.BuildDispatchTicketPrompt(42, "Service Desk", 60, readOnly)),
-                ("prompt dispatch_board", HaloPsaMcpPrompts.BuildDispatchBoardPrompt("2026-12-14", "Service Desk", readOnly))
+                ("prompt draft_kb_article", HaloPsaMcpPrompts.BuildDraftKbArticlePrompt(42))
             }
             select ($"{item.Name} ro={readOnly}", item.Text);
         return session

@@ -240,11 +240,6 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 | `halopsa_download_attachment` | R I O | Download an attachment through HaloPSA's short-lived link (no credentials, HTTPS on the HaloPSA host or `HALOPSA_ATTACHMENT_HOSTS`, no redirects, `HALOPSA_ATTACHMENT_MAX_BYTES`). Images return as images and other files as embedded resources up to the inline limits (`HALOPSA_ATTACHMENT_INLINE_IMAGE_BYTES`, `HALOPSA_ATTACHMENT_INLINE_BYTES`), larger ones as name, type and size only; text returns as text. |
 | `halopsa_link_tickets` | W I O | Link a child/duplicate ticket to a parent ticket (`parent_id`), then read the child ticket back to confirm. |
 | `halopsa_list_slas` | R I O | SLA definitions (`/SLA`, reference-cached; also in `reporting`). |
-| `halopsa_get_ticket_custom_fields` | R I O | A ticket's structured `customfields` with secret-like values redacted (omits empty fields unless `include_empty=true`). |
-| `halopsa_list_child_tickets` | R I O | Child/linked tickets under a `parent_id` (`open_only`, `limit`). |
-| `halopsa_post_investigation_note` | W I O | Post a structured, HTML-encoded, private non-emailing investigation brief (`skill`, `verdict`, `summary`, optional `checks_json`, `recommended_actions_json`, `event_id` dedupe) without changing ticket status. |
-| `halopsa_get_dispatch_board` | R I O | Unassigned open tickets ordered by priority alongside per-agent open load and scheduled appointments (also in `time`). |
-| `halopsa_dispatch_ticket` | W O | Assign a ticket to an agent (and optional team) and create a linked appointment in one workflow; detects calendar conflicts unless `allow_overlap=true` and verifies assignment by read-back (also in `time`). |
 
 ### crm
 
@@ -283,8 +278,6 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 | `halopsa_create_appointment` | W O | Create an appointment (ISO 8601 UTC `start_date`/`end_date`, `subject`; defaults `agent_id` to the signed-in agent). |
 | `halopsa_update_appointment` | W I O | Update an existing appointment by ID; only fields you pass are sent. |
 | `halopsa_delete_appointment` | W D I O | Delete an appointment by ID. |
-| `halopsa_get_agent_availability` | R I O | Free scheduling slots and open ticket counts for an agent or team across a UTC window (up to 14 days), respecting `HALOPSA_TIMEZONE` working hours. |
-| `halopsa_get_dispatch_board`, `halopsa_dispatch_ticket` | R / W O | As in `tickets`. |
 
 ### kb
 
@@ -615,8 +608,6 @@ A proposal executes **exactly once**: pending to executing is an atomic change (
 | `my_queue` | `tickets`, `time` | optional `date` | Summarizes the signed-in agent's open tickets, priority hotspots, appointments and timesheet status |
 | `client_health_check` | `crm`, `reporting` | `client_id` | Reviews client details, contracts, contract utilisation and open ticket patterns to surface overages or recurring issues |
 | `draft_kb_article` | `tickets`, `kb` | `ticket_id` | Turns a resolved ticket into a sanitized KB article draft with customer PII and secrets stripped |
-| `dispatch_ticket` | `tickets`, `time` | `ticket_id`, optional `team`, `duration_minutes` | Finds the best available technician and open scheduling slot for a ticket and confirms before calling `halopsa_dispatch_ticket` |
-| `dispatch_board` | `tickets`, `time` | optional `date`, `team` | Reviews unassigned open tickets alongside technician workloads and appointments to propose a dispatch plan |
 
 **MCP Resources, Templates, Completions, Subscriptions, Progress & Elicitation.** Beyond tools and prompts, the server exposes standard MCP capabilities gated by `MCP_TOOLSETS`:
 

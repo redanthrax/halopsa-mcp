@@ -70,7 +70,7 @@ internal static class TriggerCloudEvent {
         data["claim_with"] = "halopsa_events_claim";
         if (recordType == "ticket") {
             data["propose_with"] = "halopsa_workflow_proposal_create";
-            data["note_with"] = "halopsa_post_investigation_note";
+            data["action_with"] = "halopsa_add_action";
         }
 
         return (id, SerializeEnvelope(appConfig, id, type, subject, now, data));
@@ -90,7 +90,7 @@ internal static class TriggerCloudEvent {
         data["timezone"] = trigger.ResolvedTimeZone.Id;
         data["scheduled_at"] = scheduledAtUtc.ToString("O", CultureInfo.InvariantCulture);
         data["propose_with"] = "halopsa_workflow_proposal_create";
-        data["note_with"] = "halopsa_post_investigation_note";
+        data["action_with"] = "halopsa_add_action";
 
         return (id, SerializeEnvelope(appConfig, id, type, subject, scheduledAtUtc, data));
     }

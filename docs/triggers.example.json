@@ -15,7 +15,7 @@
       "auth_header_env": "RUNNER_AUTH_HEADER",
       "skill": "quarantine-release-investigation",
       "metadata": {
-        "write_back": "investigation_note",
+        "write_back": "proposal",
         "severity_policy": "strict"
       }
     },

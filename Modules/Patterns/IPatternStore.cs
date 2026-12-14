@@ -15,6 +15,8 @@ internal interface IPatternStore : IDisposable {
 
     Task<IReadOnlyList<PatternRecord>> ListAsync(string tenant, PatternQuery query, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<string>> ListActiveKindsAsync(string tenant, bool readyOnly, int defaultMinCount, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<PatternRecord>> SearchCandidatesAsync(string tenant, PatternCandidateQuery query, CancellationToken cancellationToken);
 
     Task<PatternRecord> UpsertAsync(string tenant, PatternRecord pattern, CancellationToken cancellationToken);

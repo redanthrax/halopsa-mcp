@@ -46,8 +46,21 @@ internal sealed record PatternOptions {
     internal const int MaxKinds = 25;
     internal const int MaxPromptChars = 4_000;
     internal const int DefaultMinCount = 3;
+    internal const int DefaultMatchEvent = 3; // New Ticket Logged
 
     internal static readonly PatternOptions Disabled = new();
+
+    internal static PatternKindConfig BuildCustomMatchKind(string name) => new() {
+        Name = name,
+        Enabled = true,
+        Description = $"Custom Ticket Playbook kind '{name}' created via MCP.",
+        LearnEvents = new HashSet<int>(),
+        MatchEvents = new HashSet<int> { DefaultMatchEvent },
+        MinCount = null,
+        DefaultAction = PatternActionMode.PrivateNote,
+        Scope = PatternScope.Tenant,
+        ExtractPrompt = DefaultSolutionKind.ExtractPrompt
+    };
 
     internal static readonly PatternKindConfig DefaultSolutionKind = new() {
         Name = "solution",

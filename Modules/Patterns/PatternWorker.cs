@@ -19,6 +19,7 @@ internal sealed class PatternEventRouter(PatternOptions options, PatternWorker? 
             .Where(k => k.Enabled)
             .SelectMany(k => k.LearnEvents.Concat(k.MatchEvents))
             .ToHashSet();
+        relevantEvents.Add(PatternOptions.DefaultMatchEvent);
 
         foreach (var d in deliveries.Where(d =>
                      d.RecordType == "ticket" &&
@@ -121,6 +122,19 @@ internal sealed class PatternWorker : BackgroundService {
         var enabledKinds = _options.Kinds.Where(k => k.Enabled).ToList();
         var learnKinds = enabledKinds.Where(k => k.LearnEvents.Contains(item.EventNumber)).ToList();
         var matchKinds = enabledKinds.Where(k => k.MatchEvents.Contains(item.EventNumber)).ToList();
+        if (item.EventNumber == PatternOptions.DefaultMatchEvent) {
+            var configuredNames = _options.Kinds
+                .Select(k => k.Name)
+                .ToHashSet(StringComparer.Ordinal);
+            var storedKinds = await _store.ListActiveKindsAsync(
+                _halo.Tenant, readyOnly: true, _options.DefaultMinCountThreshold, cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var customKind in storedKinds) {
+                if (!configuredNames.Contains(customKind)) {
+                    matchKinds.Add(PatternOptions.BuildCustomMatchKind(customKind));
+                }
+            }
+        }
         if (learnKinds.Count == 0 && matchKinds.Count == 0) {
             return;
         }

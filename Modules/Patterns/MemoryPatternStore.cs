@@ -42,6 +42,19 @@ internal sealed class MemoryPatternStore(TimeProvider clock) : IPatternStore {
         }
     }
 
+    public Task<IReadOnlyList<string>> ListActiveKindsAsync(
+        string tenant, bool readyOnly, int defaultMinCount, CancellationToken cancellationToken) {
+        lock (_gate) {
+            IReadOnlyList<string> kinds = [.. Tenant(tenant).Patterns.Values
+                .Where(p => p.Status != PatternStatus.Disabled)
+                .Where(p => !readyOnly || p.IsReadyToApply(defaultMinCount))
+                .Select(p => p.Kind)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(k => k, StringComparer.Ordinal)];
+            return Task.FromResult(kinds);
+        }
+    }
+
     public Task<IReadOnlyList<PatternRecord>> SearchCandidatesAsync(string tenant, PatternCandidateQuery query, CancellationToken cancellationToken) {
         ArgumentNullException.ThrowIfNull(query);
         lock (_gate) {

@@ -513,6 +513,131 @@ public sealed class PatternLearningTests : IDisposable {
     }
 
     [Fact]
+    public async Task Worker_matches_pinned_custom_kind_without_playbooks_json_and_respects_explicitly_disabled_kinds() {
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 14, 17, 0, 0, TimeSpan.Zero));
+        var postedActions = new List<string>();
+        var stub = new StubHttpHandler {
+            Responder = req => {
+                var path = req.RequestUri!.AbsolutePath;
+                if (path == "/auth/token") {
+                    return JsonOk("""{"access_token":"svc-tok","expires_in":3600}""");
+                }
+                if (req.Method == HttpMethod.Get && path == "/api/Agent/me") {
+                    return JsonOk("""{"id":999}""");
+                }
+                if (req.Method == HttpMethod.Get && path == "/api/Tickets/501") {
+                    return JsonOk("""{"id":501,"summary":"Please release quarantined email from vendor","details":"User asked to release blocked PDF.","client_id":10,"status_id":1}""");
+                }
+                if (req.Method == HttpMethod.Post && path == "/api/Actions") {
+                    postedActions.Add(req.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+                    return JsonOk("""{"id":9101}""");
+                }
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+        };
+
+        var store = new MemoryPatternStore(clock);
+        var metrics = new PatternMetrics();
+        var disabledDispatch = PatternOptions.DefaultSolutionKind with { Name = "dispatch", Enabled = false };
+        var options = new PatternOptions {
+            Enabled = true,
+            Provider = WorkflowOptions.OpenAiProvider,
+            ApiKey = "sk-test",
+            Model = "gpt-5",
+            ClientId = "svc",
+            ClientSecret = "sec",
+            NoteOutcomeId = 7,
+            Kinds = [PatternOptions.DefaultSolutionKind, disabledDispatch]
+        };
+        var haloConfig = new HaloPsaConfig { Url = "https://tenant.halopsa.example", ClientId = "svc" };
+        var appConfig = new AppConfig {
+            AuthBaseUrl = "https://mcp.example.com",
+            PublicBaseUrl = "https://mcp.example.com",
+            HaloPsa = new HaloPsaSettings { Url = "https://tenant.halopsa.example", ClientId = "svc" }
+        };
+        var httpFactory = new SingleHttpClientFactory(new HttpClient(stub));
+        using var halo = new PatternHalo(haloConfig, options, httpFactory, NullLoggerFactory.Instance, null, clock);
+
+        var hub = new PatternHub(options, store, halo, null, null);
+
+        // Saving to a custom kind NOT listed in playbooks.json reports auto_match_active=true with no warning.
+        var customUpsert = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPlaybookUpsert(
+            hub, null,
+            kind: "quarantine_review",
+            title: "Quarantine Email Release Review",
+            problem_summary: "User requests releasing a quarantined email.",
+            guidance: "Check File/URL reputation and sender auth before releasing.",
+            action_mode: "private_note",
+            status: "pinned"));
+        Assert.True(customUpsert.GetProperty("auto_match_active").GetBoolean());
+        Assert.False(customUpsert.TryGetProperty("warning", out _));
+        var customId = customUpsert.GetProperty("playbook").GetProperty("id").GetString()!;
+
+        // Saving to an explicitly disabled kind reports auto_match_active=false with a clear warning.
+        var disabledUpsert = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPlaybookUpsert(
+            hub, null,
+            kind: "dispatch",
+            title: "Disabled Kind Playbook",
+            problem_summary: "User requests releasing a quarantined email.",
+            guidance: "Should not auto-match while dispatch is disabled.",
+            action_mode: "private_note",
+            status: "pinned"));
+        Assert.False(disabledUpsert.GetProperty("auto_match_active").GetBoolean());
+        Assert.Contains("explicitly disabled", disabledUpsert.GetProperty("warning").GetString(), StringComparison.OrdinalIgnoreCase);
+
+        // Both halopsa_playbook_match (kind omitted) and fast ticket hints find the custom kind and skip disabled kinds.
+        var matchRes = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPlaybookMatch(hub, query: "release quarantined email"));
+        Assert.Equal(1, matchRes.GetProperty("candidate_count").GetInt32());
+        Assert.Equal(customId, matchRes.GetProperty("playbooks")[0].GetProperty("id").GetString());
+
+        var hint = await HaloPsaMcpTools.BuildTextPlaybookHintAsync(hub, "Please release quarantined email", CancellationToken.None);
+        Assert.NotNull(hint);
+        Assert.Equal(1, hint!["matched_count"]!.GetValue<int>());
+
+        // PatternWorker matches the pinned custom kind on New Ticket Logged (event 3) and posts the private note.
+        var matchedKinds = new List<string>();
+        var model = new ScriptedPatternModel(req => {
+            matchedKinds.Add(req.System);
+            return new WorkflowToolCall("m1", req.Tools[0].Name, JsonElement.Parse($$"""
+                {
+                  "matched": true,
+                  "pattern_id": "{{customId}}",
+                  "confidence": "high",
+                  "reason": "Quarantine release request matches pinned custom checklist."
+                }
+                """));
+        });
+
+        var learner = new PatternLearner(store, halo, model, options, metrics, clock, NullLogger<PatternLearner>.Instance);
+        using var triggerDispatcher = new TriggerDispatcher(TriggerOptions.Disabled, httpFactory, new TriggerMetrics(), clock, NullLogger<TriggerDispatcher>.Instance);
+        var matcher = new PatternMatcher(
+            store, halo, model, options, metrics,
+            new WorkflowHub(WorkflowOptions.Disabled, null, null, null),
+            TriggerOptions.Disabled, triggerDispatcher, appConfig,
+            new ApiPolicy(new ApiPolicyOptions()), clock, NullLogger<PatternMatcher>.Instance);
+        using var worker = new PatternWorker(store, halo, learner, matcher, options, metrics, NullLogger<PatternWorker>.Instance);
+
+        await worker.ProcessItemAsync(new PatternWorkItem(501, 3, 5), CancellationToken.None);
+
+        Assert.Single(postedActions);
+        Assert.Single(matchedKinds);
+        Assert.Contains("Pattern kind: quarantine_review", matchedKinds[0], StringComparison.Ordinal);
+        Assert.Contains("Quarantine Email Release Review", postedActions[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Session_instructions_direct_ai_to_call_upsert_directly_without_json_files() {
+        var config = new AppConfig {
+            AuthBaseUrl = "https://mcp.example.com",
+            HaloPsa = new HaloPsaSettings { Url = "https://tenant.halopsa.example", ClientId = "svc" }
+        };
+        var instructions = McpSessionInstructions.Build(config, authenticated: true, McpHostMode.Http, readOnly: false, playbooksEnabled: true);
+        Assert.Contains("call halopsa_playbook_upsert directly", instructions, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("do NOT hand the user raw JSON files", instructions, StringComparison.Ordinal);
+        Assert.Contains("auto_match_active", instructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Postgres_pattern_store_persists_counts_searches_and_deduplicates_when_configured() {
         var conn = Environment.GetEnvironmentVariable("HALOPSA_TEST_POSTGRES");
         if (string.IsNullOrWhiteSpace(conn)) {
@@ -561,6 +686,9 @@ public sealed class PatternLearningTests : IDisposable {
             Team: "Service Desk", SearchText: "Outlook corrupt OST sync", Limit: 5, ReadyOnly: true, DefaultMinCount: 3), CancellationToken.None);
         Assert.Single(candidates);
         Assert.Equal(first.Id, candidates[0].Id);
+
+        var activeKinds = await store.ListActiveKindsAsync(tenant, readyOnly: true, defaultMinCount: 3, CancellationToken.None);
+        Assert.Equal(["solution"], activeKinds);
 
         // Observation, application, and daily cap dedupe
         Assert.True(await store.TryRecordObservationAsync(tenant, "solution", 301, CancellationToken.None));

@@ -200,6 +200,40 @@ internal sealed class PostgresPatternStore : IPatternStore {
         }
     }
 
+    public async Task<IReadOnlyList<string>> ListActiveKindsAsync(
+        string tenant, bool readyOnly, int defaultMinCount, CancellationToken cancellationToken) {
+        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+        const string sql = """
+            SELECT DISTINCT kind
+            FROM halopsa_patterns
+            WHERE tenant = @tenant
+              AND status <> 'disabled'
+              AND (
+                  NOT @ready_only
+                  OR status = 'pinned'
+                  OR match_count >= COALESCE(min_count, @default_min_count)
+              )
+            ORDER BY kind
+            """;
+        var conn = await _dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using (conn.ConfigureAwait(false)) {
+            var cmd = new NpgsqlCommand(sql, conn);
+            await using (cmd.ConfigureAwait(false)) {
+                cmd.Parameters.AddWithValue("tenant", tenant);
+                cmd.Parameters.AddWithValue("ready_only", readyOnly);
+                cmd.Parameters.AddWithValue("default_min_count", defaultMinCount);
+                var kinds = new List<string>();
+                var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                await using (reader.ConfigureAwait(false)) {
+                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) {
+                        kinds.Add(reader.GetString(0));
+                    }
+                }
+                return kinds;
+            }
+        }
+    }
+
     public async Task<IReadOnlyList<PatternRecord>> SearchCandidatesAsync(
         string tenant, PatternCandidateQuery query, CancellationToken cancellationToken) {
         ArgumentNullException.ThrowIfNull(query);

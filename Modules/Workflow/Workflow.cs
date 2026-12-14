@@ -8,7 +8,12 @@ using HaloPsaMcp.Modules.Mcp;
 
 namespace HaloPsaMcp.Modules.Workflow;
 
-internal sealed record WorkflowHub(WorkflowOptions Options, IWorkflowStore? Store, WorkflowExecutor? Executor, WorkflowHalo? Halo);
+internal sealed record WorkflowHub(
+    WorkflowOptions Options,
+    IWorkflowStore? Store,
+    WorkflowExecutor? Executor,
+    WorkflowHalo? Halo,
+    WorkflowProposer? Proposer = null);
 
 internal sealed class WorkflowModuleRegistrar : IModuleRegistrar {
     public int Priority => 5;
@@ -17,7 +22,7 @@ internal sealed class WorkflowModuleRegistrar : IModuleRegistrar {
         var options = WorkflowOptions.FromConfiguration(configuration);
         services.AddSingleton(options);
         services.AddSingleton<WorkflowMetrics>();
-        if (!options.Enabled) {
+        if (!options.Enabled && !options.ProposalsEnabled) {
             services.AddSingleton(new WorkflowHub(options, null, null, null));
             return;
         }
@@ -32,30 +37,32 @@ internal sealed class WorkflowModuleRegistrar : IModuleRegistrar {
         services.AddSingleton(sp => new WorkflowHalo(
             sp.GetRequiredService<HaloPsaConfig>(), options, sp.GetRequiredService<WorkflowTokenProvider>(),
             sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<ILoggerFactory>(), sp.GetService<HaloPsaReadCache>()));
-        if (options.Provider == WorkflowOptions.AnthropicProvider) {
-            services.AddSingleton(_ => options.BaseUrl is { Length: > 0 } baseUrl
-                ? new AnthropicClient {
-                    ApiKey = options.ApiKey,
-                    BaseUrl = baseUrl,
-                    MaxRetries = 2,
-                    Timeout = TimeSpan.FromMinutes(5)
-                }
-                : new AnthropicClient {
-                    ApiKey = options.ApiKey,
-                    MaxRetries = 2,
-                    Timeout = TimeSpan.FromMinutes(5)
+        if (options.Enabled) {
+            if (options.Provider == WorkflowOptions.AnthropicProvider) {
+                services.AddSingleton(_ => options.BaseUrl is { Length: > 0 } baseUrl
+                    ? new AnthropicClient {
+                        ApiKey = options.ApiKey,
+                        BaseUrl = baseUrl,
+                        MaxRetries = 2,
+                        Timeout = TimeSpan.FromMinutes(5)
+                    }
+                    : new AnthropicClient {
+                        ApiKey = options.ApiKey,
+                        MaxRetries = 2,
+                        Timeout = TimeSpan.FromMinutes(5)
+                    });
+                services.AddSingleton<IWorkflowModelClient>(sp => new AnthropicWorkflowModelClient(sp.GetRequiredService<AnthropicClient>()));
+            } else {
+                services.AddHttpClient(OpenAiWorkflowModelClient.HttpClientName, client => {
+                    client.Timeout = TimeSpan.FromMinutes(5);
                 });
-            services.AddSingleton<IWorkflowModelClient>(sp => new AnthropicWorkflowModelClient(sp.GetRequiredService<AnthropicClient>()));
-        } else {
-            services.AddHttpClient(OpenAiWorkflowModelClient.HttpClientName, client => {
-                client.Timeout = TimeSpan.FromMinutes(5);
-            });
-            services.AddSingleton<IWorkflowModelClient>(sp => new OpenAiWorkflowModelClient(
-                sp.GetRequiredService<IHttpClientFactory>(), options, Clock(sp)));
+                services.AddSingleton<IWorkflowModelClient>(sp => new OpenAiWorkflowModelClient(
+                    sp.GetRequiredService<IHttpClientFactory>(), options, Clock(sp)));
+            }
+            services.AddSingleton(sp => new WorkflowAgent(
+                sp.GetRequiredService<IWorkflowModelClient>(), sp.GetRequiredService<WorkflowHalo>(), options, sp.GetRequiredService<ILogger<WorkflowAgent>>()));
         }
         services.AddSingleton(sp => new WorkflowPolicy(sp.GetRequiredService<ApiPolicy>(), sp.GetRequiredService<ApiCatalogService>()));
-        services.AddSingleton(sp => new WorkflowAgent(
-            sp.GetRequiredService<IWorkflowModelClient>(), sp.GetRequiredService<WorkflowHalo>(), options, sp.GetRequiredService<ILogger<WorkflowAgent>>()));
         services.AddSingleton(sp => new WorkflowProposer(
             sp.GetRequiredService<IWorkflowStore>(), sp.GetRequiredService<WorkflowHalo>(), sp.GetRequiredService<WorkflowPolicy>(), options,
             sp.GetRequiredService<WorkflowMetrics>(), Clock(sp), sp.GetRequiredService<ILogger<WorkflowProposer>>(),
@@ -69,10 +76,11 @@ internal sealed class WorkflowModuleRegistrar : IModuleRegistrar {
             sp.GetRequiredService<ILogger<WorkflowApprovals>>()));
         services.AddSingleton(sp => new WorkflowEventProcessor(
             sp.GetRequiredService<IEventInbox>(), sp.GetRequiredService<IWorkflowStore>(), sp.GetRequiredService<WorkflowHalo>(),
-            sp.GetRequiredService<WorkflowAgent>(), sp.GetRequiredService<WorkflowProposer>(), sp.GetRequiredService<WorkflowApprovals>(),
+            sp.GetService<WorkflowAgent>(), sp.GetRequiredService<WorkflowProposer>(), sp.GetRequiredService<WorkflowApprovals>(),
             options, sp.GetRequiredService<WorkflowMetrics>(), Clock(sp), sp.GetRequiredService<ILogger<WorkflowEventProcessor>>()));
         services.AddSingleton(sp => new WorkflowHub(
-            options, sp.GetRequiredService<IWorkflowStore>(), sp.GetRequiredService<WorkflowExecutor>(), sp.GetRequiredService<WorkflowHalo>()));
+            options, sp.GetRequiredService<IWorkflowStore>(), sp.GetRequiredService<WorkflowExecutor>(),
+            sp.GetRequiredService<WorkflowHalo>(), sp.GetRequiredService<WorkflowProposer>()));
         services.AddSingleton(sp => new WorkflowWorker(
             sp.GetRequiredService<IEventInbox>(), sp.GetRequiredService<IWorkflowStore>(), sp.GetRequiredService<WorkflowHalo>(),
             sp.GetRequiredService<WorkflowEventProcessor>(), options, sp.GetRequiredService<WorkflowMetrics>(), Clock(sp),

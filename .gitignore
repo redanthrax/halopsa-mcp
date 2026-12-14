@@ -120,6 +120,7 @@ data/
 !Modules/HaloPsa/Catalog/api-overlay.json
 !tests/HaloPsaMcp.Tests/Fixtures/openapi-fixture.json
 !docs/workflow-rules.example.json
+!docs/triggers.example.json
 
 # Secrets (never commit these)
 *.key

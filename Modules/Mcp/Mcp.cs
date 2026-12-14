@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.AspNetCore;
 #pragma warning restore IDE0005
 using HaloPsaMcp.Modules.HaloPsa.Events;
+using HaloPsaMcp.Modules.Triggers;
 using HaloPsaMcp.Modules.Workflow;
 
 namespace HaloPsaMcp.Modules.Mcp;
@@ -16,7 +17,7 @@ internal class McpModuleRegistrar : IModuleRegistrar {
 
     public void Register(IServiceCollection services, IConfiguration configuration) {
         services.AddSingleton(McpToolsets.FromConfiguration(
-            configuration, EventInboxOptions.ReceiverConfigured, WorkflowOptions.WorkerConfigured));
+            configuration, EventInboxOptions.ReceiverConfigured, WorkflowOptions.ProposalsConfigured, TriggerOptions.IsConfigured));
         services.AddSingleton(McpToolLimits.FromConfiguration(configuration));
         services.AddSingleton<McpResourceSubscriptionRegistry>();
         services.AddSingleton<IMcpResourceNotifier>(sp => sp.GetRequiredService<McpResourceSubscriptionRegistry>());

@@ -7,6 +7,7 @@ using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Events;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.Mcp;
+using HaloPsaMcp.Modules.Triggers;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Endpoints;
 
@@ -36,7 +37,7 @@ internal static class HaloPsaWebhookEndpoint {
     private static async Task<IResult> HandleAsync(
         HttpContext http, HaloPsaReadCache cache, HaloPsaConfig config, ILoggerFactory loggerFactory,
         IEventInbox inbox, EventInboxMetrics metrics, McpToolsets toolsets, Workflow.WorkflowOptions workflow,
-        IMcpResourceNotifier resourceNotifier) {
+        IMcpResourceNotifier resourceNotifier, TriggerEventRouter triggerRouter, TriggerOptions triggerOptions) {
         var logger = loggerFactory.CreateLogger(typeof(HaloPsaWebhookEndpoint));
         if (!IsAuthorized(http.Request.Headers.Authorization.ToString())) {
             logger.LogWarning("HaloPSA webhook rejected — bad credentials | ip={Ip}",
@@ -64,10 +65,11 @@ internal static class HaloPsaWebhookEndpoint {
         logger.LogInformation("HaloPSA webhook | records={Records} tenantWide={TenantWide}",
             records.Count == 0 ? "none" : string.Join(",", records), tenantWide);
         var deliveries = EventInboxDeliveries.Parse(body);
-        if (toolsets.EnabledToolsets.Contains(McpToolsets.Events) || workflow.Enabled) {
+        if (toolsets.EnabledToolsets.Contains(McpToolsets.Events) || workflow.Enabled || workflow.ProposalsEnabled || triggerOptions.Enabled) {
             await AppendToInboxAsync(inbox, metrics, logger, tenant, deliveries, http.RequestAborted).ConfigureAwait(false);
         }
         await NotifyResourcesAsync(resourceNotifier, deliveries, toolsets, http.RequestAborted).ConfigureAwait(false);
+        await triggerRouter.RouteAsync(tenant, deliveries, http.RequestAborted).ConfigureAwait(false);
         return Results.NoContent();
     }
 

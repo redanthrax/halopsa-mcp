@@ -4,6 +4,7 @@ using System.Text;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Events;
+using HaloPsaMcp.Modules.Triggers;
 using HaloPsaMcp.Modules.Workflow;
 
 namespace HaloPsaMcp.Modules.Common.Metrics;
@@ -30,6 +31,8 @@ internal static class MetricsEndpoint {
             EventInboxMetrics events,
             WorkflowMetrics workflow,
             WorkflowOptions workflowOptions,
+            TriggerMetrics triggers,
+            TriggerOptions triggerOptions,
             HttpContext http) => {
             if (!IsAuthorized(http)) {
                 return Results.Unauthorized();
@@ -47,8 +50,11 @@ internal static class MetricsEndpoint {
                 AppendCacheCounters(sb, readCache.Metrics);
             }
             AppendEventCounters(sb, events);
-            if (workflowOptions.Enabled) {
+            if (workflowOptions.Enabled || workflowOptions.ProposalsEnabled) {
                 AppendWorkflowCounters(sb, workflow);
+            }
+            if (triggerOptions.Enabled) {
+                AppendTriggerCounters(sb, triggers);
             }
             return Results.Text(sb.ToString(), "text/plain; version=0.0.4; charset=utf-8");
         });
@@ -85,6 +91,12 @@ internal static class MetricsEndpoint {
     }
 
     internal static void AppendWorkflowCounters(StringBuilder sb, WorkflowMetrics metrics) {
+        foreach (var (name, value) in metrics.Counters()) {
+            AppendCounter(sb, name, value);
+        }
+    }
+
+    internal static void AppendTriggerCounters(StringBuilder sb, TriggerMetrics metrics) {
         foreach (var (name, value) in metrics.Counters()) {
             AppendCounter(sb, name, value);
         }

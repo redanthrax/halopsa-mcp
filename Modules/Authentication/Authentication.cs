@@ -33,6 +33,7 @@ internal class AuthenticationModuleRegistrar : IModuleRegistrar {
 
         services.AddTokenStore();
         services.AddOAuthFlowStore();
+        services.AddSingleton(ClientCredentialsOptions.FromConfiguration(configuration));
         services.AddSingleton<ClientRegistrationStore>();
         services.AddSingleton<McpAuthenticationService>();
         services.AddHostedService<CleanupHostedService>();

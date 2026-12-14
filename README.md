@@ -333,15 +333,25 @@ On by default when `HALOPSA_WEBHOOK_SECRET` is set in HTTP mode; otherwise add i
 | `halopsa_events_claim` | I | Claim an event (`id`). Refused while someone else holds an unexpired claim; claiming your own renews it. |
 | `halopsa_events_complete` | I | Mark an event handled (`id`, optional `note` up to 500 characters). Your own claim or an unclaimed event only. |
 
-### workflow (default with the workflow worker)
+### workflow (default with the workflow worker or standalone proposal engine)
 
-On by default when the [workflow worker](#workflow-worker) runs; enabled without it, the tools say the worker isn't running.
+On by default when `HALOPSA_WORKFLOW_ENABLED=true` or `HALOPSA_PROPOSALS_ENABLED=true` in HTTP mode; enabled without either, the tools report that the proposal engine isn't running.
 
 | Tool | Annotations | Description |
 |------|-------------|-------------|
 | `halopsa_workflow_proposals_list` | R I | Proposals, newest first: `status` (`pending`, the default, `executing`, `executed`, `rejected`, `expired`, `failed` or `all`), `ticket_id`, `limit` (1-100, default 25). Each has its changes, private note, draft reply (never sent), reasoning and `content_hash`. |
-| `halopsa_workflow_proposal_approve` | W I O | Apply a pending proposal (`id` or code, optional `content_hash`) once, as the worker's service agent, through the write policy; never emails. |
+| `halopsa_workflow_proposal_create` | W I O | Submit a proposal for a ticket from any external runner or MCP client: validates `category_1..4` and `team` against HaloPSA, stores the pending proposal, and posts a private non-emailing `WF-XXXXXX` approval note (`event_id` for idempotency). |
+| `halopsa_workflow_proposal_approve` | W I O | Apply a pending proposal (`id` or code, optional `content_hash`) once, as the service agent, through the write policy; never emails. |
 | `halopsa_workflow_proposal_reject` | I | Reject a pending proposal (`id` or code, optional `reason` up to 300 characters). Changes only the proposal record. |
+
+### triggers (default when `HALOPSA_TRIGGERS_FILE` is set)
+
+On by default when `HALOPSA_TRIGGERS_FILE` is configured in HTTP mode; otherwise add it with `MCP_TOOLSETS=default,triggers`. See [Open Backbone](docs/INTEROP-SPEC.md).
+
+| Tool | Annotations | Description |
+|------|-------------|-------------|
+| `halopsa_triggers_list` | R I | List configured event and 5-field cron triggers (secrets redacted, with next UTC run time for schedules). |
+| `halopsa_trigger_fire` | W O | Preview (`dry_run=true`, default) or manually dispatch (`dry_run=false`) a named trigger's CloudEvents 1.0 webhook. |
 
 ### Reporting table relationships
 
@@ -601,7 +611,7 @@ A proposal executes **exactly once**: pending to executing is an atomic change (
 
 **MCP Resources, Templates, Completions, Subscriptions, Progress & Elicitation.** Beyond tools and prompts, the server exposes standard MCP capabilities gated by `MCP_TOOLSETS`:
 
-- **Resources & templates (`resources/list`, `resources/templates/list`, `resources/read`):** `halopsa://schema/reference` and `halopsa://schema/erd/{domain}` (`reporting`), `halopsa://events/inbox` (`events`), `halopsa://workflow/proposals` (`workflow`), `halopsa://lookups/{kind}` and `halopsa://tickets/{id}` (`tickets`), `halopsa://clients/{id}` (`crm`), `halopsa://assets/{id}` (`assets`), and `halopsa://kb/{id}` (`kb`). All entity responses are secret-redacted and size-capped.
+- **Resources & templates (`resources/list`, `resources/templates/list`, `resources/read`):** `halopsa://schema/reference` and `halopsa://schema/erd/{domain}` (`reporting`), `halopsa://events/inbox` (`events`), `halopsa://workflow/proposals` (`workflow`), `halopsa://triggers/routes` (`triggers`), `halopsa://lookups/{kind}` and `halopsa://tickets/{id}` (`tickets`), `halopsa://clients/{id}` (`crm`), `halopsa://assets/{id}` (`assets`), and `halopsa://kb/{id}` (`kb`). All entity responses are secret-redacted and size-capped.
 - **Argument completions (`completion/complete`):** autocomplete for `halopsa://lookups/{kind}`, `halopsa://schema/erd/{domain}`, `triage_inbox.type`, and `draft_reply.tone`.
 - **Resource subscriptions (`resources/subscribe`):** stateful sessions subscribed to `halopsa://events/inbox`, `halopsa://workflow/proposals`, or `halopsa://tickets/{id}` / `clients/{id}` / `assets/{id}` receive `notifications/resources/updated` whenever HaloPSA webhooks or workflow proposals update them.
 - **Progress & form elicitation:** multi-step tools (`halopsa_whoami probe_permissions=true`, `halopsa_get_contract_utilisation`, `halopsa_query`, `halopsa_run_report`) emit `notifications/progress` when a `progressToken` is supplied. When a client advertises `elicitation.form`, `halopsa_api_invoke` confirmations and `halopsa_setup_cache_webhook` offer native interactive confirmation prompts (falling back transparently to dry-run tokens/previews on clients without elicitation).
@@ -759,6 +769,17 @@ Every setting is an environment variable (a `.env` file in the working directory
 | `HALOPSA_WORKFLOW_RUN_TOKEN_BUDGET` | `150000` | Input plus output tokens one run may use across its model calls (10000-2000000); rules can override it |
 | `HALOPSA_WORKFLOW_RUN_TIMEOUT_SECONDS` | `120` | Wall-clock limit for one run (10-900); rules can override it |
 | `HALOPSA_WORKFLOW_POLL_SECONDS` | `10` | How often the inbox is polled (1-300) |
+| **Open Backbone (standalone proposals, triggers & headless auth)** | | See [docs/INTEROP-SPEC.md](docs/INTEROP-SPEC.md) |
+| `HALOPSA_PROPOSALS_ENABLED` | `false` | `true` enables the standalone proposal engine and `halopsa_workflow_proposal_create` without an LLM API key or rules file |
+| `HALOPSA_TRIGGERS_FILE` | _(unset)_ | Path to the JSON trigger config (`{"triggers": [...]}`; see [docs/triggers.example.json](docs/triggers.example.json)) for signed CloudEvents 1.0 event and 5-field cron webhooks |
+| `HALOPSA_TRIGGERS_TIMEOUT_SECONDS` | `15` | Per-attempt timeout for outbound trigger webhooks (1-120) |
+| `HALOPSA_TRIGGERS_MAX_RETRIES` | `3` | Retry count on 408/429/5xx/network trigger delivery errors (0-5) |
+| `MCP_CLIENT_CREDENTIALS_ENABLED` | `false` | `true` enables OAuth 2.1 `grant_type=client_credentials` on `/token` (`client_secret_basic` and `client_secret_post`) |
+| `MCP_SERVICE_CLIENT_ID` | _(required with client_credentials)_ | Client ID presented by headless external runners at `/token` |
+| `MCP_SERVICE_CLIENT_SECRET` | _(required with client_credentials)_ | *(secret)* Client secret presented by headless external runners at `/token` |
+| `HALOPSA_SERVICE_CLIENT_ID` | _(falls back to `HALOPSA_WORKFLOW_CLIENT_ID`)_ | HaloPSA API-only app client ID used server-side for `client_credentials` and trigger ticket conditions |
+| `HALOPSA_SERVICE_CLIENT_SECRET` | _(falls back to `HALOPSA_WORKFLOW_CLIENT_SECRET`)_ | *(secret)* HaloPSA API-only app client secret |
+| `HALOPSA_SERVICE_SCOPES` | `read:tickets edit:tickets read:customers read:assets read:knowledge` | Space-separated HaloPSA scopes requested for `client_credentials` sessions |
 | **Claude Code channel** (environment of the local `--channel` process) | | |
 | `HALOPSA_CHANNEL_SERVER_URL` | _(required)_ | MCP endpoint of the HTTP deployment, e.g. `https://mcp.example.com/mcp`. HTTPS, or HTTP to localhost |
 | `HALOPSA_CHANNEL_POLL_SECONDS` | `15` | Poll interval (5-3600). Failures back off, doubling up to 5 minutes |
@@ -957,6 +978,7 @@ cosign verify redanthrax/halopsa-mcp:<version> --certificate-identity-regexp='.*
 | [Cache](#caching) | `halopsa_mcp_cache_hits_total{tier}`, `halopsa_mcp_cache_misses_total{tier}`, `halopsa_mcp_cache_evictions_total` (tags evicted), `halopsa_mcp_cache_invalidations_total{scope}` (eviction calls: `resource` for tag evictions, `global` for the tenant-wide fallback, `session` for `halopsa_clear_cache`), `halopsa_mcp_cache_oversize_total`, `halopsa_mcp_cache_bypassed_total` (reads that skipped the cache because Redis was unreachable) |
 | [Event inbox](#event-inbox) | `halopsa_mcp_events_received_total` (events stored), `halopsa_mcp_events_deduped_total`, `halopsa_mcp_events_trimmed_total`, `halopsa_mcp_events_append_failures_total` |
 | [Workflow worker](#workflow-worker) (when it runs) | `halopsa_mcp_workflow_runs_{started,completed,failed,capped}_total`, `halopsa_mcp_workflow_{input,output}_tokens_total`, `halopsa_mcp_workflow_proposals_{created,approved,rejected,expired,executed,failed}_total` |
+| [Triggers](docs/INTEROP-SPEC.md) (when `HALOPSA_TRIGGERS_FILE` is set) | `halopsa_mcp_triggers_{matched,enqueued,dropped,delivered,failed,retries,cron_ticks}_total` |
 
 `/health` (liveness) and `/ready` (readiness) are always served without auth. `/ready` returns only `{status}` unless `MCP_READY_VERBOSE=1`, which adds the token store, schema and [API catalog](#raw-api-catalog-and-the-write-policy) checks; set it only for trusted scrapers.
 

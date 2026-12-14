@@ -57,6 +57,54 @@ internal sealed class WorkflowProposer(
         return new ProposalResult(created, null);
     }
 
+    public async Task<ProposalResult> CreateExternalAsync(
+        int ticketId,
+        string rule,
+        string source,
+        string reasoning,
+        ProposedChanges changes,
+        string? privateNote,
+        string? draftReply,
+        string? eventId,
+        int? ticketStatusId,
+        CancellationToken cancellationToken) {
+        ArgumentNullException.ThrowIfNull(changes);
+        if (policy.CheckNote() is { } denied) {
+            return new ProposalResult(null, denied);
+        }
+        var now = clock.GetUtcNow();
+        var fresh = new WorkflowProposal {
+            Id = ProposalIds.NewId(),
+            Code = ProposalIds.NewCode(),
+            TicketId = ticketId,
+            EventId = string.IsNullOrWhiteSpace(eventId) ? "ext_" + ProposalIds.NewId() : eventId.Trim(),
+            Rule = rule,
+            Model = source,
+            Reasoning = reasoning,
+            Changes = changes,
+            PrivateNote = privateNote,
+            DraftReply = draftReply,
+            ContentHash = WorkflowProposal.Hash(ticketId, changes, privateNote, draftReply, reasoning),
+            TicketStatusId = ticketStatusId,
+            CreatedAt = now,
+            ExpiresAt = now + options.ProposalTtl,
+            Status = ProposalStatus.Pending
+        };
+        var created = await store.CreateAsync(halo.Tenant, fresh, cancellationToken).ConfigureAwait(false);
+        if (created.CreatedAt == fresh.CreatedAt && created.ContentHash == fresh.ContentHash && created.NoteActionId is null) {
+            metrics.ProposalCreated();
+            logger.WorkflowProposalCreated(created.Id, created.Code, created.TicketId, created.Rule);
+        }
+        if (created.NoteActionId is null) {
+            await PostNoteAsync(created, cancellationToken).ConfigureAwait(false);
+        }
+        if (notifier is not null) {
+            await notifier.NotifyUpdatedAsync([HaloPsaMcpResources.WorkflowProposalsUri, HaloPsaMcpResources.TicketUri(created.TicketId)],
+                cancellationToken).ConfigureAwait(false);
+        }
+        return new ProposalResult(created, null);
+    }
+
     public async Task EnsureNoteAsync(WorkflowProposal proposal, CancellationToken cancellationToken) {
         ArgumentNullException.ThrowIfNull(proposal);
         if (proposal.NoteActionId is null && policy.CheckNote() is null) {

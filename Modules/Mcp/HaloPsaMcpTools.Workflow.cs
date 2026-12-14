@@ -3,6 +3,7 @@ using System.Text.Json;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Security;
 using HaloPsaMcp.Modules.HaloPsa.Services;
+using HaloPsaMcp.Modules.HaloPsa.Typed;
 using HaloPsaMcp.Modules.Workflow;
 using ModelContextProtocol.Server;
 
@@ -15,6 +16,10 @@ internal partial class HaloPsaMcpTools {
 
     private const int WorkflowMaxLimit = 100;
     private const int WorkflowReasonMaxLength = 300;
+    private const int WorkflowProposalReasoningMaxLength = 2000;
+    private const int WorkflowProposalNoteMaxLength = 4000;
+    private const int WorkflowProposalRuleMaxLength = 64;
+    private const int WorkflowProposalSourceMaxLength = 120;
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("List proposals from the workflow worker, newest first. Each proposal is a set of ticket changes, a private note and " +
@@ -89,13 +94,143 @@ internal partial class HaloPsaMcpTools {
         return WorkflowResult(result);
     }
 
+    [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = true)]
+    [Description("Submit a workflow proposal for a HaloPSA ticket from any external runner or MCP client. Validates category_1..4 and team " +
+                 "against HaloPSA reference lists, stores the pending proposal, and posts a private non-emailing WF-XXXXXX approval note. " +
+                 "Nothing is applied to the ticket until a human approves it. Pass event_id (e.g. a CloudEvent or inbox event ID) for idempotency.")]
+    public static async Task<string> HalopsaWorkflowProposalCreate(
+        WorkflowHub workflow,
+        [Description("HaloPSA ticket ID")] int ticket_id,
+        [Description("Skill, rule or workflow label (1-64 characters)")] string rule,
+        [Description("Why these changes are proposed (up to 2000 characters)")] string reasoning,
+        [Description("Optional Category 1 (exact HaloPSA value; nested values use 'Parent>Child')")] string? category_1 = null,
+        [Description("Optional Category 2")] string? category_2 = null,
+        [Description("Optional Category 3")] string? category_3 = null,
+        [Description("Optional Category 4")] string? category_4 = null,
+        [Description("Optional priority ID")] int? priority_id = null,
+        [Description("Optional team name (exact HaloPSA team)")] string? team = null,
+        [Description("Optional assigned agent ID")] int? agent_id = null,
+        [Description("Optional ticket type ID")] int? ticket_type_id = null,
+        [Description("Optional action outcome ID when applying")] int? outcome_id = null,
+        [Description("Optional status ID to set on approval")] int? new_status_id = null,
+        [Description("Optional private note to add when approved (up to 4000 characters)")] string? private_note = null,
+        [Description("Optional draft customer reply shown on the proposal note; approving never sends email (up to 4000 characters)")] string? draft_reply = null,
+        [Description("Optional model or external runner identifier (default: external-runner)")] string? source = null,
+        [Description("Optional idempotency key (e.g. CloudEvent id or inbox ev_...); re-calling with the same event_id returns the existing proposal")] string? event_id = null,
+        CancellationToken cancellationToken = default) {
+        if (WorkflowUnavailable(workflow) is { } unavailable) {
+            return unavailable;
+        }
+        if (workflow.Proposer is null || workflow.Halo is null) {
+            return JsonSerializer.Serialize(new {
+                configured = false,
+                message = $"Proposal creation is not enabled ({WorkflowOptions.ProposalsEnabledEnv}=true or {WorkflowOptions.EnabledEnv}=true is required)."
+            }, EventJsonOptions);
+        }
+        if (ticket_id <= 0) {
+            throw new ToolInputException("ticket_id must be a positive integer");
+        }
+        var cleanRule = SanitizeSingleLine(rule, "rule", WorkflowProposalRuleMaxLength);
+        var cleanReasoning = Blank(reasoning) ?? throw new ToolInputException("reasoning is required");
+        if (cleanReasoning.Length > WorkflowProposalReasoningMaxLength) {
+            throw new ToolInputException($"reasoning must be at most {WorkflowProposalReasoningMaxLength} characters");
+        }
+        var cleanNote = Blank(private_note);
+        if (cleanNote is { Length: > WorkflowProposalNoteMaxLength }) {
+            throw new ToolInputException($"private_note must be at most {WorkflowProposalNoteMaxLength} characters");
+        }
+        var cleanDraft = Blank(draft_reply);
+        if (cleanDraft is { Length: > WorkflowProposalNoteMaxLength }) {
+            throw new ToolInputException($"draft_reply must be at most {WorkflowProposalNoteMaxLength} characters");
+        }
+        var cleanSource = Blank(source) is { } s
+            ? SanitizeSingleLine(s, "source", WorkflowProposalSourceMaxLength)
+            : "external-runner";
+        var cleanEventId = Blank(event_id);
+        if (cleanEventId is { Length: > 120 }) {
+            throw new ToolInputException("event_id must be at most 120 characters");
+        }
+
+        CheckOptionalPositive(priority_id, "priority_id");
+        CheckOptionalPositive(agent_id, "agent_id");
+        CheckOptionalPositive(ticket_type_id, "ticket_type_id");
+        CheckOptionalPositive(outcome_id, "outcome_id");
+        CheckOptionalPositive(new_status_id, "new_status_id");
+
+        var rawChanges = new ProposedChanges {
+            Category1 = Blank(category_1),
+            Category2 = Blank(category_2),
+            Category3 = Blank(category_3),
+            Category4 = Blank(category_4),
+            PriorityId = priority_id,
+            Team = Blank(team),
+            AgentId = agent_id,
+            TicketTypeId = ticket_type_id,
+            OutcomeId = outcome_id,
+            NewStatusId = new_status_id
+        };
+        if (rawChanges.IsEmpty && cleanNote is null && cleanDraft is null) {
+            throw new ToolInputException("propose at least one ticket change, private_note, or draft_reply");
+        }
+
+        var ticket = await workflow.Halo.TicketAsync(ticket_id, cancellationToken).ConfigureAwait(false)
+            ?? throw new ToolInputException($"Ticket {ticket_id} was not found in HaloPSA.");
+
+        var (checkedChanges, validationProblem) = await new WorkflowCategories(workflow.Halo)
+            .CheckAsync(rawChanges, cancellationToken).ConfigureAwait(false);
+        if (validationProblem is not null || checkedChanges is null) {
+            throw new ToolInputException(validationProblem ?? "Proposed categories or team could not be validated.");
+        }
+
+        var created = await workflow.Proposer.CreateExternalAsync(
+            ticketId: ticket_id,
+            rule: cleanRule,
+            source: cleanSource,
+            reasoning: cleanReasoning,
+            changes: checkedChanges,
+            privateNote: cleanNote,
+            draftReply: cleanDraft,
+            eventId: cleanEventId,
+            ticketStatusId: HaloPsaJson.Int(ticket, "status_id"),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        if (created.Proposal is not { } proposal) {
+            throw new ToolInputException(created.Refusal ?? "Proposal was refused by the write policy.");
+        }
+
+        return JsonSerializer.Serialize(new {
+            created = true,
+            proposal = ProposalView(proposal),
+            hint = $"Proposal {proposal.Code} posted as a private note on ticket #{ticket_id}. " +
+                   "A human can approve it with halopsa_workflow_proposal_approve or by adding a private note 'approve " + proposal.Code + "'."
+        }, EventJsonOptions);
+    }
+
+    private static string SanitizeSingleLine(string? value, string field, int maxLength) {
+        var trimmed = Blank(value) ?? throw new ToolInputException($"{field} is required");
+        var clean = new string([.. trimmed.Select(c => char.IsControl(c) ? ' ' : c)]).Trim();
+        if (clean.Length == 0) {
+            throw new ToolInputException($"{field} is required");
+        }
+        if (clean.Length > maxLength) {
+            throw new ToolInputException($"{field} must be at most {maxLength} characters");
+        }
+        return clean;
+    }
+
+    private static void CheckOptionalPositive(int? value, string field) {
+        if (value is <= 0) {
+            throw new ToolInputException($"{field} must be a positive integer");
+        }
+    }
+
     private static string? WorkflowUnavailable(WorkflowHub workflow) =>
-        workflow.Options.Enabled && workflow.Store is not null && workflow.Executor is not null
+        (workflow.Options.Enabled || workflow.Options.ProposalsEnabled) && workflow.Store is not null && workflow.Executor is not null
             ? null
             : JsonSerializer.Serialize(new {
                 configured = false,
-                message = $"The workflow worker isn't running on this server ({WorkflowOptions.EnabledEnv}=true isn't set, or this is desktop stdio mode).",
-                next_step = "See the README's \"Workflow worker\" section to set it up."
+                message = $"The proposal engine isn't running on this server (set {WorkflowOptions.ProposalsEnabledEnv}=true or {WorkflowOptions.EnabledEnv}=true in HTTP mode).",
+                next_step = "See the README's \"Workflow worker\" and \"Open Backbone\" sections to set it up."
             }, EventJsonOptions);
 
     private static string CheckProposalId(string id) {

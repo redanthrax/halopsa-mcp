@@ -62,8 +62,15 @@ internal static class OAuthDiscovery {
         };
     }
 
-    public static object BuildAuthorizationServerMetadata(AppConfig config) {
+    public static object BuildAuthorizationServerMetadata(AppConfig config, bool clientCredentialsEnabled = false) {
         var authBaseUrl = AppConfigRuntime.ResolveAuthBaseUrl(config);
+        string[] grantTypes = clientCredentialsEnabled
+            ? ["authorization_code", "refresh_token", "client_credentials"]
+            : ["authorization_code", "refresh_token"];
+        string[] tokenAuthMethods = clientCredentialsEnabled
+            ? ["none", "client_secret_basic", "client_secret_post"]
+            : ["none"];
+
         if (RequiresDcrInitialAccessToken()) {
             return new {
                 issuer = authBaseUrl,
@@ -71,9 +78,9 @@ internal static class OAuthDiscovery {
                 token_endpoint = $"{authBaseUrl}/token",
                 registration_endpoint = $"{authBaseUrl}/register",
                 response_types_supported = new[] { "code" },
-                grant_types_supported = new[] { "authorization_code", "refresh_token" },
+                grant_types_supported = grantTypes,
                 code_challenge_methods_supported = new[] { "S256" },
-                token_endpoint_auth_methods_supported = new[] { "none" },
+                token_endpoint_auth_methods_supported = tokenAuthMethods,
                 registration_endpoint_auth_methods_supported = new[] { "bearer" }
             };
         }
@@ -84,9 +91,9 @@ internal static class OAuthDiscovery {
             token_endpoint = $"{authBaseUrl}/token",
             registration_endpoint = $"{authBaseUrl}/register",
             response_types_supported = new[] { "code" },
-            grant_types_supported = new[] { "authorization_code", "refresh_token" },
+            grant_types_supported = grantTypes,
             code_challenge_methods_supported = new[] { "S256" },
-            token_endpoint_auth_methods_supported = new[] { "none" }
+            token_endpoint_auth_methods_supported = tokenAuthMethods
         };
     }
 

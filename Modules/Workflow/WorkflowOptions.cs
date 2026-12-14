@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Security;
 using HaloPsaMcp.Modules.HaloPsa.Endpoints;
 using HaloPsaMcp.Modules.Mcp;
@@ -17,6 +18,7 @@ internal sealed partial record WorkflowOptions {
     internal const string BaseUrlEnv = "HALOPSA_WORKFLOW_BASE_URL";
     internal const string ApiVersionEnv = "HALOPSA_WORKFLOW_API_VERSION";
     internal const string EnabledEnv = "HALOPSA_WORKFLOW_ENABLED";
+    internal const string ProposalsEnabledEnv = "HALOPSA_PROPOSALS_ENABLED";
     internal const string ClientIdEnv = "HALOPSA_WORKFLOW_CLIENT_ID";
     internal const string ClientSecretEnv = "HALOPSA_WORKFLOW_CLIENT_SECRET";
     internal const string RulesFileEnv = "HALOPSA_WORKFLOW_RULES_FILE";
@@ -56,6 +58,7 @@ internal sealed partial record WorkflowOptions {
     internal static readonly WorkflowOptions Disabled = new();
 
     public bool Enabled { get; init; }
+    public bool ProposalsEnabled { get; init; }
     public string Provider { get; init; } = AnthropicProvider;
     public string ApiKey { get; init; } = "";
     public string? BaseUrl { get; init; }
@@ -77,38 +80,70 @@ internal sealed partial record WorkflowOptions {
 
     internal static bool WorkerConfigured => McpRuntime.HostMode == McpHostMode.Http && OptedIn;
 
+    internal static bool ProposalsConfigured => McpRuntime.HostMode == McpHostMode.Http && (OptedIn || ProposalsOptedIn);
+
     /// <summary>A workflow model API key is set but the worker wasn't turned on with <see cref="EnabledEnv"/>.</summary>
     internal static bool ApiKeyWithoutOptIn =>
         McpRuntime.HostMode == McpHostMode.Http && !OptedIn && (SecretEnv.IsSet(WorkflowApiKeyEnv) || SecretEnv.IsSet(ApiKeyEnv));
 
     private static bool OptedIn => HttpStartupGuards.IsTruthy(Environment.GetEnvironmentVariable(EnabledEnv)?.Trim().ToLowerInvariant());
 
+    private static bool ProposalsOptedIn => HttpStartupGuards.IsTruthy(Environment.GetEnvironmentVariable(ProposalsEnabledEnv)?.Trim().ToLowerInvariant());
+
     internal static WorkflowOptions FromConfiguration(IConfiguration configuration) {
         ArgumentNullException.ThrowIfNull(configuration);
-        if (!WorkerConfigured) {
+        var workerOn = WorkerConfigured;
+        var proposalsOn = ProposalsConfigured ||
+            (McpRuntime.HostMode == McpHostMode.Http && HttpStartupGuards.IsTruthy(configuration[ProposalsEnabledEnv]?.Trim().ToLowerInvariant()));
+        if (!workerOn && !proposalsOn) {
             return Disabled;
         }
         var problems = new List<string>();
-        string Required(string name, bool secret = false) {
+        string Required(string name, bool secret = false, string? fallbackEnv = null) {
             var value = secret ? SecretEnv.Get(name) : configuration[name];
+            if (string.IsNullOrWhiteSpace(value) && fallbackEnv is not null) {
+                value = secret ? SecretEnv.Get(fallbackEnv) : configuration[fallbackEnv];
+            }
             if (string.IsNullOrWhiteSpace(value)) {
-                problems.Add($"{name} is required");
+                problems.Add(fallbackEnv is null ? $"{name} is required" : $"{name} (or {fallbackEnv}) is required");
                 return "";
             }
             return value.Trim();
+        }
+
+        var clientId = Required(ClientIdEnv, fallbackEnv: workerOn ? null : ClientCredentialsOptions.HaloClientIdEnv);
+        var clientSecret = Required(ClientSecretEnv, secret: true, fallbackEnv: workerOn ? null : ClientCredentialsOptions.HaloClientSecretEnv);
+        var noteOutcome = ReadInt(configuration, NoteOutcomeEnv, null, 1, int.MaxValue, problems);
+        if (noteOutcome is null && string.IsNullOrWhiteSpace(configuration[NoteOutcomeEnv])) {
+            problems.Add($"{NoteOutcomeEnv} is required (the id of the outcome used for private notes, e.g. \"Private Note\")");
+        }
+
+        if (!workerOn) {
+            var standalone = new WorkflowOptions {
+                Enabled = false,
+                ProposalsEnabled = true,
+                Provider = "standalone",
+                Model = "none",
+                ClientId = clientId,
+                ClientSecret = clientSecret,
+                NoteOutcomeId = noteOutcome ?? 0,
+                Approvers = ParseApprovers(configuration[ApproversEnv], problems),
+                AgentId = ReadInt(configuration, AgentIdEnv, null, 1, int.MaxValue, problems),
+                ProposalTtl = TimeSpan.FromHours(ReadInt(configuration, ProposalTtlEnv, 72, 1, 24 * 30, problems) ?? 72),
+                Concurrency = ReadInt(configuration, ConcurrencyEnv, 2, 1, 16, problems) ?? 2,
+                PollInterval = TimeSpan.FromSeconds(ReadInt(configuration, PollSecondsEnv, 10, 1, 300, problems) ?? 10)
+            };
+            return problems.Count == 0
+                ? standalone
+                : throw new InvalidOperationException(
+                    $"The standalone proposal engine is on ({ProposalsEnabledEnv}=true) but its configuration is invalid:\n- " + string.Join("\n- ", problems));
         }
 
         var provider = ResolveProvider(configuration[ProviderEnv], problems);
         var apiKey = ResolveApiKey(provider, problems);
         var baseUrl = ResolveBaseUrl(provider, configuration[BaseUrlEnv], problems);
         var apiVersion = configuration[ApiVersionEnv] is { Length: > 0 } av ? av.Trim() : null;
-        var clientId = Required(ClientIdEnv);
-        var clientSecret = Required(ClientSecretEnv, secret: true);
         var rulesFile = Required(RulesFileEnv);
-        var noteOutcome = ReadInt(configuration, NoteOutcomeEnv, null, 1, int.MaxValue, problems);
-        if (noteOutcome is null && string.IsNullOrWhiteSpace(configuration[NoteOutcomeEnv])) {
-            problems.Add($"{NoteOutcomeEnv} is required (the id of the outcome used for private notes, e.g. \"Private Note\")");
-        }
         if (!HaloPsaWebhookEndpoint.IsEnabled) {
             problems.Add($"{HaloPsaWebhookEndpoint.WebhookSecretEnv} is required: the worker reads events the HaloPSA webhook delivers");
         }
@@ -121,6 +156,7 @@ internal sealed partial record WorkflowOptions {
 
         var options = new WorkflowOptions {
             Enabled = true,
+            ProposalsEnabled = true,
             Provider = provider,
             ApiKey = apiKey,
             BaseUrl = baseUrl,

@@ -192,6 +192,74 @@ spec:
         {{- end }}
         {{- end }}
         {{- end }}
+        {{- with .Values.halopsa.proposals }}
+        {{- if and .enabled (not $.Values.halopsa.workflow.enabled) }}
+        - name: HALOPSA_PROPOSALS_ENABLED
+          value: "true"
+        {{- with .clientId }}
+        - name: HALOPSA_WORKFLOW_CLIENT_ID
+          value: {{ . | quote }}
+        {{- end }}
+        {{- if or .existingSecret .clientSecret }}
+        - name: HALOPSA_WORKFLOW_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: {{ default (printf "%s-secret" (include "halopsa-mcp.fullname" $)) .existingSecret | quote }}
+              key: {{ ternary "halopsa_workflow_client_secret" "halopsa_proposals_client_secret" (ne .existingSecret "") | quote }}
+        {{- end }}
+        - name: HALOPSA_WORKFLOW_NOTE_OUTCOME_ID
+          value: {{ required "halopsa.proposals.noteOutcomeId is required" .noteOutcomeId | toString | quote }}
+        - name: HALOPSA_WORKFLOW_PROPOSAL_TTL_HOURS
+          value: {{ .proposalTtlHours | int | quote }}
+        {{- with .approvers }}
+        - name: HALOPSA_WORKFLOW_APPROVERS
+          value: {{ . | toString | quote }}
+        {{- end }}
+        {{- with .agentId }}
+        - name: HALOPSA_WORKFLOW_AGENT_ID
+          value: {{ . | toString | quote }}
+        {{- end }}
+        {{- end }}
+        {{- end }}
+        {{- with .Values.halopsa.triggers }}
+        {{- if .enabled }}
+        - name: HALOPSA_TRIGGERS_FILE
+          value: /app/triggers/triggers.json
+        - name: HALOPSA_TRIGGERS_TIMEOUT_SECONDS
+          value: {{ .timeoutSeconds | int | quote }}
+        - name: HALOPSA_TRIGGERS_MAX_RETRIES
+          value: {{ .maxRetries | int | quote }}
+        {{- end }}
+        {{- end }}
+        {{- with .Values.halopsa.clientCredentials }}
+        {{- if .enabled }}
+        - name: MCP_CLIENT_CREDENTIALS_ENABLED
+          value: "true"
+        - name: MCP_SERVICE_CLIENT_ID
+          value: {{ required "halopsa.clientCredentials.serviceClientId is required" .serviceClientId | quote }}
+        - name: MCP_SERVICE_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: {{ default (printf "%s-secret" (include "halopsa-mcp.fullname" $)) .existingSecret | quote }}
+              key: mcp_service_client_secret
+        {{- with .haloClientId }}
+        - name: HALOPSA_SERVICE_CLIENT_ID
+          value: {{ . | quote }}
+        {{- end }}
+        {{- if or .existingSecret .haloClientSecret }}
+        - name: HALOPSA_SERVICE_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: {{ default (printf "%s-secret" (include "halopsa-mcp.fullname" $)) .existingSecret | quote }}
+              key: halopsa_service_client_secret
+              optional: {{ ternary true false (and (ne .existingSecret "") (eq .haloClientSecret "")) }}
+        {{- end }}
+        {{- with .haloScopes }}
+        - name: HALOPSA_SERVICE_SCOPES
+          value: {{ . | quote }}
+        {{- end }}
+        {{- end }}
+        {{- end }}
         {{- if .Values.dcrAllowedRedirectUris }}
         - name: MCP_DCR_ALLOWED_REDIRECT_URIS
           value: {{ .Values.dcrAllowedRedirectUris | quote }}
@@ -263,6 +331,11 @@ spec:
           mountPath: /app/workflow
           readOnly: true
         {{- end }}
+        {{- if .Values.halopsa.triggers.enabled }}
+        - name: triggers-config
+          mountPath: /app/triggers
+          readOnly: true
+        {{- end }}
         livenessProbe:
           {{- toYaml .Values.livenessProbe | nindent 12 }}
         readinessProbe:
@@ -283,6 +356,11 @@ spec:
       - name: workflow-rules
         configMap:
           name: {{ default (printf "%s-workflow-rules" (include "halopsa-mcp.fullname" .)) .Values.halopsa.workflow.existingRulesConfigMap | quote }}
+      {{- end }}
+      {{- if .Values.halopsa.triggers.enabled }}
+      - name: triggers-config
+        configMap:
+          name: {{ default (printf "%s-triggers" (include "halopsa-mcp.fullname" .)) .Values.halopsa.triggers.existingConfigMap | quote }}
       {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:

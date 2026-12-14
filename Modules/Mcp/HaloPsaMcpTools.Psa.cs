@@ -1,13 +1,18 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
+using HaloPsaMcp.Modules.HaloPsa.Commands.Tickets;
+using HaloPsaMcp.Modules.HaloPsa.Handlers.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Queries;
 using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.HaloPsa.Typed;
+using HaloPsaMcp.Modules.Workflow;
 using ModelContextProtocol.Server;
 
 namespace HaloPsaMcp.Modules.Mcp;
@@ -444,6 +449,237 @@ internal partial class HaloPsaMcpTools {
             return RenderRows("recurring_invoices", new PagedListResult(page.Rows, page.MoreAvailable, page.DroppedByRecheck),
                 RecurringInvoiceSummaryFields);
         }, cancellationToken);
+
+    private static readonly Dictionary<string, string> InvestigationVerdicts = new(StringComparer.OrdinalIgnoreCase) {
+        ["recommend_approve"] = "RECOMMEND APPROVE",
+        ["recommend_deny"] = "RECOMMEND DENY",
+        ["needs_review"] = "NEEDS REVIEW",
+        ["informational"] = "INFORMATIONAL"
+    };
+
+    private static readonly HashSet<string> CheckStatuses = new(StringComparer.OrdinalIgnoreCase) {
+        "pass", "fail", "warn", "info", "skipped"
+    };
+
+    internal sealed record InvestigationCheck(string Name, string Status, string? Detail);
+
+    [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = true)]
+    [Description("Post a structured, HTML-encoded, private non-emailing investigation brief to a HaloPSA ticket without changing its status. " +
+                 "Designed for external skills and AI runners to leave auditable verdicts, checks and recommended next steps for a technician. " +
+                 "Pass event_id (e.g. a CloudEvent id) to prevent duplicate posts on retry.")]
+    public static Task<string> HalopsaPostInvestigationNote(
+        HaloPsaClientFactory clientFactory,
+        IHttpContextAccessor? httpContextAccessor,
+        AppConfig appConfig,
+        WorkflowOptions workflowOptions,
+        [Description("HaloPSA ticket ID")] int ticket_id,
+        [Description("Skill or investigation name (1-120 characters)")] string skill,
+        [Description("Verdict: recommend_approve, recommend_deny, needs_review, or informational")] string verdict,
+        [Description("Concise plain-text summary of findings (1-4000 characters)")] string summary,
+        [Description("Optional JSON array of check objects: [{\"name\":\"...\",\"status\":\"pass|fail|warn|info|skipped\",\"detail\":\"...\"}] (max 30)")] string? checks_json = null,
+        [Description("Optional JSON array of recommended next-step strings (max 20)")] string? recommended_actions_json = null,
+        [Description("Private-note action outcome ID; omit to fall back to HALOPSA_WORKFLOW_NOTE_OUTCOME_ID")] int? outcome_id = null,
+        [Description("Optional idempotency marker (e.g. CloudEvent id); if a private note on the ticket already carries this ref, no duplicate is posted")] string? event_id = null,
+        CancellationToken cancellationToken = default) {
+        RequirePositive(ticket_id, "ticket_id");
+        var cleanSkill = SanitizeSingleLine(skill, "skill", 120);
+        var cleanVerdictKey = Blank(verdict)?.ToLowerInvariant() ?? "";
+        if (!InvestigationVerdicts.TryGetValue(cleanVerdictKey, out var verdictLabel)) {
+            throw new ToolInputException("verdict must be one of recommend_approve, recommend_deny, needs_review, or informational");
+        }
+        var cleanSummary = Blank(summary) ?? throw new ToolInputException("summary is required");
+        if (cleanSummary.Length > 4000) {
+            throw new ToolInputException("summary must be at most 4000 characters");
+        }
+        var checks = ParseInvestigationChecks(checks_json);
+        var actions = ParseRecommendedActions(recommended_actions_json);
+        var cleanEventId = Blank(event_id) is { } eid ? SanitizeSingleLine(eid, "event_id", 120) : null;
+
+        var resolvedOutcome = ResolvePrivateNoteOutcome(outcome_id, workflowOptions);
+        var noteHtml = RenderInvestigationNoteHtml(cleanSkill, verdictLabel, cleanSummary, checks, actions, cleanEventId);
+
+        return WithClient(clientFactory, httpContextAccessor, appConfig, async client => {
+            if (cleanEventId is not null) {
+                var marker = "Investigation ref: " + cleanEventId;
+                var recent = await client.GetAsync<JsonElement>("/api/Actions", new Dictionary<string, string> {
+                    ["ticket_id"] = ticket_id.ToString(CultureInfo.InvariantCulture),
+                    ["count"] = "50"
+                }, cancellationToken).ConfigureAwait(false);
+                var duplicateId = HaloPsaJson.Rows(recent)
+                    .Where(a => WorkflowNotes.Text(a).Contains(marker, StringComparison.Ordinal))
+                    .Select(a => HaloPsaJson.Int(a, "id"))
+                    .FirstOrDefault(id => id is > 0);
+                if (duplicateId is { } existingId) {
+                    return ToJson(new {
+                        posted = false,
+                        duplicate = true,
+                        ticket_id,
+                        existing_action_id = existingId,
+                        skill = cleanSkill,
+                        verdict = cleanVerdictKey,
+                        event_id = cleanEventId
+                    });
+                }
+            }
+
+            var result = await AddActionCommandHandler.ApplyAsync(client, new AddActionCommand(
+                TicketId: ticket_id,
+                OutcomeId: resolvedOutcome,
+                Note: noteHtml,
+                NewStatusId: null,
+                HiddenFromUser: true,
+                SendEmail: false), cancellationToken).ConfigureAwait(false);
+
+            await client.InvalidateCacheAsync([HaloPsaCacheTags.Ticket(ticket_id), HaloPsaCacheTags.Tickets], cancellationToken)
+                .ConfigureAwait(false);
+
+            var actionId = HaloPsaJson.First(result.Data) is { } created ? HaloPsaJson.Int(created, "id") : null;
+            return ToJson(new {
+                posted = true,
+                duplicate = false,
+                ticket_id,
+                action_id = actionId,
+                outcome_id = resolvedOutcome,
+                skill = cleanSkill,
+                verdict = cleanVerdictKey,
+                checks_count = checks.Count,
+                recommended_actions_count = actions.Count,
+                event_id = cleanEventId,
+                hidden_from_user = true,
+                email_sent = false
+            });
+        }, cancellationToken);
+    }
+
+    private static int ResolvePrivateNoteOutcome(int? outcomeId, WorkflowOptions workflowOptions) {
+        if (outcomeId is { } provided) {
+            if (provided <= 0) {
+                throw new ToolInputException("outcome_id must be a positive integer");
+            }
+            return provided;
+        }
+        if (workflowOptions.NoteOutcomeId > 0) {
+            return workflowOptions.NoteOutcomeId;
+        }
+        var envRaw = Environment.GetEnvironmentVariable(WorkflowOptions.NoteOutcomeEnv);
+        if (int.TryParse(envRaw?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var envId) && envId > 0) {
+            return envId;
+        }
+        throw new ToolInputException(
+            $"outcome_id is required (or set {WorkflowOptions.NoteOutcomeEnv}); find private-note outcomes with halopsa_list_lookups kind=outcome.");
+    }
+
+    private static List<InvestigationCheck> ParseInvestigationChecks(string? checksJson) {
+        if (string.IsNullOrWhiteSpace(checksJson)) {
+            return [];
+        }
+        JsonDocument doc;
+        try {
+            doc = JsonDocument.Parse(checksJson);
+        } catch (JsonException) {
+            throw new ToolInputException("checks_json must be a valid JSON array of {name, status, detail?} objects");
+        }
+        using (doc) {
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) {
+                throw new ToolInputException("checks_json must be a JSON array");
+            }
+            if (doc.RootElement.GetArrayLength() > 30) {
+                throw new ToolInputException("checks_json can contain at most 30 checks");
+            }
+            var list = new List<InvestigationCheck>();
+            foreach (var item in doc.RootElement.EnumerateArray()) {
+                if (item.ValueKind != JsonValueKind.Object) {
+                    throw new ToolInputException("each entry in checks_json must be a JSON object");
+                }
+                var name = HaloPsaJson.String(item, "name");
+                var status = HaloPsaJson.String(item, "status")?.Trim().ToLowerInvariant();
+                var detail = HaloPsaJson.String(item, "detail");
+                if (string.IsNullOrWhiteSpace(name) || name.Length > 200) {
+                    throw new ToolInputException("each check in checks_json must have a non-empty name (max 200 chars)");
+                }
+                if (status is null || !CheckStatuses.Contains(status)) {
+                    throw new ToolInputException("each check status must be one of pass, fail, warn, info, or skipped");
+                }
+                if (detail is { Length: > 1000 }) {
+                    throw new ToolInputException("each check detail must be at most 1000 characters");
+                }
+                list.Add(new InvestigationCheck(name.Trim(), status, Blank(detail)));
+            }
+            return list;
+        }
+    }
+
+    private static List<string> ParseRecommendedActions(string? actionsJson) {
+        if (string.IsNullOrWhiteSpace(actionsJson)) {
+            return [];
+        }
+        JsonDocument doc;
+        try {
+            doc = JsonDocument.Parse(actionsJson);
+        } catch (JsonException) {
+            throw new ToolInputException("recommended_actions_json must be a valid JSON array of strings");
+        }
+        using (doc) {
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) {
+                throw new ToolInputException("recommended_actions_json must be a JSON array");
+            }
+            if (doc.RootElement.GetArrayLength() > 20) {
+                throw new ToolInputException("recommended_actions_json can contain at most 20 items");
+            }
+            var list = new List<string>();
+            foreach (var item in doc.RootElement.EnumerateArray()) {
+                if (item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString())) {
+                    throw new ToolInputException("every entry in recommended_actions_json must be a non-empty string");
+                }
+                var text = item.GetString()!.Trim();
+                if (text.Length > 500) {
+                    throw new ToolInputException("each recommended action must be at most 500 characters");
+                }
+                list.Add(text);
+            }
+            return list;
+        }
+    }
+
+    internal static string RenderInvestigationNoteHtml(
+        string skill,
+        string verdictLabel,
+        string summary,
+        IReadOnlyList<InvestigationCheck> checks,
+        IReadOnlyList<string> recommendedActions,
+        string? eventId) {
+        var html = new StringBuilder(512);
+        html.Append("<p><strong>Investigation: ").Append(WebUtility.HtmlEncode(skill))
+            .Append("</strong> &mdash; <strong>").Append(WebUtility.HtmlEncode(verdictLabel))
+            .Append("</strong></p>");
+        html.Append("<p>").Append(EncodeParagraphs(summary)).Append("</p>");
+        if (checks.Count > 0) {
+            html.Append("<p><strong>Checks</strong></p><ul>");
+            foreach (var check in checks) {
+                html.Append("<li><strong>[").Append(WebUtility.HtmlEncode(check.Status.ToUpperInvariant())).Append("] ")
+                    .Append(WebUtility.HtmlEncode(check.Name)).Append("</strong>");
+                if (check.Detail is not null) {
+                    html.Append(": ").Append(EncodeParagraphs(check.Detail));
+                }
+                html.Append("</li>");
+            }
+            html.Append("</ul>");
+        }
+        if (recommendedActions.Count > 0) {
+            html.Append("<p><strong>Recommended Next Steps</strong></p><ul>");
+            foreach (var step in recommendedActions) {
+                html.Append("<li>").Append(EncodeParagraphs(step)).Append("</li>");
+            }
+            html.Append("</ul>");
+        }
+        if (eventId is not null) {
+            html.Append("<p><small>Investigation ref: ").Append(WebUtility.HtmlEncode(eventId)).Append("</small></p>");
+        }
+        return html.ToString();
+    }
+
+    private static string EncodeParagraphs(string text) =>
+        string.Join("<br>", text.Split('\n').Select(l => WebUtility.HtmlEncode(l.TrimEnd('\r'))));
 
     private static void RequirePositive(int value, string name) {
         if (value <= 0) {

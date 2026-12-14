@@ -4,7 +4,7 @@ using HaloPsaMcp.Modules.HaloPsa.Events;
 namespace HaloPsaMcp.Modules.Workflow;
 
 internal sealed class WorkflowEventProcessor(
-    IEventInbox inbox, IWorkflowStore store, WorkflowHalo halo, WorkflowAgent agent, WorkflowProposer proposer, WorkflowApprovals approvals,
+    IEventInbox inbox, IWorkflowStore store, WorkflowHalo halo, WorkflowAgent? agent, WorkflowProposer proposer, WorkflowApprovals approvals,
     WorkflowOptions options, WorkflowMetrics metrics, TimeProvider clock, ILogger<WorkflowEventProcessor> logger) {
     internal const string Claimer = "workflow-worker";
 
@@ -38,6 +38,9 @@ internal sealed class WorkflowEventProcessor(
             return "skipped: the workflow's own change";
         }
         var handled = await approvals.HandleTicketAsync(ticketId, cancellationToken).ConfigureAwait(false);
+        if (!options.Enabled || agent is null) {
+            return handled > 0 ? $"approvals: {handled} handled" : "no match";
+        }
         var candidates = options.Rules.Where(r => r.Enabled && entry.EventNumber is { } n && r.Events.Contains(n)).ToList();
         if (candidates.Count == 0) {
             return handled > 0 ? $"approvals: {handled} handled" : "no match";

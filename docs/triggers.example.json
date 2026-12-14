@@ -47,11 +47,11 @@
       }
     },
     {
-      "name": "pattern-investigation-runner",
+      "name": "playbook-investigation-runner",
       "enabled": true,
-      "description": "On-demand trigger invoked only when an AI pattern matches (action_mode=trigger) or via halopsa_trigger_fire",
+      "description": "On-demand trigger invoked only when a Ticket Playbook matches (action_mode=trigger) or via halopsa_trigger_fire",
       "on_demand": true,
-      "target_url": "https://runner.example.com/webhooks/halopsa-patterns",
+      "target_url": "https://runner.example.com/webhooks/halopsa-playbooks",
       "signing_secret_env": "RUNNER_WEBHOOK_SECRET",
       "skill": "quarantine-release-investigation",
       "metadata": {

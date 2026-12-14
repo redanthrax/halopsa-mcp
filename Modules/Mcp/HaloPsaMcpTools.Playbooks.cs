@@ -9,24 +9,24 @@ using ModelContextProtocol.Server;
 namespace HaloPsaMcp.Modules.Mcp;
 
 internal partial class HaloPsaMcpTools {
-    private const int PatternsMaxLimit = 200;
+    private const int PlaybooksMaxLimit = 200;
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("List AI-categorized and custom ticket patterns stored in PostgreSQL, ordered by pinned status and match count. Also returns configured pattern kinds and thresholds.")]
-    public static async Task<string> HalopsaPatternsList(
-        PatternHub patterns,
-        [Description("Optional kind filter (e.g. solution, dispatch, scheduling, investigation, or custom kind)")] string? kind = null,
+    [Description("List Ticket Playbooks stored in PostgreSQL (AI-learned recurring solutions and custom MSP procedures for investigations, mailbox/access requests, dispatch, scheduling, etc.), ordered by pinned status and match count.")]
+    public static async Task<string> HalopsaPlaybooksList(
+        PatternHub playbooks,
+        [Description("Optional kind filter (e.g. solution, procedure, investigation, dispatch, scheduling, or any custom kind)")] string? kind = null,
         [Description("Optional status filter: active, pinned, disabled, or all (default all)")] string? status = null,
-        [Description("Only return patterns with match_count >= min_count")] int? min_count = null,
+        [Description("Only return playbooks with match_count >= min_count")] int? min_count = null,
         [Description("Optional client ID filter")] int? client_id = null,
         [Description("Optional full-text search query")] string? search = null,
-        [Description("Max patterns to return (1-200, default 50)")] int limit = 50,
+        [Description("Max playbooks to return (1-200, default 50)")] int limit = 50,
         CancellationToken cancellationToken = default) {
-        if (PatternsUnavailable(patterns) is { } unavailable) {
+        if (PlaybooksUnavailable(playbooks) is { } unavailable) {
             return unavailable;
         }
-        if (limit is < 1 or > PatternsMaxLimit) {
-            throw new ToolInputException($"limit must be 1-{PatternsMaxLimit}");
+        if (limit is < 1 or > PlaybooksMaxLimit) {
+            throw new ToolInputException($"limit must be 1-{PlaybooksMaxLimit}");
         }
         PatternStatus? statusFilter = null;
         if (!string.IsNullOrWhiteSpace(status) && !string.Equals(status.Trim(), "all", StringComparison.OrdinalIgnoreCase)) {
@@ -36,69 +36,69 @@ internal partial class HaloPsaMcpTools {
             statusFilter = parsedStatus;
         }
         var cleanKind = Blank(kind)?.ToLowerInvariant();
-        var rows = await patterns.Store!.ListAsync(patterns.Halo!.Tenant,
+        var rows = await playbooks.Store!.ListAsync(playbooks.Halo!.Tenant,
             new PatternQuery(cleanKind, statusFilter, min_count, client_id, Blank(search), limit), cancellationToken)
             .ConfigureAwait(false);
 
         return JsonSerializer.Serialize(new {
             configured = true,
-            backend = patterns.Store.Backend,
-            default_min_count = patterns.Options.DefaultMinCountThreshold,
-            kinds = patterns.Options.Kinds.Select(k => new {
+            backend = playbooks.Store.Backend,
+            default_min_count = playbooks.Options.DefaultMinCountThreshold,
+            kinds = playbooks.Options.Kinds.Select(k => new {
                 name = k.Name,
                 enabled = k.Enabled,
                 description = k.Description,
-                min_count = k.MinCount ?? patterns.Options.DefaultMinCountThreshold,
+                min_count = k.MinCount ?? playbooks.Options.DefaultMinCountThreshold,
                 default_action = PatternIds.FormatActionMode(k.DefaultAction),
                 trigger_name = k.TriggerName,
                 scope = PatternIds.FormatScope(k.Scope)
             }),
             count = rows.Count,
-            patterns = rows.Select(p => PatternView(p, patterns.Options.DefaultMinCountThreshold))
+            playbooks = rows.Select(p => PlaybookView(p, playbooks.Options.DefaultMinCountThreshold))
         }, EventJsonOptions);
     }
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Get full details of one stored pattern (guidance, sample ticket IDs, match count, threshold, action mode, tags, and custom metadata).")]
-    public static async Task<string> HalopsaPatternGet(
-        PatternHub patterns,
-        [Description("Pattern ID (pat_...)")] string id,
+    [Description("Get full details of one Ticket Playbook (sanitized guidance/steps, sample ticket IDs, match count, threshold, action mode, tags, and custom JSON metadata).")]
+    public static async Task<string> HalopsaPlaybookGet(
+        PatternHub playbooks,
+        [Description("Playbook ID (pb_...)")] string id,
         CancellationToken cancellationToken = default) {
-        if (PatternsUnavailable(patterns) is { } unavailable) {
+        if (PlaybooksUnavailable(playbooks) is { } unavailable) {
             return unavailable;
         }
-        var cleanId = CheckPatternId(id);
-        var pattern = await patterns.Store!.GetAsync(patterns.Halo!.Tenant, cleanId, cancellationToken).ConfigureAwait(false)
-            ?? throw new ToolInputException($"Pattern '{cleanId}' was not found.");
+        var cleanId = CheckPlaybookId(id);
+        var playbook = await playbooks.Store!.GetAsync(playbooks.Halo!.Tenant, cleanId, cancellationToken).ConfigureAwait(false)
+            ?? throw new ToolInputException($"Ticket Playbook '{cleanId}' was not found.");
         return JsonSerializer.Serialize(new {
-            pattern = PatternView(pattern, patterns.Options.DefaultMinCountThreshold)
+            playbook = PlaybookView(playbook, playbooks.Options.DefaultMinCountThreshold)
         }, EventJsonOptions);
     }
 
     [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = true)]
-    [Description("Create, customize, pin, or disable a stored pattern of any kind (solution, dispatch, scheduling, investigation, or custom). Allows MSPs to tune learned guidance, thresholds, action_mode (private_note | proposal | trigger | suggest_only), trigger_name, and custom JSON metadata.")]
-    public static async Task<string> HalopsaPatternUpsert(
-        PatternHub patterns,
+    [Description("Create, customize, pin, or disable a Ticket Playbook of any kind (solution, procedure, investigation, dispatch, scheduling, or custom). Use this when a tech or manager wants future matching tickets (e.g. quarantine release investigations, adding a user to a shared mailbox, recurring fixes) to automatically receive a private guidance note (private_note), create a WF-XXXXXX proposal (proposal), or invoke an external skill runner (trigger).")]
+    public static async Task<string> HalopsaPlaybookUpsert(
+        PatternHub playbooks,
         IMcpResourceNotifier? notifier,
-        [Description("Pattern kind (e.g. solution, dispatch, scheduling, investigation, or custom lowercase name)")] string kind,
-        [Description("Short descriptive title (max 140 chars)")] string title,
-        [Description("Recurring problem or workflow summary (max 600 chars)")] string problem_summary,
-        [Description("Sanitized guidance, solution steps, or playbook text (max 3000 chars)")] string guidance,
-        [Description("Optional existing pattern ID (pat_...) to update")] string? id = null,
+        [Description("Playbook kind (e.g. solution, procedure, investigation, dispatch, scheduling, or custom lowercase name)")] string kind,
+        [Description("Short descriptive title (max 140 chars, no customer PII)")] string title,
+        [Description("Recurring request, symptom, or workflow summary (max 600 chars, no customer PII)")] string problem_summary,
+        [Description("Sanitized step-by-step guidance, checklist, or solution text posted to future tickets (max 3000 chars)")] string guidance,
+        [Description("Optional existing playbook ID (pb_...) to update")] string? id = null,
         [Description("Optional normalized fingerprint slug (auto-derived from title when omitted)")] string? fingerprint = null,
         [Description("Optional HaloPSA category_1 hint")] string? category_1 = null,
         [Description("Optional HaloPSA ticket_type_id hint")] int? ticket_type_id = null,
         [Description("Optional HaloPSA team hint")] string? team = null,
-        [Description("Optional client ID to scope this pattern to one customer (omit for tenant-wide)")] int? client_id = null,
+        [Description("Optional client ID to scope this playbook to one customer (omit for tenant-wide)")] int? client_id = null,
         [Description("Optional comma-separated keywords (up to 10)")] string? tags_csv = null,
         [Description("Optional JSON object with custom structured fields (e.g. {\"team\":\"Network\",\"priority_id\":2})")] string? metadata_json = null,
         [Description("Optional initial or overridden match_count (default keeps existing or 1)")] int? match_count = null,
-        [Description("Optional per-pattern threshold override before auto-apply (1-1000)")] int? min_count = null,
-        [Description("Action mode once threshold is reached: private_note (default), proposal, trigger, or suggest_only")] string? action_mode = null,
-        [Description("Trigger name from HALOPSA_TRIGGERS_FILE when action_mode=trigger")] string? trigger_name = null,
-        [Description("Pattern status: active (default), pinned (always eligible regardless of count), or disabled")] string? status = null,
+        [Description("Optional per-playbook threshold override before auto-apply (1-1000)")] int? min_count = null,
+        [Description("Action mode once active/pinned: private_note (default), proposal, trigger, or suggest_only")] string? action_mode = null,
+        [Description("Trigger name from halopsa_triggers_list when action_mode=trigger")] string? trigger_name = null,
+        [Description("Playbook status: active (auto-applies once match_count >= min_count), pinned (applies immediately on the next ticket), or disabled")] string? status = null,
         CancellationToken cancellationToken = default) {
-        if (PatternsUnavailable(patterns) is { } unavailable) {
+        if (PlaybooksUnavailable(playbooks) is { } unavailable) {
             return unavailable;
         }
         var cleanKind = Blank(kind)?.ToLowerInvariant() ?? "";
@@ -115,9 +115,9 @@ internal partial class HaloPsaMcpTools {
             throw new ToolInputException("guidance must be at most 3000 characters");
         }
 
-        var existingId = Blank(id) is { } rawId ? CheckPatternId(rawId) : null;
+        var existingId = Blank(id) is { } rawId ? CheckPlaybookId(rawId) : null;
         var existing = existingId is not null
-            ? await patterns.Store!.GetAsync(patterns.Halo!.Tenant, existingId, cancellationToken).ConfigureAwait(false)
+            ? await playbooks.Store!.GetAsync(playbooks.Halo!.Tenant, existingId, cancellationToken).ConfigureAwait(false)
             : null;
 
         var resolvedAction = existing?.ActionMode ?? PatternActionMode.PrivateNote;
@@ -159,7 +159,7 @@ internal partial class HaloPsaMcpTools {
 
         var record = new PatternRecord {
             Id = existing?.Id ?? PatternIds.NewId(),
-            Tenant = patterns.Halo!.Tenant,
+            Tenant = playbooks.Halo!.Tenant,
             Kind = cleanKind,
             Fingerprint = PatternIds.NormalizeFingerprint(Blank(fingerprint) ?? existing?.Fingerprint ?? cleanTitle),
             Title = cleanTitle,
@@ -179,47 +179,47 @@ internal partial class HaloPsaMcpTools {
             SampleTicketIds = existing?.SampleTicketIds ?? []
         };
 
-        var saved = await patterns.Store!.UpsertAsync(patterns.Halo.Tenant, record, cancellationToken).ConfigureAwait(false);
+        var saved = await playbooks.Store!.UpsertAsync(playbooks.Halo.Tenant, record, cancellationToken).ConfigureAwait(false);
         if (notifier is not null) {
-            await notifier.NotifyUpdatedAsync([HaloPsaMcpResources.PatternsCatalogUri], cancellationToken).ConfigureAwait(false);
+            await notifier.NotifyUpdatedAsync([HaloPsaMcpResources.PlaybooksCatalogUri], cancellationToken).ConfigureAwait(false);
         }
 
         return JsonSerializer.Serialize(new {
             saved = true,
-            pattern = PatternView(saved, patterns.Options.DefaultMinCountThreshold)
+            playbook = PlaybookView(saved, playbooks.Options.DefaultMinCountThreshold)
         }, EventJsonOptions);
     }
 
     [McpServerTool(ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = true)]
-    [Description("Delete a stored pattern from PostgreSQL by its pattern ID (pat_...).")]
-    public static async Task<string> HalopsaPatternDelete(
-        PatternHub patterns,
+    [Description("Delete a Ticket Playbook from PostgreSQL by its playbook ID (pb_...).")]
+    public static async Task<string> HalopsaPlaybookDelete(
+        PatternHub playbooks,
         IMcpResourceNotifier? notifier,
-        [Description("Pattern ID (pat_...) to delete")] string id,
+        [Description("Playbook ID (pb_...) to delete")] string id,
         CancellationToken cancellationToken = default) {
-        if (PatternsUnavailable(patterns) is { } unavailable) {
+        if (PlaybooksUnavailable(playbooks) is { } unavailable) {
             return unavailable;
         }
-        var cleanId = CheckPatternId(id);
-        var deleted = await patterns.Store!.DeleteAsync(patterns.Halo!.Tenant, cleanId, cancellationToken).ConfigureAwait(false);
+        var cleanId = CheckPlaybookId(id);
+        var deleted = await playbooks.Store!.DeleteAsync(playbooks.Halo!.Tenant, cleanId, cancellationToken).ConfigureAwait(false);
         if (deleted && notifier is not null) {
-            await notifier.NotifyUpdatedAsync([HaloPsaMcpResources.PatternsCatalogUri], cancellationToken).ConfigureAwait(false);
+            await notifier.NotifyUpdatedAsync([HaloPsaMcpResources.PlaybooksCatalogUri], cancellationToken).ConfigureAwait(false);
         }
         return JsonSerializer.Serialize(new { deleted, id = cleanId }, EventJsonOptions);
     }
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
-    [Description("Find matching patterns for a HaloPSA ticket_id or free-text query. By default returns fast PostgreSQL full-text candidates; pass use_ai=true with ticket_id to also run AI confidence verification.")]
-    public static async Task<string> HalopsaPatternMatch(
-        PatternHub patterns,
+    [Description("Find matching Ticket Playbooks for a HaloPSA ticket_id or free-text query. By default returns fast PostgreSQL full-text candidates (zero LLM tokens); pass use_ai=true with ticket_id to also run AI confidence verification.")]
+    public static async Task<string> HalopsaPlaybookMatch(
+        PatternHub playbooks,
         [Description("HaloPSA ticket ID to match (provide ticket_id or query)")] int? ticket_id = null,
-        [Description("Free-text problem description to search (provide ticket_id or query)")] string? query = null,
-        [Description("Pattern kind to search (default: first enabled kind, typically solution)")] string? kind = null,
-        [Description("Include patterns still below their min_count threshold (default false)")] bool include_learning = false,
+        [Description("Free-text problem or request description to search (provide ticket_id or query)")] string? query = null,
+        [Description("Optional playbook kind filter (omit to search across all enabled kinds)")] string? kind = null,
+        [Description("Include playbooks still below their min_count threshold (default false)")] bool include_learning = false,
         [Description("When true with ticket_id, also ask the connected AI model to pick the best confident match (default false)")] bool use_ai = false,
-        [Description("Maximum candidate patterns to return (1-25, default 10)")] int limit = 10,
+        [Description("Maximum candidate playbooks to return (1-25, default 10)")] int limit = 10,
         CancellationToken cancellationToken = default) {
-        if (PatternsUnavailable(patterns) is { } unavailable) {
+        if (PlaybooksUnavailable(playbooks) is { } unavailable) {
             return unavailable;
         }
         if (ticket_id is null && string.IsNullOrWhiteSpace(query)) {
@@ -232,8 +232,10 @@ internal partial class HaloPsaMcpTools {
             throw new ToolInputException("limit must be between 1 and 25");
         }
 
-        var kindCfg = ResolveKind(patterns.Options, kind);
-        var defaultMin = kindCfg.MinCount ?? patterns.Options.DefaultMinCountThreshold;
+        var kindsToSearch = string.IsNullOrWhiteSpace(kind)
+            ? playbooks.Options.Kinds.Where(k => k.Enabled).DefaultIfEmpty(PatternOptions.DefaultSolutionKind).ToList()
+            : [ResolveKind(playbooks.Options, kind)];
+
         int? clientId = null;
         string? category1 = null;
         int? ticketTypeId = null;
@@ -242,7 +244,7 @@ internal partial class HaloPsaMcpTools {
         JsonElement? loadedTicket = null;
 
         if (ticket_id is { } tid) {
-            loadedTicket = await patterns.Halo!.GetTicketAsync(tid, cancellationToken).ConfigureAwait(false)
+            loadedTicket = await playbooks.Halo!.GetTicketAsync(tid, cancellationToken).ConfigureAwait(false)
                 ?? throw new ToolInputException($"Ticket {tid} was not found.");
             clientId = HaloPsaJson.Int(loadedTicket.Value, "client_id");
             category1 = HaloPsaJson.String(loadedTicket.Value, "category_1");
@@ -251,44 +253,63 @@ internal partial class HaloPsaMcpTools {
             searchText = string.IsNullOrEmpty(searchText) ? (HaloPsaJson.String(loadedTicket.Value, "summary") ?? "") : searchText;
         }
 
-        var candidates = await patterns.Store!.SearchCandidatesAsync(patterns.Halo!.Tenant, new PatternCandidateQuery(
-            Kind: kindCfg.Name,
-            ClientId: clientId,
-            Category1: category1,
-            TicketTypeId: ticketTypeId,
-            Team: team,
-            SearchText: searchText,
-            Limit: limit,
-            ReadyOnly: !include_learning,
-            DefaultMinCount: defaultMin), cancellationToken).ConfigureAwait(false);
+        var candidates = new List<PatternRecord>();
+        foreach (var k in kindsToSearch) {
+            var defaultMin = k.MinCount ?? playbooks.Options.DefaultMinCountThreshold;
+            var found = await playbooks.Store!.SearchCandidatesAsync(playbooks.Halo!.Tenant, new PatternCandidateQuery(
+                Kind: k.Name,
+                ClientId: clientId,
+                Category1: category1,
+                TicketTypeId: ticketTypeId,
+                Team: team,
+                SearchText: searchText,
+                Limit: limit,
+                ReadyOnly: !include_learning,
+                DefaultMinCount: defaultMin), cancellationToken).ConfigureAwait(false);
+            candidates.AddRange(found);
+        }
+
+        var distinct = candidates
+            .GroupBy(c => c.Id, StringComparer.Ordinal)
+            .Select(g => g.First())
+            .OrderByDescending(c => c.Status == PatternStatus.Pinned)
+            .ThenByDescending(c => c.MatchCount)
+            .Take(limit)
+            .ToList();
 
         PatternMatchResult? aiMatch = null;
-        if (use_ai && loadedTicket is { } ticketEl && patterns.Matcher is not null) {
-            aiMatch = await patterns.Matcher.MatchTicketAsync(ticketEl, kindCfg, include_learning, cancellationToken).ConfigureAwait(false);
+        if (use_ai && loadedTicket is { } ticketEl && playbooks.Matcher is not null) {
+            foreach (var k in kindsToSearch) {
+                aiMatch = await playbooks.Matcher.MatchTicketAsync(ticketEl, k, include_learning, cancellationToken).ConfigureAwait(false);
+                if (aiMatch is not null) {
+                    break;
+                }
+            }
         }
 
         return JsonSerializer.Serialize(new {
-            kind = kindCfg.Name,
+            kind = Blank(kind)?.ToLowerInvariant(),
             ticket_id,
-            candidate_count = candidates.Count,
+            candidate_count = distinct.Count,
             ai_match = aiMatch is null ? null : new {
-                pattern_id = aiMatch.Pattern.Id,
+                playbook_id = aiMatch.Pattern.Id,
+                kind = aiMatch.Pattern.Kind,
                 title = aiMatch.Pattern.Title,
                 confidence = aiMatch.Confidence,
                 reason = aiMatch.Reason,
                 match_count = aiMatch.Pattern.MatchCount,
                 guidance = aiMatch.Pattern.Guidance
             },
-            candidates = candidates.Select(c => PatternView(c, defaultMin))
+            playbooks = distinct.Select(c => PlaybookView(c, playbooks.Options.DefaultMinCountThreshold))
         }, EventJsonOptions);
     }
 
     [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
-    [Description("Run on-demand AI pattern learning on a single ticket_id or backfill recent closed HaloPSA tickets. Defaults to dry_run=true for backfill so you can preview which tickets would be analyzed before spending model tokens.")]
-    public static async Task<string> HalopsaPatternsLearn(
-        PatternHub patterns,
+    [Description("Run on-demand AI Ticket Playbook learning on a single ticket_id or backfill recent closed HaloPSA tickets. Defaults to dry_run=true for backfill so you can preview which tickets would be analyzed before spending model tokens.")]
+    public static async Task<string> HalopsaPlaybooksLearn(
+        PatternHub playbooks,
         [Description("Specific ticket ID to learn from (omit to backfill recent closed tickets)")] int? ticket_id = null,
-        [Description("Pattern kind to learn into (default: first enabled kind, typically solution)")] string? kind = null,
+        [Description("Playbook kind to learn into (default: first enabled kind, typically solution)")] string? kind = null,
         [Description("Max recent closed tickets to scan during backfill (1-100, default 20)")] int limit = 20,
         [Description("How many days back to search closed tickets during backfill (1-365, default 30)")] int days_back = 30,
         [Description("Optional client ID filter for backfill")] int? client_id = null,
@@ -296,26 +317,26 @@ internal partial class HaloPsaMcpTools {
         [Description("When true (default for backfill), previews closed tickets without calling the AI model. Ignored when ticket_id is set.")] bool dry_run = true,
         [Description("When true with ticket_id, re-analyzes even if the ticket was already observed (default false)")] bool force = false,
         CancellationToken cancellationToken = default) {
-        if (PatternsUnavailable(patterns) is { } unavailable) {
+        if (PlaybooksUnavailable(playbooks) is { } unavailable) {
             return unavailable;
         }
-        if (patterns.Learner is null) {
+        if (playbooks.Learner is null) {
             return JsonSerializer.Serialize(new { configured = false }, EventJsonOptions);
         }
-        var kindCfg = ResolveKind(patterns.Options, kind);
+        var kindCfg = ResolveKind(playbooks.Options, kind);
 
         if (ticket_id is { } tid) {
             if (tid <= 0) {
                 throw new ToolInputException("ticket_id must be a positive integer");
             }
-            var outcome = await patterns.Learner.LearnFromTicketAsync(tid, kindCfg, force, cancellationToken).ConfigureAwait(false);
+            var outcome = await playbooks.Learner.LearnFromTicketAsync(tid, kindCfg, force, cancellationToken).ConfigureAwait(false);
             return JsonSerializer.Serialize(new {
                 mode = "single_ticket",
                 ticket_id = tid,
                 kind = kindCfg.Name,
                 outcome = outcome.Outcome,
                 reason = outcome.Reason,
-                pattern = outcome.Pattern is { } p ? PatternView(p, kindCfg.MinCount ?? patterns.Options.DefaultMinCountThreshold) : null
+                playbook = outcome.Pattern is { } p ? PlaybookView(p, kindCfg.MinCount ?? playbooks.Options.DefaultMinCountThreshold) : null
             }, EventJsonOptions);
         }
 
@@ -327,7 +348,7 @@ internal partial class HaloPsaMcpTools {
         }
         CheckOptionalPositive(client_id, "client_id");
 
-        var summary = await patterns.Learner.BackfillClosedTicketsAsync(
+        var summary = await playbooks.Learner.BackfillClosedTicketsAsync(
             kindCfg, limit, days_back, client_id, Blank(team), dry_run, cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Serialize(new {
             mode = "backfill",
@@ -343,6 +364,74 @@ internal partial class HaloPsaMcpTools {
         }, EventJsonOptions);
     }
 
+    internal static async Task<JsonObject?> BuildTicketPlaybookHintAsync(
+        PatternHub? playbooks, JsonElement ticket, CancellationToken cancellationToken) {
+        if (playbooks is not { Options.Enabled: true, Store: not null, Halo: not null }) {
+            return null;
+        }
+        try {
+            var summary = HaloPsaJson.String(ticket, "summary") ?? "";
+            var category1 = HaloPsaJson.String(ticket, "category_1");
+            var ticketTypeId = HaloPsaJson.Int(ticket, "tickettype_id");
+            var team = HaloPsaJson.String(ticket, "team");
+            var clientId = HaloPsaJson.Int(ticket, "client_id");
+
+            var enabledKinds = playbooks.Options.Kinds.Where(k => k.Enabled).DefaultIfEmpty(PatternOptions.DefaultSolutionKind).ToList();
+            var matches = new List<PatternRecord>();
+            foreach (var k in enabledKinds) {
+                var defaultMin = k.MinCount ?? playbooks.Options.DefaultMinCountThreshold;
+                var found = await playbooks.Store.SearchCandidatesAsync(playbooks.Halo.Tenant, new PatternCandidateQuery(
+                    Kind: k.Name,
+                    ClientId: clientId,
+                    Category1: category1,
+                    TicketTypeId: ticketTypeId,
+                    Team: team,
+                    SearchText: summary,
+                    Limit: 3,
+                    ReadyOnly: false,
+                    DefaultMinCount: defaultMin), cancellationToken).ConfigureAwait(false);
+                matches.AddRange(found);
+            }
+
+            var top = matches
+                .GroupBy(m => m.Id, StringComparer.Ordinal)
+                .Select(g => g.First())
+                .OrderByDescending(m => m.IsReadyToApply(playbooks.Options.DefaultMinCountThreshold))
+                .ThenByDescending(m => m.MatchCount)
+                .Take(3)
+                .ToList();
+
+            if (top.Count == 0) {
+                return new JsonObject {
+                    ["matched_count"] = 0,
+                    ["hint"] = "No Ticket Playbook matched this ticket yet. If this is a repeatable investigation or request (such as a quarantine release review, adding a user to a shared mailbox, or a recurring fix), offer to save the process as a Ticket Playbook with halopsa_playbook_upsert so future matching tickets automatically receive guidance."
+                };
+            }
+
+            var array = new JsonArray();
+            foreach (var m in top) {
+                var excerpt = m.Guidance.Length <= 220 ? m.Guidance : m.Guidance[..220] + "…";
+                array.Add(new JsonObject {
+                    ["id"] = m.Id,
+                    ["kind"] = m.Kind,
+                    ["title"] = m.Title,
+                    ["match_count"] = m.MatchCount,
+                    ["ready_to_apply"] = m.IsReadyToApply(playbooks.Options.DefaultMinCountThreshold),
+                    ["action_mode"] = PatternIds.FormatActionMode(m.ActionMode),
+                    ["guidance_excerpt"] = excerpt
+                });
+            }
+
+            return new JsonObject {
+                ["matched_count"] = top.Count,
+                ["matches"] = array,
+                ["hint"] = "Candidate Ticket Playbook(s) found. Call halopsa_playbook_get for full guidance, or update/pin one with halopsa_playbook_upsert."
+            };
+        } catch (Exception ex) when (ex is not OperationCanceledException) {
+            return null;
+        }
+    }
+
     private static PatternKindConfig ResolveKind(PatternOptions options, string? requestedKind) {
         if (string.IsNullOrWhiteSpace(requestedKind)) {
             return options.Kinds.FirstOrDefault(k => k.Enabled)
@@ -355,26 +444,25 @@ internal partial class HaloPsaMcpTools {
         if (!PatternIds.IsValidKind(clean)) {
             throw new ToolInputException("kind must be 1-48 lowercase characters of a-z, 0-9, - or _");
         }
-        // Allow ad-hoc querying of custom kinds created via halopsa_pattern_upsert even if not in HALOPSA_PATTERNS_CONFIG_FILE.
         return PatternOptions.DefaultSolutionKind with { Name = clean };
     }
 
-    private static string? PatternsUnavailable(PatternHub patterns) =>
-        patterns.Options.Enabled && patterns.Store is not null && patterns.Halo is not null
+    private static string? PlaybooksUnavailable(PatternHub playbooks) =>
+        playbooks.Options.Enabled && playbooks.Store is not null && playbooks.Halo is not null
             ? null
             : JsonSerializer.Serialize(new {
                 configured = false,
-                message = $"AI pattern learning isn't enabled on this server (set {PatternOptions.EnabledEnv}=true and {PatternOptions.PostgresConnectionEnv} in HTTP mode)."
+                message = $"Ticket Playbooks isn't enabled on this server (set {PatternOptions.EnabledEnv}=true and {PatternOptions.PostgresConnectionEnv} in HTTP mode)."
             }, EventJsonOptions);
 
-    private static string CheckPatternId(string id) {
+    private static string CheckPlaybookId(string id) {
         var clean = id?.Trim().ToLowerInvariant() ?? "";
         return PatternIds.IsValid(clean)
             ? clean
-            : throw new ToolInputException("id must be a pattern id (pat_ and 16 hex digits)");
+            : throw new ToolInputException("id must be a playbook id (pb_ and 16 hex digits)");
     }
 
-    private static object PatternView(PatternRecord p, int defaultMinCount) => new {
+    private static object PlaybookView(PatternRecord p, int defaultMinCount) => new {
         id = p.Id,
         kind = p.Kind,
         fingerprint = p.Fingerprint,

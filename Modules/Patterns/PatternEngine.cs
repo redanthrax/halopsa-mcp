@@ -64,7 +64,7 @@ internal sealed class PatternLearner(
             new FieldSpec("decision", FieldKind.String, "match_existing, create_new, or skip") {
                 Required = true, Values = ["match_existing", "create_new", "skip"]
             },
-            new FieldSpec("existing_pattern_id", FieldKind.String, "Required when decision=match_existing (pat_...)") { Max = 32 },
+            new FieldSpec("existing_pattern_id", FieldKind.String, "Required when decision=match_existing (pb_...)") { Max = 32 },
             new FieldSpec("fingerprint", FieldKind.String, "Short normalized kebab-case key for create_new (e.g. vpn-split-tunnel-dns-reset)") { Max = 96 },
             new FieldSpec("title", FieldKind.String, "Concise generic title for the recurring pattern (no customer/user PII)") { Max = 140 },
             new FieldSpec("problem_summary", FieldKind.String, "1-3 sentences describing the recurring symptom/request generically") { Max = 600 },
@@ -169,9 +169,10 @@ internal sealed class PatternLearner(
 
         if (decision == "match_existing") {
             var existingId = validated["existing_pattern_id"]?.GetValue<string>();
-            if (!PatternIds.IsValid(existingId)) {
+            if (!PatternIds.IsValid(existingId) ||
+                !candidates.Any(c => string.Equals(c.Id, existingId, StringComparison.Ordinal))) {
                 metrics.RecordSkipped();
-                return new PatternLearnOutcome("skipped", Reason: "model supplied invalid existing_pattern_id");
+                return new PatternLearnOutcome("skipped", Reason: "model supplied existing_pattern_id not in kind candidates");
             }
             var refinedGuidance = validated["guidance"]?.GetValue<string>();
             var incremented = await store.IncrementMatchAsync(
@@ -278,7 +279,7 @@ internal sealed class PatternLearner(
     private Task NotifyCatalogUpdatedAsync(CancellationToken cancellationToken) =>
         notifier is null
             ? Task.CompletedTask
-            : notifier.NotifyUpdatedAsync([HaloPsaMcpResources.PatternsCatalogUri], cancellationToken);
+            : notifier.NotifyUpdatedAsync([HaloPsaMcpResources.PlaybooksCatalogUri], cancellationToken);
 
     private static string BuildLearnUserPrompt(
         JsonElement ticket, IReadOnlyList<JsonElement> actions, IReadOnlyList<PatternRecord> candidates) {
@@ -378,7 +379,7 @@ internal sealed class PatternMatcher(
         "Pick the single best matching pattern for this incoming ticket, or matched=false if none fit with high or medium confidence.",
         [
             new FieldSpec("matched", FieldKind.Boolean, "true only when a candidate pattern clearly matches this ticket") { Required = true },
-            new FieldSpec("pattern_id", FieldKind.String, "The matched pattern's id (pat_...) when matched=true") { Max = 32 },
+            new FieldSpec("pattern_id", FieldKind.String, "The matched playbook's id (pb_...) when matched=true") { Max = 32 },
             new FieldSpec("confidence", FieldKind.String, "high, medium, or low") { Required = true, Values = ["high", "medium", "low"] },
             new FieldSpec("reason", FieldKind.String, "Short 1-2 sentence explanation of why this pattern fits (or why none matched)") { Required = true, Max = 400 }
         ]);
@@ -493,7 +494,7 @@ internal sealed class PatternMatcher(
                     return new PatternApplyOutcome(false, modeName, Reason: $"trigger '{targetName}' is not configured or enabled");
                 }
                 var mergedMeta = triggerDef.Metadata?.DeepClone() as JsonObject ?? new JsonObject();
-                mergedMeta["matched_pattern"] = new JsonObject {
+                mergedMeta["matched_playbook"] = new JsonObject {
                     ["id"] = pattern.Id,
                     ["kind"] = pattern.Kind,
                     ["title"] = pattern.Title,
@@ -522,16 +523,16 @@ internal sealed class PatternMatcher(
 
             case PatternActionMode.Proposal when workflowHub.Proposer is not null && workflowHub.Halo is not null && !apiPolicy.Options.ReadOnly: {
                 var proposedChanges = BuildProposedChangesFromMetadata(pattern);
-                var noteText = $"Pattern '{pattern.Title}' ({pattern.Kind}, observed {pattern.MatchCount} times).\n\n{pattern.Guidance}";
+                var noteText = $"Ticket Playbook '{pattern.Title}' ({pattern.Kind}, observed {pattern.MatchCount} times).\n\n{pattern.Guidance}";
                 var result = await workflowHub.Proposer.CreateExternalAsync(
                     ticketId: ticketId,
-                    rule: $"pattern:{pattern.Kind}",
-                    source: $"pattern:{pattern.Id}",
-                    reasoning: $"{match.Reason} (matched pattern {pattern.Id}, count={pattern.MatchCount}, confidence={match.Confidence})",
+                    rule: $"playbook:{pattern.Kind}",
+                    source: $"playbook:{pattern.Id}",
+                    reasoning: $"{match.Reason} (matched playbook {pattern.Id}, count={pattern.MatchCount}, confidence={match.Confidence})",
                     changes: proposedChanges,
                     privateNote: noteText,
                     draftReply: null,
-                    eventId: $"pat_{pattern.Id}_{ticketId}",
+                    eventId: $"{pattern.Id}_{ticketId}",
                     ticketStatusId: HaloPsaJson.Int(ticket, "status_id"),
                     cancellationToken: cancellationToken).ConfigureAwait(false);
                 if (result.Proposal is { } created) {
@@ -578,7 +579,7 @@ internal static class PatternNotes {
     internal static string RenderPrivateNoteHtml(PatternRecord pattern, string confidence, string reason) {
         var heading = string.Equals(pattern.Kind, "solution", StringComparison.OrdinalIgnoreCase)
             ? "Likely Solution"
-            : $"Matched Pattern ({pattern.Kind})";
+            : $"Ticket Playbook ({pattern.Kind})";
         var html = new StringBuilder(512);
         html.Append("<p><strong>").Append(WebUtility.HtmlEncode(heading)).Append(": ")
             .Append(WebUtility.HtmlEncode(pattern.Title)).Append("</strong></p>");
@@ -590,7 +591,7 @@ internal static class PatternNotes {
         html.Append("<p><small>Observed ")
             .Append(pattern.MatchCount.ToString(CultureInfo.InvariantCulture))
             .Append(" time").Append(pattern.MatchCount == 1 ? "" : "s")
-            .Append(" &middot; Pattern ").Append(WebUtility.HtmlEncode(pattern.Id));
+            .Append(" &middot; Playbook ").Append(WebUtility.HtmlEncode(pattern.Id));
         if (pattern.SampleTicketIds.Count > 0) {
             var refs = string.Join(", ", pattern.SampleTicketIds.TakeLast(5).Select(id => "#" + id.ToString(CultureInfo.InvariantCulture)));
             html.Append(" &middot; Recent tickets: ").Append(WebUtility.HtmlEncode(refs));

@@ -29,19 +29,19 @@ internal sealed record PatternKindConfig {
     public TriggerConditions Conditions { get; init; } = new();
 }
 
-/// <summary>Configuration for the PostgreSQL-backed AI pattern learning and matching engine.</summary>
+/// <summary>Configuration for the PostgreSQL-backed Ticket Playbooks learning and matching engine.</summary>
 internal sealed record PatternOptions {
-    internal const string EnabledEnv = "HALOPSA_PATTERNS_ENABLED";
+    internal const string EnabledEnv = "HALOPSA_PLAYBOOKS_ENABLED";
     internal const string PostgresConnectionEnv = "HALOPSA_POSTGRES_CONNECTION";
-    internal const string ConfigFileEnv = "HALOPSA_PATTERNS_CONFIG_FILE";
-    internal const string MinCountEnv = "HALOPSA_PATTERNS_MIN_COUNT";
-    internal const string NoteOutcomeEnv = "HALOPSA_PATTERNS_NOTE_OUTCOME_ID";
-    internal const string MaxRunsPerDayEnv = "HALOPSA_PATTERNS_MAX_RUNS_PER_DAY";
-    internal const string ConcurrencyEnv = "HALOPSA_PATTERNS_CONCURRENCY";
-    internal const string ModelEnv = "HALOPSA_PATTERNS_MODEL";
-    internal const string ClientIdEnv = "HALOPSA_PATTERNS_CLIENT_ID";
-    internal const string ClientSecretEnv = "HALOPSA_PATTERNS_CLIENT_SECRET";
-    internal const string AgentIdEnv = "HALOPSA_PATTERNS_AGENT_ID";
+    internal const string ConfigFileEnv = "HALOPSA_PLAYBOOKS_CONFIG_FILE";
+    internal const string MinCountEnv = "HALOPSA_PLAYBOOKS_MIN_COUNT";
+    internal const string NoteOutcomeEnv = "HALOPSA_PLAYBOOKS_NOTE_OUTCOME_ID";
+    internal const string MaxRunsPerDayEnv = "HALOPSA_PLAYBOOKS_MAX_RUNS_PER_DAY";
+    internal const string ConcurrencyEnv = "HALOPSA_PLAYBOOKS_CONCURRENCY";
+    internal const string ModelEnv = "HALOPSA_PLAYBOOKS_MODEL";
+    internal const string ClientIdEnv = "HALOPSA_PLAYBOOKS_CLIENT_ID";
+    internal const string ClientSecretEnv = "HALOPSA_PLAYBOOKS_CLIENT_SECRET";
+    internal const string AgentIdEnv = "HALOPSA_PLAYBOOKS_AGENT_ID";
 
     internal const int MaxKinds = 25;
     internal const int MaxPromptChars = 4_000;
@@ -180,7 +180,7 @@ internal sealed record PatternOptions {
 
         if (problems.Count > 0) {
             throw new InvalidOperationException(
-                $"AI pattern learning is on ({EnabledEnv}=true) but its configuration is invalid:\n- " +
+                $"Ticket Playbooks is on ({EnabledEnv}=true) but its configuration is invalid:\n- " +
                 string.Join("\n- ", problems));
         }
 

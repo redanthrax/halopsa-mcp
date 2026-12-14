@@ -76,7 +76,7 @@ internal sealed record PatternCandidateQuery(
     int DefaultMinCount);
 
 internal static partial class PatternIds {
-    internal const string Prefix = "pat_";
+    internal const string Prefix = "pb_";
 
     internal static string NewId() => Prefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
 
@@ -191,7 +191,7 @@ internal static partial class PatternIds {
             .Take(20)];
     }
 
-    [GeneratedRegex("^pat_[0-9a-f]{16}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^pb_[0-9a-f]{16}$", RegexOptions.CultureInvariant)]
     private static partial Regex IdPattern();
 
     [GeneratedRegex("^[a-z0-9][a-z0-9_-]{0,47}$", RegexOptions.CultureInvariant)]

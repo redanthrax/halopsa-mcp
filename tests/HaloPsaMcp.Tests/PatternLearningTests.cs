@@ -47,14 +47,79 @@ public sealed class PatternLearningTests : IDisposable {
         Assert.Contains(WorkflowOptions.WorkflowApiKeyEnv, ex.Message, StringComparison.Ordinal);
         Assert.Contains(PatternOptions.NoteOutcomeEnv, ex.Message, StringComparison.Ordinal);
 
-        var examplePath = Path.Join(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "docs", "patterns.example.json");
+        var examplePath = Path.Join(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "docs", "playbooks.example.json");
         var (kinds, errors) = PatternOptions.ParseConfig(File.ReadAllText(examplePath));
         Assert.Empty(errors);
-        Assert.Equal(4, kinds.Count);
+        Assert.Equal(5, kinds.Count);
         Assert.Contains(kinds, k => k.Name == "solution" && k.DefaultAction == PatternActionMode.PrivateNote);
+        Assert.Contains(kinds, k => k.Name == "procedure" && k.DefaultAction == PatternActionMode.PrivateNote);
         Assert.Contains(kinds, k => k.Name == "dispatch" && k.DefaultAction == PatternActionMode.Proposal);
         Assert.Contains(kinds, k => k.Name == "scheduling" && k.DefaultAction == PatternActionMode.PrivateNote);
-        Assert.Contains(kinds, k => k.Name == "investigation" && k.DefaultAction == PatternActionMode.Trigger && k.TriggerName == "pattern-investigation-runner");
+        Assert.Contains(kinds, k => k.Name == "investigation" && k.DefaultAction == PatternActionMode.Trigger && k.TriggerName == "playbook-investigation-runner");
+    }
+
+    [Fact]
+    public async Task Proactive_session_instructions_ticket_hints_and_capture_prompt_guide_playbooks() {
+        var config = new AppConfig {
+            AuthBaseUrl = "https://mcp.example.com",
+            PublicBaseUrl = "https://mcp.example.com",
+            HaloPsa = new HaloPsaSettings { Url = "https://tenant.halopsa.example", ClientId = "c" }
+        };
+
+        var enabledInstructions = McpSessionInstructions.Build(config, authenticated: true, McpHostMode.Http, readOnly: false, playbooksEnabled: true);
+        Assert.Contains("Ticket Playbooks (enabled)", enabledInstructions, StringComparison.Ordinal);
+        Assert.Contains("halopsa_playbook_upsert", enabledInstructions, StringComparison.Ordinal);
+        Assert.Contains("shared mailbox", enabledInstructions, StringComparison.OrdinalIgnoreCase);
+
+        var disabledInstructions = McpSessionInstructions.Build(config, authenticated: true, McpHostMode.Http, readOnly: false, playbooksEnabled: false);
+        Assert.Contains("Ticket Playbooks (not enabled", disabledInstructions, StringComparison.Ordinal);
+        Assert.Contains("HALOPSA_PLAYBOOKS_ENABLED=true", disabledInstructions, StringComparison.Ordinal);
+
+        // capture_playbook prompt gated by playbooks toolset
+        var withPlaybooks = McpToolsets.FromConfiguration(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [McpToolsets.ToolsetsEnv] = "tickets,playbooks" }).Build());
+        var withoutPlaybooks = McpToolsets.FromConfiguration(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [McpToolsets.ToolsetsEnv] = "tickets" }).Build());
+        Assert.True(HaloPsaMcpPrompts.IsAllowed(HaloPsaMcpPrompts.CapturePlaybookName, withPlaybooks));
+        Assert.False(HaloPsaMcpPrompts.IsAllowed(HaloPsaMcpPrompts.CapturePlaybookName, withoutPlaybooks));
+
+        // BuildTicketPlaybookHintAsync returns capture hint when empty, and candidate match when saved
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 14, 16, 0, 0, TimeSpan.Zero));
+        var store = new MemoryPatternStore(clock);
+        var options = new PatternOptions {
+            Enabled = true,
+            Kinds = [PatternOptions.DefaultSolutionKind, new PatternKindConfig {
+                Name = "procedure",
+                LearnEvents = new HashSet<int> { 39 },
+                MatchEvents = new HashSet<int> { 3 },
+                ExtractPrompt = "Extract repeatable procedures"
+            }]
+        };
+        var haloConfig = new HaloPsaConfig { Url = "https://tenant.halopsa.example", ClientId = "svc" };
+        using var halo = new PatternHalo(haloConfig, options, new SingleHttpClientFactory(new HttpClient(new StubHttpHandler())), NullLoggerFactory.Instance, null, clock);
+        var hub = new PatternHub(options, store, halo, null, null);
+
+        var mailboxTicket = JsonElement.Parse("""{"id":501,"summary":"Please add Jane to the Accounts shared mailbox","team":"Service Desk"}""");
+        var emptyHint = await HaloPsaMcpTools.BuildTicketPlaybookHintAsync(hub, mailboxTicket, CancellationToken.None);
+        Assert.NotNull(emptyHint);
+        Assert.Equal(0, emptyHint!["matched_count"]!.GetValue<int>());
+        Assert.Contains("halopsa_playbook_upsert", emptyHint["hint"]!.GetValue<string>(), StringComparison.Ordinal);
+
+        await store.UpsertAsync(halo.Tenant, new PatternRecord {
+            Id = PatternIds.NewId(),
+            Tenant = halo.Tenant,
+            Kind = "procedure",
+            Fingerprint = "add-user-shared-mailbox",
+            Title = "Add User to Shared Mailbox",
+            ProblemSummary = "Point of contact requests adding a user to an Exchange shared mailbox.",
+            Guidance = "1. Verify point-of-contact approval. 2. Add Full Access & Send As in Exchange Online.",
+            Status = PatternStatus.Pinned
+        }, CancellationToken.None);
+
+        var matchedHint = await HaloPsaMcpTools.BuildTicketPlaybookHintAsync(hub, mailboxTicket, CancellationToken.None);
+        Assert.NotNull(matchedHint);
+        Assert.Equal(1, matchedHint!["matched_count"]!.GetValue<int>());
+        Assert.Equal("Add User to Shared Mailbox", matchedHint["matches"]![0]!["title"]!.GetValue<string>());
     }
 
     [Fact]
@@ -211,24 +276,25 @@ public sealed class PatternLearningTests : IDisposable {
         await worker.ProcessItemAsync(new PatternWorkItem(201, 3, 5), CancellationToken.None);
         Assert.Single(postedActions);
 
-        // Verify MCP pattern tools (list, get, upsert, match, delete)
+        // Verify MCP playbook tools (list, get, upsert, match, delete)
         var hub = new PatternHub(options, store, halo, learner, matcher);
-        var listRes = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPatternsList(hub, kind: "solution"));
+        var listRes = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPlaybooksList(hub, kind: "solution"));
         Assert.Equal(1, listRes.GetProperty("count").GetInt32());
 
-        var upserted = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPatternUpsert(
+        var upserted = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPlaybookUpsert(
             hub, null, kind: "dispatch", title: "Firewall Rule Request",
             problem_summary: "Requests to open firewall ports.",
             guidance: "Route to Network team with P3 priority.",
             action_mode: "proposal", status: "pinned",
             metadata_json: """{"team":"Network","priority_id":3}"""));
-        var dispatchId = upserted.GetProperty("pattern").GetProperty("id").GetString()!;
-        Assert.True(upserted.GetProperty("pattern").GetProperty("ready_to_apply").GetBoolean());
+        var dispatchId = upserted.GetProperty("playbook").GetProperty("id").GetString()!;
+        Assert.StartsWith("pb_", dispatchId, StringComparison.Ordinal);
+        Assert.True(upserted.GetProperty("playbook").GetProperty("ready_to_apply").GetBoolean());
 
-        var matchRes = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPatternMatch(hub, query: "VPN DNS sleep", kind: "solution"));
+        var matchRes = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPlaybookMatch(hub, query: "VPN DNS sleep", kind: "solution"));
         Assert.Equal(1, matchRes.GetProperty("candidate_count").GetInt32());
 
-        var delRes = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPatternDelete(hub, null, dispatchId));
+        var delRes = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPlaybookDelete(hub, null, dispatchId));
         Assert.True(delRes.GetProperty("deleted").GetBoolean());
     }
 
@@ -355,6 +421,70 @@ public sealed class PatternLearningTests : IDisposable {
         Assert.True(trigOutcome.Applied);
         Assert.NotNull(trigOutcome.CloudEventId);
         Assert.Equal(1, triggerMetrics.Enqueued);
+    }
+
+    [Fact]
+    public async Task Learner_rejects_cross_kind_existing_playbook_id() {
+        var stub = new StubHttpHandler {
+            Responder = req => {
+                var path = req.RequestUri!.AbsolutePath;
+                if (path.EndsWith("/auth/token", StringComparison.OrdinalIgnoreCase)) {
+                    return JsonOk("""{"access_token":"tok","expires_in":3600}""");
+                }
+                if (path.EndsWith("/api/Tickets/42", StringComparison.OrdinalIgnoreCase)) {
+                    return JsonOk("""{"id":42,"summary":"Release quarantined email","details":"User wants spam released"}""");
+                }
+                if (path.EndsWith("/api/Actions", StringComparison.OrdinalIgnoreCase)) {
+                    return JsonOk("""{"actions":[]}""");
+                }
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+        };
+
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 14, 16, 0, 0, TimeSpan.Zero));
+        var store = new MemoryPatternStore(clock);
+        var metrics = new PatternMetrics();
+        var options = new PatternOptions {
+            Enabled = true,
+            Provider = WorkflowOptions.OpenAiProvider,
+            ApiKey = "sk-test",
+            Model = "gpt-5",
+            ClientId = "svc",
+            ClientSecret = "sec",
+            NoteOutcomeId = 7,
+            Kinds = [PatternOptions.DefaultSolutionKind]
+        };
+        var haloConfig = new HaloPsaConfig { Url = "https://tenant.halopsa.example", ClientId = "svc" };
+        using var halo = new PatternHalo(haloConfig, options, new SingleHttpClientFactory(new HttpClient(stub)), NullLoggerFactory.Instance, null, clock);
+
+        // Store an 'investigation' playbook, then attempt to learn under 'solution' with the model returning that investigation ID.
+        var investigationPlaybook = await store.UpsertAsync(halo.Tenant, new PatternRecord {
+            Id = PatternIds.NewId(),
+            Tenant = halo.Tenant,
+            Kind = "investigation",
+            Fingerprint = "quarantine-release-check",
+            Title = "Quarantine Release Investigation",
+            ProblemSummary = "Investigate quarantined email.",
+            Guidance = "Check SPF/DKIM/DMARC.",
+            MatchCount = 1,
+            Status = PatternStatus.Pinned
+        }, CancellationToken.None);
+
+        var model = new ScriptedPatternModel(req => new WorkflowToolCall("c1", req.Tools[0].Name, JsonElement.Parse($$"""
+            {
+              "decision": "match_existing",
+              "existing_pattern_id": "{{investigationPlaybook.Id}}",
+              "reason": "Cross-kind match attempt."
+            }
+            """)));
+
+        var learner = new PatternLearner(store, halo, model, options, metrics, clock, NullLogger<PatternLearner>.Instance);
+        var outcome = await learner.LearnFromTicketAsync(42, PatternOptions.DefaultSolutionKind, force: true, CancellationToken.None);
+
+        Assert.Equal("skipped", outcome.Outcome);
+        Assert.Contains("not in kind candidates", outcome.Reason, StringComparison.OrdinalIgnoreCase);
+        var reloaded = await store.GetAsync(halo.Tenant, investigationPlaybook.Id, CancellationToken.None);
+        Assert.Equal(1, reloaded!.MatchCount);
     }
 
     [Fact]

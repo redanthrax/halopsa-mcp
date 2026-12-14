@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Catalog;
 using HaloPsaMcp.Modules.HaloPsa.Commands.Tickets;
@@ -7,6 +8,7 @@ using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.HaloPsa.Typed;
+using HaloPsaMcp.Modules.Patterns;
 using ModelContextProtocol.Server;
 using Wolverine;
 
@@ -38,10 +40,23 @@ internal partial class HaloPsaMcpTools {
     public static Task<string> HalopsaGetTicket(
         AppConfig appConfig,
         IMessageBus bus,
+        PatternHub playbooks,
         [Description("Ticket ID")] int id,
         CancellationToken cancellationToken = default) =>
-        Invoke<GetTicketResult>(bus, appConfig, new GetTicketQuery(id),
-            r => TrimmedJson(r.Data, ["ticket", "tickets", "item", "result", "data", "value"], HaloPsaMcpConstants.TicketDetailFields), cancellationToken);
+        InvokeAsync<GetTicketResult>(bus, appConfig, new GetTicketQuery(id), async result => {
+            var trimmed = TrimFields(
+                UnwrapCollectionPayload(result.Data, "ticket", "tickets", "item", "result", "data", "value"),
+                HaloPsaMcpConstants.TicketDetailFields);
+            if (trimmed.ValueKind == JsonValueKind.Object &&
+                await BuildTicketPlaybookHintAsync(playbooks, trimmed, cancellationToken).ConfigureAwait(false) is { } hint) {
+                var node = JsonNode.Parse(trimmed.GetRawText()) as JsonObject;
+                if (node is not null) {
+                    node["_playbooks"] = hint;
+                    return ToJson(node);
+                }
+            }
+            return ToJson(trimmed);
+        }, cancellationToken);
 
     [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaCreateTicketDescription)]

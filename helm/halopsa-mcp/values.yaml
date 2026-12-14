@@ -233,14 +233,14 @@ halopsa:
     haloScopes: ""
     # Existing secret keys: mcp_service_client_secret and (optional) halopsa_service_client_secret.
     existingSecret: ""
-  # PostgreSQL connection for persistent AI pattern memory (used when halopsa.patterns.enabled=true).
+  # PostgreSQL connection for persistent Ticket Playbooks (used when halopsa.playbooks.enabled=true).
   postgres:
     connection: ""
     existingSecret: ""
     existingSecretKey: halopsa_postgres_connection
-  # AI Pattern Learning & Open-Ended Workflows (categorizes recurring tickets/solutions/dispatch/scheduling/investigation).
+  # Ticket Playbooks (categorizes recurring tickets/solutions/procedures/investigations/dispatch/scheduling).
   # Uses the connected AI provider (halopsa.workflow.provider/apiKey or extraEnv) and PostgreSQL above.
-  patterns:
+  playbooks:
     enabled: false
     minCount: 3
     noteOutcomeId: ""

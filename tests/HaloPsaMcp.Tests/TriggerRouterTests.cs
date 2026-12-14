@@ -71,7 +71,7 @@ public sealed class TriggerRouterTests : IDisposable {
         Assert.Equal(4, triggers.Count);
         Assert.Contains(triggers, t => t.Name == "quarantine-release-review" && t.Kind == TriggerKind.Event);
         Assert.Contains(triggers, t => t.Name == "morning-dispatch-brief" && t.Kind == TriggerKind.Schedule);
-        Assert.Contains(triggers, t => t.Name == "pattern-investigation-runner" && t.Kind == TriggerKind.OnDemand);
+        Assert.Contains(triggers, t => t.Name == "playbook-investigation-runner" && t.Kind == TriggerKind.OnDemand);
     }
 
     [Fact]

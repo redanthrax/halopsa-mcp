@@ -1,0 +1,11 @@
+{{- if and .Values.halopsa.playbooks.enabled .Values.halopsa.playbooks.config (not .Values.halopsa.playbooks.existingConfigMap) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "halopsa-mcp.fullname" . }}-playbooks
+  labels:
+    {{- include "halopsa-mcp.labels" . | nindent 4 }}
+data:
+  playbooks.json: |
+    {{- .Values.halopsa.playbooks.config | nindent 4 }}
+{{- end }}

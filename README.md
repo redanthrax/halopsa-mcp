@@ -353,18 +353,18 @@ On by default when `HALOPSA_TRIGGERS_FILE` is configured in HTTP mode; otherwise
 | `halopsa_triggers_list` | R I | List configured event and 5-field cron triggers (secrets redacted, with next UTC run time for schedules). |
 | `halopsa_trigger_fire` | W O | Preview (`dry_run=true`, default) or manually dispatch (`dry_run=false`) a named trigger's CloudEvents 1.0 webhook. |
 
-### patterns (default when `HALOPSA_PATTERNS_ENABLED=true`)
+### playbooks (default when `HALOPSA_PLAYBOOKS_ENABLED=true`)
 
-On by default when AI pattern learning (`HALOPSA_PATTERNS_ENABLED=true` + PostgreSQL + an AI provider API key) is enabled in HTTP mode. Learns recurring ticket issues, solutions, and custom MSP-defined workflow kinds (`solution`, `dispatch`, `scheduling`, `investigation`, or any custom kind in `HALOPSA_PATTERNS_CONFIG_FILE`), counts repeated matches in PostgreSQL, and automatically applies each pattern's configured action (`private_note`, `proposal`, `trigger`, or `suggest_only`) once `match_count >= min_count` (default `3`). See [docs/patterns.example.json](docs/patterns.example.json).
+On by default when **Ticket Playbooks** (`HALOPSA_PLAYBOOKS_ENABLED=true` + PostgreSQL + an AI provider API key) is enabled in HTTP mode. Categorizes recurring ticket issues, solutions, and custom MSP-defined procedures (`solution`, `procedure`, `investigation`, `dispatch`, `scheduling`, or any custom kind in `HALOPSA_PLAYBOOKS_CONFIG_FILE`), counts repeated matches in PostgreSQL, proactively prompts techs/managers to capture repeatable processes (such as quarantine release checks or adding a user to a shared mailbox), and automatically applies each playbook's configured action (`private_note`, `proposal`, `trigger`, or `suggest_only`) once `match_count >= min_count` (default `3`) or when `status="pinned"`. See [docs/playbooks.example.json](docs/playbooks.example.json).
 
 | Tool | Annotations | Description |
 |------|-------------|-------------|
-| `halopsa_patterns_list` | R I | List learned and customized patterns from PostgreSQL (`kind`, `status`, `min_count`, `client_id`, `search`, `limit`), plus configured kinds and thresholds. |
-| `halopsa_pattern_get` | R I | Inspect one pattern's full guidance, sample ticket IDs, match count, action mode, tags, and custom JSON metadata. |
-| `halopsa_pattern_upsert` | W I O | Create, customize, pin, or disable a pattern of any kind (edit guidance, `min_count`, `action_mode`, `trigger_name`, `metadata_json`, or `status`). |
-| `halopsa_pattern_delete` | W D I O | Delete a stored pattern by ID (`pat_...`). |
-| `halopsa_pattern_match` | R I O | Find matching patterns for a `ticket_id` or free-text `query` via PostgreSQL full-text search (pass `use_ai=true` with `ticket_id` for AI confidence verification). |
-| `halopsa_patterns_learn` | W O | Run on-demand AI pattern learning on a single `ticket_id` or backfill recent closed HaloPSA tickets (`dry_run=true` default for backfill). |
+| `halopsa_playbooks_list` | R I | List Ticket Playbooks stored in PostgreSQL (`kind`, `status`, `min_count`, `client_id`, `search`, `limit`), plus configured kinds and thresholds. |
+| `halopsa_playbook_get` | R I | Inspect one Ticket Playbook's full guidance, sample ticket IDs, match count, action mode, tags, and custom JSON metadata. |
+| `halopsa_playbook_upsert` | W I O | Create, customize, pin, or disable a Ticket Playbook of any kind (edit guidance, `min_count`, `action_mode`, `trigger_name`, `metadata_json`, or `status`). |
+| `halopsa_playbook_delete` | W D I O | Delete a Ticket Playbook by ID (`pb_...`). |
+| `halopsa_playbook_match` | R I O | Find matching Ticket Playbooks for a `ticket_id` or free-text `query` via PostgreSQL full-text search (pass `use_ai=true` with `ticket_id` for AI confidence verification). |
+| `halopsa_playbooks_learn` | W O | Run on-demand AI Ticket Playbook learning on a single `ticket_id` or backfill recent closed HaloPSA tickets (`dry_run=true` default for backfill). |
 
 ### Reporting table relationships
 
@@ -621,10 +621,11 @@ A proposal executes **exactly once**: pending to executing is an atomic change (
 | `my_queue` | `tickets`, `time` | optional `date` | Summarizes the signed-in agent's open tickets, priority hotspots, appointments and timesheet status |
 | `client_health_check` | `crm`, `reporting` | `client_id` | Reviews client details, contracts, contract utilisation and open ticket patterns to surface overages or recurring issues |
 | `draft_kb_article` | `tickets`, `kb` | `ticket_id` | Turns a resolved ticket into a sanitized KB article draft with customer PII and secrets stripped |
+| `capture_playbook` | `playbooks` | optional `ticket_id`, `kind`, `topic` | Turns a ticket investigation or repeatable MSP procedure (e.g. quarantine release check, shared mailbox addition) into a sanitized Ticket Playbook for future tickets |
 
 **MCP Resources, Templates, Completions, Subscriptions, Progress & Elicitation.** Beyond tools and prompts, the server exposes standard MCP capabilities gated by `MCP_TOOLSETS`:
 
-- **Resources & templates (`resources/list`, `resources/templates/list`, `resources/read`):** `halopsa://schema/reference` and `halopsa://schema/erd/{domain}` (`reporting`), `halopsa://events/inbox` (`events`), `halopsa://workflow/proposals` (`workflow`), `halopsa://triggers/routes` (`triggers`), `halopsa://patterns/catalog` (`patterns`), `halopsa://lookups/{kind}` and `halopsa://tickets/{id}` (`tickets`), `halopsa://clients/{id}` (`crm`), `halopsa://assets/{id}` (`assets`), and `halopsa://kb/{id}` (`kb`). All entity responses are secret-redacted and size-capped.
+- **Resources & templates (`resources/list`, `resources/templates/list`, `resources/read`):** `halopsa://schema/reference` and `halopsa://schema/erd/{domain}` (`reporting`), `halopsa://events/inbox` (`events`), `halopsa://workflow/proposals` (`workflow`), `halopsa://triggers/routes` (`triggers`), `halopsa://playbooks/catalog` (`playbooks`), `halopsa://lookups/{kind}` and `halopsa://tickets/{id}` (`tickets`), `halopsa://clients/{id}` (`crm`), `halopsa://assets/{id}` (`assets`), and `halopsa://kb/{id}` (`kb`). All entity responses are secret-redacted and size-capped.
 - **Argument completions (`completion/complete`):** autocomplete for `halopsa://lookups/{kind}`, `halopsa://schema/erd/{domain}`, `triage_inbox.type`, and `draft_reply.tone`.
 - **Resource subscriptions (`resources/subscribe`):** stateful sessions subscribed to `halopsa://events/inbox`, `halopsa://workflow/proposals`, or `halopsa://tickets/{id}` / `clients/{id}` / `assets/{id}` receive `notifications/resources/updated` whenever HaloPSA webhooks or workflow proposals update them.
 - **Progress & form elicitation:** multi-step tools (`halopsa_whoami probe_permissions=true`, `halopsa_get_contract_utilisation`, `halopsa_query`, `halopsa_run_report`) emit `notifications/progress` when a `progressToken` is supplied. When a client advertises `elicitation.form`, `halopsa_api_invoke` confirmations and `halopsa_setup_cache_webhook` offer native interactive confirmation prompts (falling back transparently to dry-run tokens/previews on clients without elicitation).
@@ -793,15 +794,15 @@ Every setting is an environment variable (a `.env` file in the working directory
 | `HALOPSA_SERVICE_CLIENT_ID` | _(falls back to `HALOPSA_WORKFLOW_CLIENT_ID`)_ | HaloPSA API-only app client ID used server-side for `client_credentials` and trigger ticket conditions |
 | `HALOPSA_SERVICE_CLIENT_SECRET` | _(falls back to `HALOPSA_WORKFLOW_CLIENT_SECRET`)_ | *(secret)* HaloPSA API-only app client secret |
 | `HALOPSA_SERVICE_SCOPES` | `read:tickets edit:tickets read:customers read:assets read:knowledge` | Space-separated HaloPSA scopes requested for `client_credentials` sessions |
-| **AI pattern learning (PostgreSQL)** | | See [docs/patterns.example.json](docs/patterns.example.json) |
-| `HALOPSA_PATTERNS_ENABLED` | `false` | `true` enables PostgreSQL-backed AI pattern categorization, match counting, and automatic likely-solution / custom-kind actions (HTTP mode) |
-| `HALOPSA_POSTGRES_CONNECTION` | _(required with patterns)_ | *(secret)* PostgreSQL connection string (`Npgsql` format; supports `_FILE`) |
-| `HALOPSA_PATTERNS_CONFIG_FILE` | _(built-in `solution` kind)_ | Optional JSON file defining custom pattern `kinds` (`solution`, `dispatch`, `scheduling`, `investigation`, or any custom MSP kind), thresholds, actions, and prompts |
-| `HALOPSA_PATTERNS_MIN_COUNT` | `3` | Default number of matching observations before a pattern auto-applies (1-1000) |
-| `HALOPSA_PATTERNS_NOTE_OUTCOME_ID` | _(falls back to `HALOPSA_WORKFLOW_NOTE_OUTCOME_ID`)_ | HaloPSA outcome ID for private non-emailing pattern notes |
-| `HALOPSA_PATTERNS_MODEL` | _(falls back to `HALOPSA_WORKFLOW_MODEL`)_ | Optional model override for pattern extraction and matching |
-| `HALOPSA_PATTERNS_MAX_RUNS_PER_DAY` | `200` | Daily AI pattern calls per tenant (1-100000) |
-| `HALOPSA_PATTERNS_CONCURRENCY` | `2` | Concurrent ticket pattern workers per replica (1-16) |
+| **Ticket Playbooks (PostgreSQL + AI)** | | See [docs/playbooks.example.json](docs/playbooks.example.json) |
+| `HALOPSA_PLAYBOOKS_ENABLED` | `false` | `true` enables PostgreSQL-backed Ticket Playbooks categorization, match counting, proactive ticket hints, and automatic likely-solution / custom-kind actions (HTTP mode) |
+| `HALOPSA_POSTGRES_CONNECTION` | _(required with playbooks)_ | *(secret)* PostgreSQL connection string (`Npgsql` format; supports `_FILE`) |
+| `HALOPSA_PLAYBOOKS_CONFIG_FILE` | _(built-in `solution` kind)_ | Optional JSON file defining custom playbook `kinds` (`solution`, `procedure`, `investigation`, `dispatch`, `scheduling`, or any custom MSP kind), thresholds, actions, and prompts |
+| `HALOPSA_PLAYBOOKS_MIN_COUNT` | `3` | Default number of matching observations before a playbook auto-applies (1-1000) |
+| `HALOPSA_PLAYBOOKS_NOTE_OUTCOME_ID` | _(falls back to `HALOPSA_WORKFLOW_NOTE_OUTCOME_ID`)_ | HaloPSA outcome ID for private non-emailing playbook notes |
+| `HALOPSA_PLAYBOOKS_MODEL` | _(falls back to `HALOPSA_WORKFLOW_MODEL`)_ | Optional model override for playbook extraction and matching |
+| `HALOPSA_PLAYBOOKS_MAX_RUNS_PER_DAY` | `200` | Daily AI playbook calls per tenant (1-100000) |
+| `HALOPSA_PLAYBOOKS_CONCURRENCY` | `2` | Concurrent ticket playbook workers per replica (1-16) |
 | **Claude Code channel** (environment of the local `--channel` process) | | |
 | `HALOPSA_CHANNEL_SERVER_URL` | _(required)_ | MCP endpoint of the HTTP deployment, e.g. `https://mcp.example.com/mcp`. HTTPS, or HTTP to localhost |
 | `HALOPSA_CHANNEL_POLL_SECONDS` | `15` | Poll interval (5-3600). Failures back off, doubling up to 5 minutes |
@@ -1001,7 +1002,7 @@ cosign verify redanthrax/halopsa-mcp:<version> --certificate-identity-regexp='.*
 | [Event inbox](#event-inbox) | `halopsa_mcp_events_received_total` (events stored), `halopsa_mcp_events_deduped_total`, `halopsa_mcp_events_trimmed_total`, `halopsa_mcp_events_append_failures_total` |
 | [Workflow worker](#workflow-worker) (when it runs) | `halopsa_mcp_workflow_runs_{started,completed,failed,capped}_total`, `halopsa_mcp_workflow_{input,output}_tokens_total`, `halopsa_mcp_workflow_proposals_{created,approved,rejected,expired,executed,failed}_total` |
 | [Triggers](docs/INTEROP-SPEC.md) (when `HALOPSA_TRIGGERS_FILE` is set) | `halopsa_mcp_triggers_{matched,enqueued,dropped,delivered,failed,retries,cron_ticks}_total` |
-| [AI Patterns](docs/patterns.example.json) (when `HALOPSA_PATTERNS_ENABLED=true`) | `halopsa_mcp_patterns_{learned,incremented,matched,applied,skipped,failed,capped}_total` |
+| [Ticket Playbooks](docs/playbooks.example.json) (when `HALOPSA_PLAYBOOKS_ENABLED=true`) | `halopsa_mcp_playbooks_{learned,incremented,matched,applied,skipped,failed,capped}_total` |
 
 `/health` (liveness) and `/ready` (readiness) are always served without auth. `/ready` returns only `{status}` unless `MCP_READY_VERBOSE=1`, which adds the token store, schema and [API catalog](#raw-api-catalog-and-the-write-policy) checks; set it only for trusted scrapers.
 

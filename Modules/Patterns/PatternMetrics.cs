@@ -26,13 +26,13 @@ internal sealed class PatternMetrics {
     internal void RecordCapped() => Interlocked.Increment(ref _capped);
 
     internal IEnumerable<(string Name, long Value)> Counters() => [
-        ("halopsa_mcp_patterns_learned_total", Learned),
-        ("halopsa_mcp_patterns_incremented_total", Incremented),
-        ("halopsa_mcp_patterns_matched_total", Matched),
-        ("halopsa_mcp_patterns_applied_total", Applied),
-        ("halopsa_mcp_patterns_skipped_total", Skipped),
-        ("halopsa_mcp_patterns_failed_total", Failed),
-        ("halopsa_mcp_patterns_capped_total", Capped)
+        ("halopsa_mcp_playbooks_learned_total", Learned),
+        ("halopsa_mcp_playbooks_incremented_total", Incremented),
+        ("halopsa_mcp_playbooks_matched_total", Matched),
+        ("halopsa_mcp_playbooks_applied_total", Applied),
+        ("halopsa_mcp_playbooks_skipped_total", Skipped),
+        ("halopsa_mcp_playbooks_failed_total", Failed),
+        ("halopsa_mcp_playbooks_capped_total", Capped)
     ];
 }
 

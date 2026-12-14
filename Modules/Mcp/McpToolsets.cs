@@ -22,10 +22,10 @@ internal sealed class McpToolsets {
     internal const string Events = "events";
     internal const string Workflow = "workflow";
     internal const string Triggers = "triggers";
-    internal const string Patterns = "patterns";
+    internal const string Playbooks = "playbooks";
 
     internal static readonly string[] Defaults = [Core, Api, Tickets, Crm, Assets, Time, Kb, Reporting];
-    internal static readonly string[] OptIn = [Events, Workflow, Triggers, Patterns, Sales, Billing];
+    internal static readonly string[] OptIn = [Events, Workflow, Triggers, Playbooks, Sales, Billing];
     internal static readonly string[] All = [.. Defaults, .. OptIn];
 
     internal static readonly IReadOnlyDictionary<string, McpToolInfo> Tools = BuildTools();
@@ -47,18 +47,18 @@ internal sealed class McpToolsets {
 
     internal static bool IsWrite(string toolName) => Tools.TryGetValue(toolName, out var info) && info.Writes;
 
-    /// <summary>The default toolsets; <see cref="Events"/>, <see cref="Workflow"/>, <see cref="Triggers"/>, and <see cref="Patterns"/> join automatically when configured.</summary>
-    internal static string[] DefaultsFor(bool webhookReceiver, bool workflow = false, bool triggers = false, bool patterns = false) =>
+    /// <summary>The default toolsets; <see cref="Events"/>, <see cref="Workflow"/>, <see cref="Triggers"/>, and <see cref="Playbooks"/> join automatically when configured.</summary>
+    internal static string[] DefaultsFor(bool webhookReceiver, bool workflow = false, bool triggers = false, bool playbooks = false) =>
         [.. Defaults,
             .. webhookReceiver ? [Events] : Array.Empty<string>(),
             .. workflow ? [Workflow] : Array.Empty<string>(),
             .. triggers ? [Triggers] : Array.Empty<string>(),
-            .. patterns ? [Patterns] : Array.Empty<string>()];
+            .. playbooks ? [Playbooks] : Array.Empty<string>()];
 
     internal static McpToolsets FromConfiguration(
-        IConfiguration configuration, bool webhookReceiver = false, bool workflow = false, bool triggers = false, bool patterns = false) {
+        IConfiguration configuration, bool webhookReceiver = false, bool workflow = false, bool triggers = false, bool playbooks = false) {
         ArgumentNullException.ThrowIfNull(configuration);
-        var toolsets = ParseToolsets(configuration[ToolsetsEnv], DefaultsFor(webhookReceiver, workflow, triggers, patterns));
+        var toolsets = ParseToolsets(configuration[ToolsetsEnv], DefaultsFor(webhookReceiver, workflow, triggers, playbooks));
         var enabled = ParseEnabledTools(configuration[EnabledToolsEnv], toolsets);
         return new McpToolsets(toolsets, enabled);
     }
@@ -165,8 +165,8 @@ internal sealed class McpToolsets {
         Add(Workflow, true, "workflow_proposal_approve", "workflow_proposal_create");
         Add(Triggers, false, "triggers_list");
         Add(Triggers, true, "trigger_fire");
-        Add(Patterns, false, "patterns_list", "pattern_get", "pattern_match");
-        Add(Patterns, true, "pattern_upsert", "pattern_delete", "patterns_learn");
+        Add(Playbooks, false, "playbooks_list", "playbook_get", "playbook_match");
+        Add(Playbooks, true, "playbook_upsert", "playbook_delete", "playbooks_learn");
         tools["halopsa_list_slas"] = new McpToolInfo([Tickets, Reporting], false);
         foreach (var quoteTool in new[] { "halopsa_list_quotes", "halopsa_get_quote" }) {
             tools[quoteTool] = new McpToolInfo([Sales, Billing], false);

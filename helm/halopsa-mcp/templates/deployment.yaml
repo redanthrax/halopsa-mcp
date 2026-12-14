@@ -260,9 +260,9 @@ spec:
         {{- end }}
         {{- end }}
         {{- end }}
-        {{- with .Values.halopsa.patterns }}
+        {{- with .Values.halopsa.playbooks }}
         {{- if .enabled }}
-        - name: HALOPSA_PATTERNS_ENABLED
+        - name: HALOPSA_PLAYBOOKS_ENABLED
           value: "true"
         {{- if $.Values.halopsa.postgres.existingSecret }}
         - name: HALOPSA_POSTGRES_CONNECTION
@@ -277,23 +277,23 @@ spec:
               name: {{ include "halopsa-mcp.fullname" $ }}-secret
               key: halopsa_postgres_connection
         {{- end }}
-        - name: HALOPSA_PATTERNS_MIN_COUNT
+        - name: HALOPSA_PLAYBOOKS_MIN_COUNT
           value: {{ .minCount | int | quote }}
-        - name: HALOPSA_PATTERNS_MAX_RUNS_PER_DAY
+        - name: HALOPSA_PLAYBOOKS_MAX_RUNS_PER_DAY
           value: {{ .maxRunsPerDay | int | quote }}
-        - name: HALOPSA_PATTERNS_CONCURRENCY
+        - name: HALOPSA_PLAYBOOKS_CONCURRENCY
           value: {{ .concurrency | int | quote }}
         {{- with .noteOutcomeId }}
-        - name: HALOPSA_PATTERNS_NOTE_OUTCOME_ID
+        - name: HALOPSA_PLAYBOOKS_NOTE_OUTCOME_ID
           value: {{ . | toString | quote }}
         {{- end }}
         {{- with .model }}
-        - name: HALOPSA_PATTERNS_MODEL
+        - name: HALOPSA_PLAYBOOKS_MODEL
           value: {{ . | quote }}
         {{- end }}
         {{- if or .config .existingConfigMap }}
-        - name: HALOPSA_PATTERNS_CONFIG_FILE
-          value: /app/patterns/patterns.json
+        - name: HALOPSA_PLAYBOOKS_CONFIG_FILE
+          value: /app/playbooks/playbooks.json
         {{- end }}
         {{- end }}
         {{- end }}
@@ -373,9 +373,9 @@ spec:
           mountPath: /app/triggers
           readOnly: true
         {{- end }}
-        {{- if and .Values.halopsa.patterns.enabled (or .Values.halopsa.patterns.config .Values.halopsa.patterns.existingConfigMap) }}
-        - name: patterns-config
-          mountPath: /app/patterns
+        {{- if and .Values.halopsa.playbooks.enabled (or .Values.halopsa.playbooks.config .Values.halopsa.playbooks.existingConfigMap) }}
+        - name: playbooks-config
+          mountPath: /app/playbooks
           readOnly: true
         {{- end }}
         livenessProbe:
@@ -404,10 +404,10 @@ spec:
         configMap:
           name: {{ default (printf "%s-triggers" (include "halopsa-mcp.fullname" .)) .Values.halopsa.triggers.existingConfigMap | quote }}
       {{- end }}
-      {{- if and .Values.halopsa.patterns.enabled (or .Values.halopsa.patterns.config .Values.halopsa.patterns.existingConfigMap) }}
-      - name: patterns-config
+      {{- if and .Values.halopsa.playbooks.enabled (or .Values.halopsa.playbooks.config .Values.halopsa.playbooks.existingConfigMap) }}
+      - name: playbooks-config
         configMap:
-          name: {{ default (printf "%s-patterns" (include "halopsa-mcp.fullname" .)) .Values.halopsa.patterns.existingConfigMap | quote }}
+          name: {{ default (printf "%s-playbooks" (include "halopsa-mcp.fullname" .)) .Values.halopsa.playbooks.existingConfigMap | quote }}
       {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:

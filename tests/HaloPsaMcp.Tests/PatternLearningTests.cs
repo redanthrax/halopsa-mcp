@@ -820,6 +820,10 @@ public sealed class PatternLearningTests : IDisposable {
         // Observation, application, and daily cap dedupe
         Assert.True(await store.TryRecordObservationAsync(tenant, "solution", 301, CancellationToken.None));
         Assert.False(await store.TryRecordObservationAsync(tenant, "solution", 301, CancellationToken.None));
+        var observedBatch = await store.GetObservedTicketIdsAsync(tenant, "solution", [301, 302, 303], CancellationToken.None);
+        Assert.Equal([301], observedBatch.Order().ToArray());
+        Assert.Empty(await store.GetObservedTicketIdsAsync(tenant, "procedure", [301, 302], CancellationToken.None));
+        Assert.Empty(await store.GetObservedTicketIdsAsync(tenant, "solution", [], CancellationToken.None));
         Assert.True(await store.TryRecordApplicationAsync(tenant, first.Id, 999, CancellationToken.None));
         Assert.False(await store.TryRecordApplicationAsync(tenant, first.Id, 999, CancellationToken.None));
 
@@ -830,6 +834,200 @@ public sealed class PatternLearningTests : IDisposable {
 
         Assert.True(await store.DeleteAsync(tenant, first.Id, CancellationToken.None));
         Assert.Null(await store.GetAsync(tenant, first.Id, CancellationToken.None));
+    }
+
+    [Fact]
+    public void TriggerConditions_and_PatternOptions_support_exclude_filters_with_clear_mismatch_reasons() {
+        var configJson = """
+            {
+              "kinds": [
+                {
+                  "name": "solution",
+                  "enabled": true,
+                  "learn_events": ["Closed"],
+                  "match_events": ["New Ticket Logged"],
+                  "default_action": "private_note",
+                  "extract_prompt": "Extract repeatable fixes.",
+                  "conditions": {
+                    "ticket_type_ids": [1, 2],
+                    "exclude_ticket_type_ids": [9],
+                    "exclude_teams": ["Billing"],
+                    "exclude_categories": ["Monitoring>Alert"],
+                    "exclude_summary_contains": ["Alert", "Digest", "Invoice"]
+                  }
+                }
+              ]
+            }
+            """;
+
+        var (kinds, errors) = PatternOptions.ParseConfig(configJson);
+        Assert.Empty(errors);
+        var cond = Assert.Single(kinds).Conditions;
+        Assert.True(cond.HasAny);
+
+        var good = JsonElement.Parse("""{"id":1,"tickettype_id":1,"team":"Service Desk","category_1":"Email>Outlook","summary":"Outlook search index broken"}""");
+        Assert.True(cond.Matches(good));
+        Assert.Null(cond.DescribeMismatch(good));
+
+        var wrongType = JsonElement.Parse("""{"id":2,"tickettype_id":5,"team":"Service Desk","summary":"Printer offline"}""");
+        Assert.False(cond.Matches(wrongType));
+        Assert.Contains("ticket_type_ids", cond.DescribeMismatch(wrongType), StringComparison.Ordinal);
+
+        var excludedTeam = JsonElement.Parse("""{"id":3,"tickettype_id":1,"team":"billing","summary":"Update card on file"}""");
+        Assert.False(cond.Matches(excludedTeam));
+        Assert.Contains("exclude_teams", cond.DescribeMismatch(excludedTeam), StringComparison.Ordinal);
+
+        var excludedCategory = JsonElement.Parse("""{"id":4,"tickettype_id":1,"team":"Service Desk","category_2":"monitoring>alert","summary":"Host disk check"}""");
+        Assert.False(cond.Matches(excludedCategory));
+        Assert.Contains("exclude_categories", cond.DescribeMismatch(excludedCategory), StringComparison.Ordinal);
+
+        var excludedSummary = JsonElement.Parse("""{"id":5,"tickettype_id":2,"team":"Service Desk","summary":"Weekly Backup Digest Report"}""");
+        Assert.False(cond.Matches(excludedSummary));
+        Assert.Contains("exclude_summary_contains", cond.DescribeMismatch(excludedSummary), StringComparison.Ordinal);
+
+        var (_, badErrors) = PatternOptions.ParseConfig("""
+            {
+              "kinds": [
+                {
+                  "name": "solution",
+                  "extract_prompt": "Extract fixes.",
+                  "conditions": {
+                    "exclude_ticket_type_ids": [0],
+                    "exclude_summary_contains": [""]
+                  }
+                }
+              ]
+            }
+            """);
+        Assert.Equal(2, badErrors.Count);
+    }
+
+    [Fact]
+    public async Task Backfill_dry_run_accurately_reports_already_observed_and_filtered_tickets_and_live_run_skips_them() {
+        var modelCalls = 0;
+        var stub = new StubHttpHandler {
+            Responder = req => {
+                var path = req.RequestUri!.AbsolutePath;
+                if (path.EndsWith("/auth/token", StringComparison.Ordinal)) {
+                    return JsonOk("""{"access_token":"svc-tok","expires_in":3600}""");
+                }
+                if (path.EndsWith("/api/Tickets", StringComparison.Ordinal) && req.Method == HttpMethod.Get) {
+                    return JsonOk("""
+                        {
+                          "tickets": [
+                            {"id":101,"summary":"VPN DNS fails after sleep","tickettype_id":1,"category_1":"Network>VPN","team":"Service Desk"},
+                            {"id":102,"summary":"Daily Backup Digest","tickettype_id":1,"category_1":"Monitoring","team":"Service Desk"},
+                            {"id":103,"summary":"Invoice overdue notice","tickettype_id":4,"category_1":"Billing","team":"Accounts"},
+                            {"id":104,"summary":"Automated disk space warning","tickettype_id":5,"category_1":"Alert","team":"NOC"},
+                            {"id":105,"summary":"Shared mailbox automapping stuck","tickettype_id":1,"category_1":"Email>M365","team":"Service Desk"}
+                          ]
+                        }
+                        """);
+                }
+                if (path.EndsWith("/api/Tickets/105", StringComparison.Ordinal) && req.Method == HttpMethod.Get) {
+                    return JsonOk("""{"id":105,"summary":"Shared mailbox automapping stuck","details":"User still sees removed shared mailbox.","tickettype_id":1,"category_1":"Email>M365","team":"Service Desk","status_id":9,"client_id":10}""");
+                }
+                if (path.EndsWith("/api/Actions", StringComparison.Ordinal) && req.Method == HttpMethod.Get) {
+                    return JsonOk("""{"actions":[{"id":1,"outcome":"Resolve","note":"Removed FullAccess with AutoMapping:$false and re-added without automapping."}]}""");
+                }
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+        };
+
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 15, 18, 0, 0, TimeSpan.Zero));
+        var store = new MemoryPatternStore(clock);
+        var metrics = new PatternMetrics();
+        var solutionKind = PatternOptions.DefaultSolutionKind with {
+            Conditions = new TriggerConditions {
+                ExcludeSummaryContains = ["Digest"]
+            }
+        };
+        var options = new PatternOptions {
+            Enabled = true,
+            Provider = WorkflowOptions.OpenAiProvider,
+            ApiKey = "sk-test",
+            Model = "gpt-5",
+            ClientId = "svc",
+            ClientSecret = "sec",
+            NoteOutcomeId = 7,
+            DefaultMinCountThreshold = 3,
+            Kinds = [solutionKind]
+        };
+        var haloConfig = new HaloPsaConfig { Url = "https://tenant.halopsa.example", ClientId = "svc" };
+        using var halo = new PatternHalo(haloConfig, options, new SingleHttpClientFactory(new HttpClient(stub)), NullLoggerFactory.Instance, null, clock);
+
+        // Pre-record ticket 101 as already observed via live auto-learning on close
+        Assert.True(await store.TryRecordObservationAsync(halo.Tenant, "solution", 101, CancellationToken.None));
+
+        var model = new ScriptedPatternModel(req => {
+            modelCalls++;
+            return new WorkflowToolCall("c1", PatternLearner.RecordPatternTool.Name, JsonElement.Parse("""
+                {
+                  "decision": "create_new",
+                  "fingerprint": "shared-mailbox-automapping-stuck",
+                  "title": "Shared Mailbox Automapping Stuck in Outlook",
+                  "problem_summary": "Removed shared mailbox still appears in Outlook due to Exchange AutoMapping.",
+                  "guidance": "Remove FullAccess permission and re-add with -AutoMapping:$false.",
+                  "tags_csv": "exchange,mailbox,outlook"
+                }
+                """));
+        });
+
+        var learner = new PatternLearner(store, halo, model, options, metrics, clock, NullLogger<PatternLearner>.Instance);
+        var hub = new PatternHub(options, store, halo, learner, null);
+
+        // Dry run with ad-hoc exclusion filters: 101 already observed, 102 filtered by kind (Digest),
+        // 103 filtered by exclude_categories (Billing), 104 filtered by exclude_ticket_type_ids (5), 105 would_analyze
+        var dryJson = await HaloPsaMcpTools.HalopsaPlaybooksLearn(
+            hub,
+            kind: "solution",
+            exclude_ticket_type_ids: "5",
+            exclude_categories: "Billing",
+            dry_run: true);
+        using (var doc = JsonDocument.Parse(dryJson)) {
+            var root = doc.RootElement;
+            Assert.True(root.GetProperty("dry_run").GetBoolean());
+            Assert.Equal(5, root.GetProperty("scanned").GetInt32());
+            Assert.Equal(1, root.GetProperty("already_observed").GetInt32());
+            Assert.Equal(3, root.GetProperty("filtered_out").GetInt32());
+            Assert.Equal(3, root.GetProperty("skipped").GetInt32());
+            Assert.Equal(1, root.GetProperty("would_analyze").GetInt32());
+            Assert.Equal(0, modelCalls);
+
+            var rows = root.GetProperty("results").EnumerateArray().ToList();
+            Assert.Equal("already_observed", rows[0].GetProperty("status").GetString());
+            Assert.Equal(1, rows[0].GetProperty("ticket_type_id").GetInt32());
+            Assert.Equal("filtered_out", rows[1].GetProperty("status").GetString());
+            Assert.Contains("exclude_summary_contains", rows[1].GetProperty("reason").GetString(), StringComparison.Ordinal);
+            Assert.Equal("filtered_out", rows[2].GetProperty("status").GetString());
+            Assert.Contains("exclude_categories", rows[2].GetProperty("reason").GetString(), StringComparison.Ordinal);
+            Assert.Equal("filtered_out", rows[3].GetProperty("status").GetString());
+            Assert.Contains("exclude_ticket_type_ids", rows[3].GetProperty("reason").GetString(), StringComparison.Ordinal);
+            Assert.Equal("would_analyze", rows[4].GetProperty("status").GetString());
+            Assert.Equal("Email>M365", rows[4].GetProperty("category_1").GetString());
+            Assert.Equal("Service Desk", rows[4].GetProperty("team").GetString());
+        }
+
+        // Live backfill with same filters only invokes the AI model once (for ticket 105)
+        var liveJson = await HaloPsaMcpTools.HalopsaPlaybooksLearn(
+            hub,
+            kind: "solution",
+            exclude_ticket_type_ids: "5",
+            exclude_categories: "Billing",
+            dry_run: false);
+        using (var doc = JsonDocument.Parse(liveJson)) {
+            var root = doc.RootElement;
+            Assert.False(root.GetProperty("dry_run").GetBoolean());
+            Assert.Equal(5, root.GetProperty("scanned").GetInt32());
+            Assert.Equal(1, root.GetProperty("already_observed").GetInt32());
+            Assert.Equal(3, root.GetProperty("filtered_out").GetInt32());
+            Assert.Equal(1, root.GetProperty("created").GetInt32());
+            Assert.Equal(1, modelCalls);
+        }
+
+        // Invalid CSV ticket type ID is rejected cleanly
+        await Assert.ThrowsAsync<HaloPsaMcp.Modules.HaloPsa.Services.ToolInputException>(() =>
+            HaloPsaMcpTools.HalopsaPlaybooksLearn(hub, exclude_ticket_type_ids: "abc", dry_run: true));
     }
 
     private static HttpResponseMessage JsonOk(string json) =>

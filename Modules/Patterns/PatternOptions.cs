@@ -81,10 +81,6 @@ internal sealed record PatternOptions {
         "default_action", "trigger_name", "scope", "extract_prompt", "match_prompt", "conditions"
     ];
 
-    private static readonly string[] ConditionFields = [
-        "ticket_type_ids", "teams", "client_ids", "status_ids", "priority_ids", "categories", "summary_contains"
-    ];
-
     private static readonly Dictionary<string, int> EventsByName = CacheWebhookSetup.Events
         .Where(e => WorkflowRules.TicketEvents.Contains(e.Number))
         .ToDictionary(e => NormalizeEventName(e.Name), e => e.Number, StringComparer.Ordinal);
@@ -316,7 +312,7 @@ internal sealed record PatternOptions {
             errors.Add($"{where}: match_prompt exceeds {MaxPromptChars} characters");
         }
 
-        var conditions = ParseConditions(item, where, errors);
+        var conditions = TriggerOptions.ParseConditions(item, where, errors);
 
         return errors.Count > before || name is null || extractPrompt is null
             ? null
@@ -359,55 +355,6 @@ internal sealed record PatternOptions {
             }
         }
         return result;
-    }
-
-    private static TriggerConditions ParseConditions(JsonElement item, string where, List<string> errors) {
-        if (!item.TryGetProperty("conditions", out var c)) {
-            return new TriggerConditions();
-        }
-        if (c.ValueKind != JsonValueKind.Object) {
-            errors.Add($"{where}: conditions must be an object");
-            return new TriggerConditions();
-        }
-        errors.AddRange(c.EnumerateObject()
-            .Where(p => !ConditionFields.Contains(p.Name, StringComparer.Ordinal))
-            .Select(p => $"{where}: unknown condition '{p.Name}'"));
-        return new TriggerConditions {
-            TicketTypeIds = ParseIdSet(c, "ticket_type_ids", where, errors),
-            ClientIds = ParseIdSet(c, "client_ids", where, errors),
-            StatusIds = ParseIdSet(c, "status_ids", where, errors),
-            PriorityIds = ParseIdSet(c, "priority_ids", where, errors),
-            Teams = ParseTextSet(c, "teams", where, errors),
-            Categories = ParseTextSet(c, "categories", where, errors),
-            SummaryContains = ParseTextList(c, "summary_contains", where, errors)
-        };
-    }
-
-    private static HashSet<int>? ParseIdSet(JsonElement c, string field, string where, List<string> errors) {
-        if (!c.TryGetProperty(field, out var list)) {
-            return null;
-        }
-        var values = list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().ToList() : [];
-        if (values.Count == 0 || !values.TrueForAll(v => v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) && n > 0)) {
-            errors.Add($"{where}: conditions.{field} must be a non-empty array of positive integers");
-            return null;
-        }
-        return [.. values.Select(v => v.GetInt32())];
-    }
-
-    private static HashSet<string>? ParseTextSet(JsonElement c, string field, string where, List<string> errors) =>
-        ParseTextList(c, field, where, errors) is { } list ? new HashSet<string>(list, StringComparer.OrdinalIgnoreCase) : null;
-
-    private static List<string>? ParseTextList(JsonElement c, string field, string where, List<string> errors) {
-        if (!c.TryGetProperty(field, out var list)) {
-            return null;
-        }
-        var values = list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().ToList() : [];
-        if (values.Count == 0 || !values.TrueForAll(v => v.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(v.GetString()))) {
-            errors.Add($"{where}: conditions.{field} must be a non-empty array of non-empty strings");
-            return null;
-        }
-        return [.. values.Select(v => v.GetString()!.Trim())];
     }
 
     private static string ResolveProvider(string? raw, List<string> problems) {

@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. Version numbers match [GitHub Releases](https://github.com/redanthrax/halopsa-mcp/releases) and Docker Hub semver tags (`redanthrax/halopsa-mcp:<version>`).
 
+## [2.2.5] - 2026-12-15
+
+### Fixed
+- **Ticket Playbooks backfill dry-run accuracy:** `halopsa_playbooks_learn` (`dry_run=true`) now batch-queries `halopsa_pattern_observations` via `IPatternStore.GetObservedTicketIdsAsync` and evaluates both configured kind conditions and ad-hoc backfill filters, accurately reporting `already_observed`, `filtered_out` (with reason), and `would_analyze` alongside each ticket's `ticket_type_id`, `category_1`, and `team` instead of reporting `already_observed: 0` for all rows.
+
+### Added
+- **Exclusion conditions for Ticket Playbooks and Triggers:** `TriggerConditions` (used by `playbooks.json` and `triggers.json`) now supports `exclude_ticket_type_ids`, `exclude_teams`, `exclude_client_ids`, `exclude_status_ids`, `exclude_priority_ids`, `exclude_categories`, and `exclude_summary_contains` so live auto-learning on `Closed`, live matching on `New Ticket Logged`, and triggers skip automated alerts, digests, or billing noise without spending model tokens.
+- **Ad-hoc backfill filters on `halopsa_playbooks_learn`:** Added optional `ticket_type_ids`, `exclude_ticket_type_ids`, `exclude_teams`, `exclude_categories`, and `exclude_summary_contains` comma-separated parameters (applied to both `dry_run=true` previews and `dry_run=false` runs).
+
 ## [2.2.4] - 2026-12-15
 
 ### Fixed

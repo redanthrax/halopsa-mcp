@@ -179,6 +179,22 @@ internal sealed class MemoryPatternStore(TimeProvider clock) : IPatternStore {
         }
     }
 
+    public Task<HashSet<int>> GetObservedTicketIdsAsync(string tenant, string kind, IReadOnlyCollection<int> ticketIds, CancellationToken cancellationToken) {
+        var found = new HashSet<int>();
+        if (ticketIds.Count == 0) {
+            return Task.FromResult(found);
+        }
+        lock (_gate) {
+            var observations = Tenant(tenant).Observations;
+            foreach (var id in ticketIds) {
+                if (observations.Contains($"{kind}:{id}")) {
+                    found.Add(id);
+                }
+            }
+        }
+        return Task.FromResult(found);
+    }
+
     public Task<bool> TryRecordApplicationAsync(string tenant, string patternId, int ticketId, CancellationToken cancellationToken) {
         lock (_gate) {
             return Task.FromResult(Tenant(tenant).Applications.Add($"{patternId}:{ticketId}"));

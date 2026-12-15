@@ -247,26 +247,42 @@ internal sealed class PostgresPatternStore : IPatternStore {
             WHERE tenant = @tenant
               AND kind = @kind
               AND status <> 'disabled'
-              AND (client_id IS NULL OR client_id = @client_id)
+              AND (@include_all_clients OR client_id IS NULL OR client_id = @client_id)
               AND (
                   NOT @ready_only
                   OR status = 'pinned'
                   OR match_count >= COALESCE(min_count, @default_min_count)
               )
+              AND (
+                  NOT @require_relevance
+                  OR (@or_query::text IS NOT NULL AND (
+                      to_tsvector('english',
+                          coalesce(title, '') || ' ' ||
+                          coalesce(problem_summary, '') || ' ' ||
+                          coalesce(category_1, '') || ' ' ||
+                          coalesce(fingerprint, '')) @@ to_tsquery('english', @or_query)
+                      OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) t WHERE lower(t) = ANY(@tokens))
+                  ))
+                  OR (@or_query::text IS NULL AND @category_1::text IS NOT NULL AND lower(coalesce(category_1, '')) = lower(@category_1))
+              )
             ORDER BY
-                (CASE WHEN @search::text IS NOT NULL AND search_vector @@ websearch_to_tsquery('english', @search)
-                      THEN ts_rank(search_vector, websearch_to_tsquery('english', @search)) * 10.0 ELSE 0.0 END)
+                (CASE WHEN @or_query::text IS NOT NULL AND search_vector @@ to_tsquery('english', @or_query)
+                      THEN ts_rank_cd(search_vector, to_tsquery('english', @or_query)) * 10.0 ELSE 0.0 END)
+                + (CASE WHEN @or_query::text IS NOT NULL AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) t WHERE lower(t) = ANY(@tokens))
+                      THEN 5.0 ELSE 0.0 END)
                 + (CASE WHEN @category_1::text IS NOT NULL AND lower(coalesce(category_1, '')) = lower(@category_1) THEN 4.0 ELSE 0.0 END)
                 + (CASE WHEN @ticket_type_id::int IS NOT NULL AND ticket_type_id = @ticket_type_id THEN 2.0 ELSE 0.0 END)
                 + (CASE WHEN @team::text IS NOT NULL AND lower(coalesce(team, '')) = lower(@team) THEN 2.0 ELSE 0.0 END)
                 + (CASE WHEN @client_id::int IS NOT NULL AND client_id = @client_id THEN 3.0 ELSE 0.0 END) DESC,
+                (status = 'pinned') DESC,
                 match_count DESC,
                 updated_at DESC
             LIMIT @limit
             """;
-        var search = string.IsNullOrWhiteSpace(query.SearchText) ? null : query.SearchText.Trim();
-        if (search is { Length: > 400 }) {
-            search = search[..400];
+        var tokens = PatternSearch.ExtractTokens(query.SearchText);
+        var orQuery = PatternSearch.BuildOrTsQuery(tokens);
+        if (query.RequireRelevance && orQuery is null && string.IsNullOrWhiteSpace(query.Category1)) {
+            return [];
         }
         var conn = await _dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using (conn.ConfigureAwait(false)) {
@@ -274,10 +290,13 @@ internal sealed class PostgresPatternStore : IPatternStore {
             await using (cmd.ConfigureAwait(false)) {
                 cmd.Parameters.AddWithValue("tenant", tenant);
                 cmd.Parameters.AddWithValue("kind", query.Kind);
+                cmd.Parameters.AddWithValue("include_all_clients", query.IncludeAllClients);
                 AddNullable(cmd, "client_id", NpgsqlDbType.Integer, query.ClientId);
                 cmd.Parameters.AddWithValue("ready_only", query.ReadyOnly);
                 cmd.Parameters.AddWithValue("default_min_count", query.DefaultMinCount);
-                AddNullable(cmd, "search", NpgsqlDbType.Text, search);
+                cmd.Parameters.AddWithValue("require_relevance", query.RequireRelevance);
+                AddNullable(cmd, "or_query", NpgsqlDbType.Text, orQuery);
+                cmd.Parameters.Add("tokens", NpgsqlDbType.Array | NpgsqlDbType.Text).Value = tokens;
                 AddNullable(cmd, "category_1", NpgsqlDbType.Text, query.Category1);
                 AddNullable(cmd, "ticket_type_id", NpgsqlDbType.Integer, query.TicketTypeId);
                 AddNullable(cmd, "team", NpgsqlDbType.Text, query.Team);

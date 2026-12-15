@@ -638,6 +638,71 @@ public sealed class PatternLearningTests : IDisposable {
     }
 
     [Fact]
+    public async Task Search_requires_relevance_uses_or_tokens_and_handles_client_scoped_free_text_queries() {
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 14, 18, 0, 0, TimeSpan.Zero));
+        var store = new MemoryPatternStore(clock);
+        var options = new PatternOptions {
+            Enabled = true,
+            Provider = WorkflowOptions.OpenAiProvider,
+            ApiKey = "sk-test",
+            Model = "gpt-5",
+            ClientId = "svc",
+            ClientSecret = "sec",
+            NoteOutcomeId = 7,
+            Kinds = [PatternOptions.DefaultSolutionKind]
+        };
+        var haloConfig = new HaloPsaConfig { Url = "https://tenant.halopsa.example", ClientId = "svc" };
+        using var halo = new PatternHalo(haloConfig, options, new SingleHttpClientFactory(new HttpClient(new StubHttpHandler())), NullLoggerFactory.Instance, null, clock);
+        var hub = new PatternHub(options, store, halo, null, null);
+
+        // High-count unrelated playbook in 'solution'
+        await HaloPsaMcpTools.HalopsaPlaybookUpsert(
+            hub, null,
+            kind: "solution",
+            title: "Vulnerability Scan Alert",
+            problem_summary: "External scanner detected open TLS port.",
+            guidance: "Review firewall rule and close unused port.",
+            match_count: 15,
+            status: "active");
+
+        // Client-scoped custom-kind pinned playbook (notice 'release' is not in title/summary/guidance)
+        var customRes = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPlaybookUpsert(
+            hub, null,
+            kind: "smoke_test_custom",
+            title: "Smoke Test Quarantine Review",
+            problem_summary: "Test playbook for verifying zero-config custom kind matching.",
+            guidance: "1. Verify file/URL reputation. 2. Verify sender auth.",
+            client_id: 70,
+            action_mode: "private_note",
+            status: "pinned"));
+        var customId = customRes.GetProperty("playbook").GetProperty("id").GetString()!;
+
+        // Unrelated ticket summary returns matched_count=0 (never leaks Vulnerability Scan Alert!)
+        var unrelatedHint = await HaloPsaMcpTools.BuildTextPlaybookHintAsync(hub, "Terminate user: Offboarding Request", CancellationToken.None);
+        Assert.NotNull(unrelatedHint);
+        Assert.Equal(0, unrelatedHint!["matched_count"]!.GetValue<int>());
+
+        // Free-text query with extra word ('release') finds the client-scoped custom-kind playbook and skips unrelated ones.
+        var freeTextMatch = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPlaybookMatch(hub, query: "quarantine release review"));
+        Assert.Equal(1, freeTextMatch.GetProperty("candidate_count").GetInt32());
+        Assert.Equal(customId, freeTextMatch.GetProperty("playbooks")[0].GetProperty("id").GetString());
+
+        // Explicit client_id=70 matches; explicit different client_id=99 isolates and returns 0.
+        var sameClient = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPlaybookMatch(hub, query: "quarantine release review", client_id: 70));
+        Assert.Equal(1, sameClient.GetProperty("candidate_count").GetInt32());
+
+        var otherClient = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPlaybookMatch(hub, query: "quarantine release review", client_id: 99));
+        Assert.Equal(0, otherClient.GetProperty("candidate_count").GetInt32());
+
+        // HTML tags and stopwords are stripped cleanly when tokenizing
+        var tokens = PatternSearch.ExtractTokens("<p style=\"font-size:12px\">Please release email &nbsp; from vendor@example.com</p>");
+        Assert.Contains("release", tokens);
+        Assert.Contains("email", tokens);
+        Assert.DoesNotContain("style", tokens);
+        Assert.DoesNotContain("please", tokens);
+    }
+
+    [Fact]
     public async Task Postgres_pattern_store_persists_counts_searches_and_deduplicates_when_configured() {
         var conn = Environment.GetEnvironmentVariable("HALOPSA_TEST_POSTGRES");
         if (string.IsNullOrWhiteSpace(conn)) {
@@ -680,12 +745,43 @@ public sealed class PatternLearningTests : IDisposable {
         Assert.Equal(3, third!.MatchCount);
         Assert.Contains("exchange", third.Tags);
 
-        // Full-text tsvector search finds it when ReadyOnly=true (count=3 >= 3)
+        // Full-text OR search finds it even when query contains extra unmatched words (like PII/sender)
         var candidates = await store.SearchCandidatesAsync(tenant, new PatternCandidateQuery(
             Kind: "solution", ClientId: null, Category1: "Email>Outlook", TicketTypeId: null,
-            Team: "Service Desk", SearchText: "Outlook corrupt OST sync", Limit: 5, ReadyOnly: true, DefaultMinCount: 3), CancellationToken.None);
+            Team: "Service Desk", SearchText: "Outlook corrupt OST sync unmatchedword123", Limit: 5, ReadyOnly: true, DefaultMinCount: 3), CancellationToken.None);
         Assert.Single(candidates);
         Assert.Equal(first.Id, candidates[0].Id);
+
+        // Unrelated search returns 0 candidates (no zero-relevance leakage!)
+        var unrelated = await store.SearchCandidatesAsync(tenant, new PatternCandidateQuery(
+            Kind: "solution", ClientId: null, Category1: null, TicketTypeId: null,
+            Team: null, SearchText: "Terminate user portal offboarding", Limit: 5, ReadyOnly: true, DefaultMinCount: 3), CancellationToken.None);
+        Assert.Empty(unrelated);
+
+        // Client-scoped custom kind is hidden when filtering another client, visible with IncludeAllClients=true or matching ClientId
+        var scoped = await store.UpsertAsync(tenant, new PatternRecord {
+            Id = PatternIds.NewId(),
+            Tenant = tenant,
+            Kind = "custom_review",
+            Fingerprint = "quarantine-review",
+            Title = "Quarantine Review",
+            ProblemSummary = "Review quarantined email.",
+            Guidance = "Check file/URL reputation.",
+            ClientId = 70,
+            Status = PatternStatus.Pinned
+        }, CancellationToken.None);
+        var freeTextAll = await store.SearchCandidatesAsync(tenant, new PatternCandidateQuery(
+            Kind: "custom_review", ClientId: null, Category1: null, TicketTypeId: null,
+            Team: null, SearchText: "quarantine release review", Limit: 5, ReadyOnly: true, DefaultMinCount: 3,
+            RequireRelevance: true, IncludeAllClients: true), CancellationToken.None);
+        Assert.Single(freeTextAll);
+        Assert.Equal(scoped.Id, freeTextAll[0].Id);
+        var wrongClient = await store.SearchCandidatesAsync(tenant, new PatternCandidateQuery(
+            Kind: "custom_review", ClientId: 99, Category1: null, TicketTypeId: null,
+            Team: null, SearchText: "quarantine release review", Limit: 5, ReadyOnly: true, DefaultMinCount: 3,
+            RequireRelevance: true, IncludeAllClients: false), CancellationToken.None);
+        Assert.Empty(wrongClient);
+        Assert.True(await store.DeleteAsync(tenant, scoped.Id, CancellationToken.None));
 
         var activeKinds = await store.ListActiveKindsAsync(tenant, readyOnly: true, defaultMinCount: 3, CancellationToken.None);
         Assert.Equal(["solution"], activeKinds);

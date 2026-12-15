@@ -224,7 +224,8 @@ internal partial class HaloPsaMcpTools {
         PatternHub playbooks,
         [Description("HaloPSA ticket ID to match (provide ticket_id or query)")] int? ticket_id = null,
         [Description("Free-text problem or request description to search (provide ticket_id or query)")] string? query = null,
-        [Description("Optional playbook kind filter (omit to search across all enabled kinds)")] string? kind = null,
+        [Description("Optional playbook kind filter (omit to search across all enabled and custom kinds)")] string? kind = null,
+        [Description("Optional client ID filter (when omitted on free-text queries, searches across tenant-wide and client-scoped playbooks; automatically derived when ticket_id is set)")] int? client_id = null,
         [Description("Include playbooks still below their min_count threshold (default false)")] bool include_learning = false,
         [Description("When true with ticket_id, also ask the connected AI model to pick the best confident match (default false)")] bool use_ai = false,
         [Description("Maximum candidate playbooks to return (1-25, default 10)")] int limit = 10,
@@ -238,6 +239,7 @@ internal partial class HaloPsaMcpTools {
         if (ticket_id is <= 0) {
             throw new ToolInputException("ticket_id must be a positive integer");
         }
+        CheckOptionalPositive(client_id, "client_id");
         if (limit is < 1 or > 25) {
             throw new ToolInputException("limit must be between 1 and 25");
         }
@@ -245,7 +247,7 @@ internal partial class HaloPsaMcpTools {
         var kindsToSearch = await ResolveSearchKindsAsync(
             playbooks, kind, readyOnly: !include_learning, cancellationToken).ConfigureAwait(false);
 
-        int? clientId = null;
+        int? effectiveClientId = client_id;
         string? category1 = null;
         int? ticketTypeId = null;
         string? team = null;
@@ -255,26 +257,29 @@ internal partial class HaloPsaMcpTools {
         if (ticket_id is { } tid) {
             loadedTicket = await playbooks.Halo!.GetTicketAsync(tid, cancellationToken).ConfigureAwait(false)
                 ?? throw new ToolInputException($"Ticket {tid} was not found.");
-            clientId = HaloPsaJson.Int(loadedTicket.Value, "client_id");
+            effectiveClientId = HaloPsaJson.Int(loadedTicket.Value, "client_id") ?? client_id;
             category1 = HaloPsaJson.String(loadedTicket.Value, "category_1");
             ticketTypeId = HaloPsaJson.Int(loadedTicket.Value, "tickettype_id");
             team = HaloPsaJson.String(loadedTicket.Value, "team");
             searchText = string.IsNullOrEmpty(searchText) ? (HaloPsaJson.String(loadedTicket.Value, "summary") ?? "") : searchText;
         }
 
+        var includeAllClients = ticket_id is null && effectiveClientId is null;
         var candidates = new List<PatternRecord>();
         foreach (var k in kindsToSearch) {
             var defaultMin = k.MinCount ?? playbooks.Options.DefaultMinCountThreshold;
             var found = await playbooks.Store!.SearchCandidatesAsync(playbooks.Halo!.Tenant, new PatternCandidateQuery(
                 Kind: k.Name,
-                ClientId: clientId,
+                ClientId: effectiveClientId,
                 Category1: category1,
                 TicketTypeId: ticketTypeId,
                 Team: team,
                 SearchText: searchText,
                 Limit: limit,
                 ReadyOnly: !include_learning,
-                DefaultMinCount: defaultMin), cancellationToken).ConfigureAwait(false);
+                DefaultMinCount: defaultMin,
+                RequireRelevance: true,
+                IncludeAllClients: includeAllClients), cancellationToken).ConfigureAwait(false);
             candidates.AddRange(found);
         }
 
@@ -444,7 +449,9 @@ internal partial class HaloPsaMcpTools {
                     SearchText: searchText,
                     Limit: 3,
                     ReadyOnly: false,
-                    DefaultMinCount: defaultMin), cancellationToken).ConfigureAwait(false);
+                    DefaultMinCount: defaultMin,
+                    RequireRelevance: true,
+                    IncludeAllClients: clientId is null), cancellationToken).ConfigureAwait(false);
                 matches.AddRange(found);
             }
 

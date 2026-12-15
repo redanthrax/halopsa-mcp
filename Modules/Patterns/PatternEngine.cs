@@ -138,7 +138,8 @@ internal sealed class PatternLearner(
             SearchText: summary,
             Limit: MaxCandidatePatterns,
             ReadyOnly: false,
-            DefaultMinCount: kind.MinCount ?? options.DefaultMinCountThreshold), cancellationToken).ConfigureAwait(false);
+            DefaultMinCount: kind.MinCount ?? options.DefaultMinCountThreshold,
+            RequireRelevance: false), cancellationToken).ConfigureAwait(false);
 
         var system = $"{LearnerSystemPrompt}\n\nPattern kind: {kind.Name}\nOperator instructions:\n{kind.ExtractPrompt}";
         var userPrompt = BuildLearnUserPrompt(ticket, actions, candidates);

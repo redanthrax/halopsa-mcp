@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. Version numbers match [GitHub Releases](https://github.com/redanthrax/halopsa-mcp/releases) and Docker Hub semver tags (`redanthrax/halopsa-mcp:<version>`).
 
+## [2.2.3] - 2026-12-14
+
+### Fixed
+- **Ticket Playbooks candidate relevance & zero-leakage filtering:** `SearchCandidatesAsync` (PostgreSQL and in-memory) now enforces a real lexical/tag match (or `category_1` fallback when no text tokens are present) in `WHERE` when `RequireRelevance` is enabled, so unrelated playbooks are never returned on `_playbooks` hints, `halopsa_playbook_match`, or incoming `New Ticket Logged` matching.
+- **OR full-text search for real ticket summaries:** Tokenizes meaningful ASCII words (stripping HTML tags and filler stopwords) into a safe PostgreSQL `to_tsquery('english', 'tok1 | tok2 | ...')` ranked by `ts_rank_cd` plus tag boosts, so ticket summaries containing customer/sender text match PII-stripped playbooks reliably.
+- **Client-scoped playbooks on free-text `halopsa_playbook_match`:** Added optional `client_id` parameter to `halopsa_playbook_match`; free-text queries without `ticket_id` or `client_id` now search across both tenant-wide and client-scoped playbooks while ticket and explicit `client_id` lookups preserve strict client isolation.
+
 ## [2.2.2] - 2026-12-14
 
 ### Added

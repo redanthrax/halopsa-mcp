@@ -45,10 +45,11 @@ internal static class OutcomeFields {
             return "category_" + lower[^1];
         }
         return lower switch {
-            "note" or "note_html" => "note",
+            "note" or "note_html" or "notehtml" => "note",
             "timetaken" => "time_taken",
             "emailto" => "email_to",
             "new_status" => "new_status_id",
+            "actioncode" => "fields.chargerate",
             _ => "fields." + actionField
         };
     }

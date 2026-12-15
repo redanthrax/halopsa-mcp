@@ -103,7 +103,7 @@ public class OutcomeFieldTests {
             new AddActionCommand(11, 4, NewStatusId: 9, Fields: Fields("""{"actioncode":3}""", null, "x"))));
 
         Assert.StartsWith("POST /api/Actions failed (400): Resolution Category is mandatory", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("Outcome 4 marks these as mandatory: Resolution Category (category_2), Charge Rate (fields.actioncode)", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Outcome 4 marks these as mandatory: Resolution Category (category_2), Charge Rate (fields.chargerate)", ex.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -117,6 +117,25 @@ public class OutcomeFieldTests {
         var ex = Assert.Throws<ToolInputException>(() => Fields(json));
 
         Assert.Contains(reason, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Legacy_actioncode_is_mapped_to_chargerate_when_schema_uses_chargerate() {
+        var baseData = ApiCatalogFixture.Build();
+        var schemas = new Dictionary<string, HaloPsaMcp.Modules.HaloPsa.Catalog.ApiSchemaFields>(baseData.Schemas, StringComparer.OrdinalIgnoreCase) {
+            ["Actions"] = new() {
+                Name = "Actions",
+                Fields = [new("chargerate", "integer")],
+                Truncated = false
+            }
+        };
+        var catalog = new HaloPsaMcp.Modules.HaloPsa.Catalog.ApiCatalog(baseData with { Schemas = schemas });
+
+        var parsed = ActionFieldInput.Parse(JsonElement.Parse("""{"actioncode":3}"""), [], catalog, []);
+        Assert.False(parsed.ContainsKey("actioncode"));
+        Assert.Equal(3, parsed["chargerate"].GetInt32());
+        Assert.Equal("fields.chargerate", OutcomeFields.Parameter("actioncode"));
+        Assert.Equal("note", OutcomeFields.Parameter("notehtml"));
     }
 
     [Fact]

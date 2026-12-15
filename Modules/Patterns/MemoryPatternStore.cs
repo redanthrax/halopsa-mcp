@@ -59,6 +59,7 @@ internal sealed class MemoryPatternStore(TimeProvider clock) : IPatternStore {
         ArgumentNullException.ThrowIfNull(query);
         lock (_gate) {
             var tokens = PatternSearch.ExtractTokens(query.SearchText);
+            var minHits = PatternSearch.MinRequiredTokenHits(tokens.Length);
             if (query.RequireRelevance && tokens.Length == 0 && string.IsNullOrWhiteSpace(query.Category1)) {
                 return Task.FromResult<IReadOnlyList<PatternRecord>>([]);
             }
@@ -67,11 +68,12 @@ internal sealed class MemoryPatternStore(TimeProvider clock) : IPatternStore {
                 .Where(p => p.Status != PatternStatus.Disabled)
                 .Where(p => !query.ReadyOnly || p.IsReadyToApply(query.DefaultMinCount))
                 .Where(p => query.IncludeAllClients || p.ClientId is null || (query.ClientId is { } cid && p.ClientId == cid))
-                .Select(p => (Pattern: p, Lexical: LexicalHits(p, tokens), Score: Score(p, query, tokens)))
+                .Select(p => (Pattern: p, Lexical: LexicalHits(p, tokens), TitleHits: TitleHits(p, tokens)))
                 .Where(x => !query.RequireRelevance
-                    || (tokens.Length > 0 && x.Lexical > 0)
+                    || (tokens.Length > 0 && x.Lexical >= minHits)
                     || (tokens.Length == 0 && !string.IsNullOrEmpty(query.Category1)
                         && string.Equals(x.Pattern.Category1, query.Category1, StringComparison.OrdinalIgnoreCase)))
+                .Select(x => (x.Pattern, Score: Score(x.Pattern, query, x.Lexical, x.TitleHits)))
                 .OrderByDescending(x => x.Score)
                 .ThenByDescending(x => x.Pattern.Status == PatternStatus.Pinned)
                 .ThenByDescending(x => x.Pattern.MatchCount)
@@ -213,13 +215,17 @@ internal sealed class MemoryPatternStore(TimeProvider clock) : IPatternStore {
         (p.Category1?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
         p.Tags.Any(t => t.Contains(query, StringComparison.OrdinalIgnoreCase));
 
-    private static int LexicalHits(PatternRecord p, string[] tokens) {
+    private static int LexicalHits(PatternRecord p, string[] tokens) =>
+        CountTokenHits($"{p.Title} {p.ProblemSummary} {p.Category1} {p.Fingerprint} {string.Join(' ', p.Tags)}", tokens);
+
+    private static int TitleHits(PatternRecord p, string[] tokens) =>
+        CountTokenHits($"{p.Title} {p.Fingerprint} {string.Join(' ', p.Tags)}", tokens);
+
+    private static int CountTokenHits(string text, string[] tokens) {
         if (tokens.Length == 0) {
             return 0;
         }
-        var docTokens = PatternSearch.ExtractTokens(
-            $"{p.Title} {p.ProblemSummary} {p.Category1} {p.Fingerprint} {string.Join(' ', p.Tags)}",
-            maxTokens: 256);
+        var docTokens = PatternSearch.ExtractTokens(text, maxTokens: 256);
         if (docTokens.Length == 0) {
             return 0;
         }
@@ -227,21 +233,20 @@ internal sealed class MemoryPatternStore(TimeProvider clock) : IPatternStore {
         return tokens.Count(tok => set.Contains(tok) || docTokens.Any(d => d.StartsWith(tok, StringComparison.Ordinal) || tok.StartsWith(d, StringComparison.Ordinal)));
     }
 
-    private static int Score(PatternRecord p, PatternCandidateQuery query, string[] tokens) {
-        var score = 0;
-        if (!string.IsNullOrEmpty(query.Category1) && string.Equals(p.Category1, query.Category1, StringComparison.OrdinalIgnoreCase)) {
-            score += 4;
-        }
-        if (query.TicketTypeId is { } tt && p.TicketTypeId == tt) {
-            score += 2;
-        }
-        if (!string.IsNullOrEmpty(query.Team) && string.Equals(p.Team, query.Team, StringComparison.OrdinalIgnoreCase)) {
-            score += 2;
-        }
+    private static int Score(PatternRecord p, PatternCandidateQuery query, int lexicalHits, int titleHits) {
+        var score = (lexicalHits * 10) + (titleHits * 8);
         if (query.ClientId is { } cid && p.ClientId == cid) {
             score += 3;
         }
-        score += LexicalHits(p, tokens) * 5;
+        if (!string.IsNullOrEmpty(query.Category1) && string.Equals(p.Category1, query.Category1, StringComparison.OrdinalIgnoreCase)) {
+            score += 2;
+        }
+        if (query.TicketTypeId is { } tt && p.TicketTypeId == tt) {
+            score += 1;
+        }
+        if (!string.IsNullOrEmpty(query.Team) && string.Equals(p.Team, query.Team, StringComparison.OrdinalIgnoreCase)) {
+            score += 1;
+        }
         return score;
     }
 }

@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. Version numbers match [GitHub Releases](https://github.com/redanthrax/halopsa-mcp/releases) and Docker Hub semver tags (`redanthrax/halopsa-mcp:<version>`).
 
+## [2.2.4] - 2026-12-15
+
+### Fixed
+- **Ticket Playbooks multi-token precision & lexical-first ranking:** Candidate search in `PostgresPatternStore` and `MemoryPatternStore` now requires at least 2 distinct identity-field token hits on multi-word queries (3 on long 8+ token notes) and weights lexical token hits + title/tag matches well above generic metadata (`category_1`, `ticket_type_id`, `team`), eliminating single-word false positives (e.g. `"Windows 11 release"` matching `"quarantine release review"`, or `"portal"` onboarding playbooks matching `"Terminate user: Portal Test"`).
+- **`halopsa_add_action` Charge Rate (`fields.chargerate` / `fields.actioncode`) & `notehtml`:** `OutcomeFields.Parameter` now maps HaloPSA's legacy DB field names `actioncode` → `fields.chargerate` and `notehtml` → `note`, and `ActionFieldInput.Parse` transparently translates `fields.actioncode` to `chargerate` when the tenant's `Actions` OpenAPI schema exposes `chargerate` instead of `actioncode`.
+
 ## [2.2.3] - 2026-12-14
 
 ### Fixed

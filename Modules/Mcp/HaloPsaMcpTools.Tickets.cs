@@ -174,7 +174,7 @@ internal partial class HaloPsaMcpTools {
         [Description("Action category 2 as text (new_category2, e.g. a resolution category; kind=category list=2)")] string? category_2 = null,
         [Description("Action category 3 as text (new_category3)")] string? category_3 = null,
         [Description("Action category 4 as text (new_category4)")] string? category_4 = null,
-        [Description("Other action fields as a JSON object, e.g. {\"actioncode\":3}; names are checked against HaloPSA's Actions schema")] JsonElement? fields = null,
+        [Description("Other action fields as a JSON object, e.g. {\"chargerate\":3}; names are checked against HaloPSA's Actions schema")] JsonElement? fields = null,
         CancellationToken cancellationToken = default) {
         var files = Uploads(attachments, attachmentOptions);
         var actionFields = ActionFieldInput.Parse(fields, [category_1, category_2, category_3, category_4], catalogs.Catalog, overlay.SideEffectBodyFlags);

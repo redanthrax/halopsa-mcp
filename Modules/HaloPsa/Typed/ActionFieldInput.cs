@@ -8,8 +8,12 @@ namespace HaloPsaMcp.Modules.HaloPsa.Typed;
 /// <summary>Extra <c>POST /Actions</c> fields a caller passes to halopsa_add_action, checked before they're sent.</summary>
 internal static class ActionFieldInput {
     private static readonly HashSet<string> OwnParameters = new(StringComparer.OrdinalIgnoreCase) {
-        "ticket_id", "outcome_id", "new_status", "sendemail", "hiddenfromuser", "note", "note_html", "timetaken", "emailto",
+        "ticket_id", "outcome_id", "new_status", "sendemail", "hiddenfromuser", "note", "note_html", "notehtml", "timetaken", "emailto",
         "attachments", "new_category1", "new_category2", "new_category3", "new_category4"
+    };
+
+    private static readonly Dictionary<string, string> LegacyFieldAliases = new(StringComparer.OrdinalIgnoreCase) {
+        ["actioncode"] = "chargerate"
     };
 
     internal static Dictionary<string, JsonElement> Parse(
@@ -31,6 +35,12 @@ internal static class ActionFieldInput {
 
         if (catalog?.Data.Schemas.TryGetValue("Actions", out var schema) == true && !schema.Truncated) {
             var known = schema.Fields.Select(f => f.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var (legacy, canonical) in LegacyFieldAliases) {
+                if (result.TryGetValue(legacy, out var legacyValue) && !known.Contains(legacy) && known.Contains(canonical)) {
+                    result.Remove(legacy);
+                    result.TryAdd(canonical, legacyValue);
+                }
+            }
             var unknown = result.Keys.FirstOrDefault(name => !known.Contains(name));
             if (unknown is not null) {
                 var suggestions = ApiBodyValidator.Suggest(unknown, known);

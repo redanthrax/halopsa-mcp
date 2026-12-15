@@ -655,17 +655,29 @@ public sealed class PatternLearningTests : IDisposable {
         using var halo = new PatternHalo(haloConfig, options, new SingleHttpClientFactory(new HttpClient(new StubHttpHandler())), NullLoggerFactory.Instance, null, clock);
         var hub = new PatternHub(options, store, halo, null, null);
 
-        // High-count unrelated playbook in 'solution'
+        // High-count unrelated playbook in 'solution' sharing a single generic word ('release') and matching category/team
         await HaloPsaMcpTools.HalopsaPlaybookUpsert(
             hub, null,
             kind: "solution",
-            title: "Vulnerability Scan Alert",
-            problem_summary: "External scanner detected open TLS port.",
-            guidance: "Review firewall rule and close unused port.",
+            title: "Vulnerability Scanner Probe Stuck on End-of-Servicing Windows",
+            problem_summary: "Scanner probe is on an end-of-servicing Windows 11 release and cannot take updates.",
+            guidance: "Decommission probe and replace with supported hardware.",
+            category_1: "Tool Stack",
+            team: "1st Line Support",
             match_count: 15,
             status: "active");
 
-        // Client-scoped custom-kind pinned playbook (notice 'release' is not in title/summary/guidance)
+        // Unrelated onboarding playbook sharing only the word 'portal'
+        await HaloPsaMcpTools.HalopsaPlaybookUpsert(
+            hub, null,
+            kind: "procedure",
+            title: "New user onboarding from portal request",
+            problem_summary: "Client submits a portal request to create a new M365 user account.",
+            guidance: "Create account and assign license.",
+            match_count: 5,
+            status: "active");
+
+        // Client-scoped custom-kind pinned playbook
         var customRes = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPlaybookUpsert(
             hub, null,
             kind: "smoke_test_custom",
@@ -677,12 +689,12 @@ public sealed class PatternLearningTests : IDisposable {
             status: "pinned"));
         var customId = customRes.GetProperty("playbook").GetProperty("id").GetString()!;
 
-        // Unrelated ticket summary returns matched_count=0 (never leaks Vulnerability Scan Alert!)
-        var unrelatedHint = await HaloPsaMcpTools.BuildTextPlaybookHintAsync(hub, "Terminate user: Offboarding Request", CancellationToken.None);
+        // Unrelated ticket summary ('Terminate user: Portal Test') returns matched_count=0 despite sharing single word 'portal'!
+        var unrelatedHint = await HaloPsaMcpTools.BuildTextPlaybookHintAsync(hub, "Terminate user: Portal Test", CancellationToken.None);
         Assert.NotNull(unrelatedHint);
         Assert.Equal(0, unrelatedHint!["matched_count"]!.GetValue<int>());
 
-        // Free-text query with extra word ('release') finds the client-scoped custom-kind playbook and skips unrelated ones.
+        // Free-text query ('quarantine release review') finds ONLY the 2-hit custom playbook and excludes the 1-hit 'Windows 11 release' playbook!
         var freeTextMatch = JsonElement.Parse(await HaloPsaMcpTools.HalopsaPlaybookMatch(hub, query: "quarantine release review"));
         Assert.Equal(1, freeTextMatch.GetProperty("candidate_count").GetInt32());
         Assert.Equal(customId, freeTextMatch.GetProperty("playbooks")[0].GetProperty("id").GetString());
@@ -782,6 +794,25 @@ public sealed class PatternLearningTests : IDisposable {
             RequireRelevance: true, IncludeAllClients: false), CancellationToken.None);
         Assert.Empty(wrongClient);
         Assert.True(await store.DeleteAsync(tenant, scoped.Id, CancellationToken.None));
+
+        // Single-word incidental overlap ('release' in Windows 11 release) does NOT match 'quarantine release review' on Postgres 17!
+        var noisyWin = await store.UpsertAsync(tenant, new PatternRecord {
+            Id = PatternIds.NewId(),
+            Tenant = tenant,
+            Kind = "solution",
+            Fingerprint = "windows-11-probe-release",
+            Title = "Decommission vulnerability-scanner probe on end-of-servicing Windows",
+            ProblemSummary = "Scanner probe is on an end-of-servicing Windows 11 release.",
+            Guidance = "Replace hardware.",
+            Category1 = "Tool Stack",
+            MatchCount = 10,
+            Status = PatternStatus.Active
+        }, CancellationToken.None);
+        var noSingleWordLeak = await store.SearchCandidatesAsync(tenant, new PatternCandidateQuery(
+            Kind: "solution", ClientId: null, Category1: "Tool Stack", TicketTypeId: null,
+            Team: null, SearchText: "quarantine release review", Limit: 5, ReadyOnly: true, DefaultMinCount: 3), CancellationToken.None);
+        Assert.Empty(noSingleWordLeak);
+        Assert.True(await store.DeleteAsync(tenant, noisyWin.Id, CancellationToken.None));
 
         var activeKinds = await store.ListActiveKindsAsync(tenant, readyOnly: true, defaultMinCount: 3, CancellationToken.None);
         Assert.Equal(["solution"], activeKinds);

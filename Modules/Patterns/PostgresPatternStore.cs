@@ -239,41 +239,63 @@ internal sealed class PostgresPatternStore : IPatternStore {
         ArgumentNullException.ThrowIfNull(query);
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         const string sql = """
+            WITH filtered AS (
+                SELECT id, tenant, kind, fingerprint, title, problem_summary, guidance,
+                       category_1, ticket_type_id, team, client_id, tags, metadata,
+                       match_count, min_count, action_mode, trigger_name, status,
+                       sample_ticket_ids, created_at, updated_at, last_matched_at, search_vector,
+                       CASE WHEN @or_query::text IS NULL THEN 0 ELSE (
+                           SELECT COUNT(*)::int FROM unnest(@tokens) AS tok
+                           WHERE to_tsvector('english',
+                                     coalesce(title, '') || ' ' ||
+                                     coalesce(problem_summary, '') || ' ' ||
+                                     coalesce(category_1, '') || ' ' ||
+                                     coalesce(fingerprint, '')) @@ plainto_tsquery('english', tok)
+                              OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) t WHERE lower(t) = tok)
+                       ) END AS matched_tokens,
+                       CASE WHEN @or_query::text IS NULL THEN 0 ELSE (
+                           SELECT COUNT(*)::int FROM unnest(@tokens) AS tok
+                           WHERE to_tsvector('english',
+                                     coalesce(title, '') || ' ' ||
+                                     coalesce(fingerprint, '')) @@ plainto_tsquery('english', tok)
+                              OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) t WHERE lower(t) = tok)
+                       ) END AS title_hits
+                FROM halopsa_patterns
+                WHERE tenant = @tenant
+                  AND kind = @kind
+                  AND status <> 'disabled'
+                  AND (@include_all_clients OR client_id IS NULL OR client_id = @client_id)
+                  AND (
+                      NOT @ready_only
+                      OR status = 'pinned'
+                      OR match_count >= COALESCE(min_count, @default_min_count)
+                  )
+                  AND (
+                      NOT @require_relevance
+                      OR (@or_query::text IS NOT NULL AND (
+                          search_vector @@ to_tsquery('english', @or_query)
+                          OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) t WHERE lower(t) = ANY(@tokens))
+                      ))
+                      OR (@or_query::text IS NULL AND @category_1::text IS NOT NULL AND lower(coalesce(category_1, '')) = lower(@category_1))
+                  )
+            )
             SELECT id, tenant, kind, fingerprint, title, problem_summary, guidance,
                    category_1, ticket_type_id, team, client_id, tags, metadata,
                    match_count, min_count, action_mode, trigger_name, status,
                    sample_ticket_ids, created_at, updated_at, last_matched_at
-            FROM halopsa_patterns
-            WHERE tenant = @tenant
-              AND kind = @kind
-              AND status <> 'disabled'
-              AND (@include_all_clients OR client_id IS NULL OR client_id = @client_id)
-              AND (
-                  NOT @ready_only
-                  OR status = 'pinned'
-                  OR match_count >= COALESCE(min_count, @default_min_count)
-              )
-              AND (
-                  NOT @require_relevance
-                  OR (@or_query::text IS NOT NULL AND (
-                      to_tsvector('english',
-                          coalesce(title, '') || ' ' ||
-                          coalesce(problem_summary, '') || ' ' ||
-                          coalesce(category_1, '') || ' ' ||
-                          coalesce(fingerprint, '')) @@ to_tsquery('english', @or_query)
-                      OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) t WHERE lower(t) = ANY(@tokens))
-                  ))
-                  OR (@or_query::text IS NULL AND @category_1::text IS NOT NULL AND lower(coalesce(category_1, '')) = lower(@category_1))
-              )
+            FROM filtered
+            WHERE NOT @require_relevance
+               OR (@or_query::text IS NOT NULL AND matched_tokens >= @min_token_hits)
+               OR (@or_query::text IS NULL AND @category_1::text IS NOT NULL AND lower(coalesce(category_1, '')) = lower(@category_1))
             ORDER BY
-                (CASE WHEN @or_query::text IS NOT NULL AND search_vector @@ to_tsquery('english', @or_query)
-                      THEN ts_rank_cd(search_vector, to_tsquery('english', @or_query)) * 10.0 ELSE 0.0 END)
-                + (CASE WHEN @or_query::text IS NOT NULL AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(tags) t WHERE lower(t) = ANY(@tokens))
-                      THEN 5.0 ELSE 0.0 END)
-                + (CASE WHEN @category_1::text IS NOT NULL AND lower(coalesce(category_1, '')) = lower(@category_1) THEN 4.0 ELSE 0.0 END)
-                + (CASE WHEN @ticket_type_id::int IS NOT NULL AND ticket_type_id = @ticket_type_id THEN 2.0 ELSE 0.0 END)
-                + (CASE WHEN @team::text IS NOT NULL AND lower(coalesce(team, '')) = lower(@team) THEN 2.0 ELSE 0.0 END)
-                + (CASE WHEN @client_id::int IS NOT NULL AND client_id = @client_id THEN 3.0 ELSE 0.0 END) DESC,
+                (matched_tokens * 10.0)
+                + (title_hits * 8.0)
+                + (CASE WHEN @or_query::text IS NOT NULL AND search_vector @@ to_tsquery('english', @or_query)
+                        THEN ts_rank_cd(search_vector, to_tsquery('english', @or_query)) * 10.0 ELSE 0.0 END)
+                + (CASE WHEN @client_id::int IS NOT NULL AND client_id = @client_id THEN 3.0 ELSE 0.0 END)
+                + (CASE WHEN @category_1::text IS NOT NULL AND lower(coalesce(category_1, '')) = lower(@category_1) THEN 2.0 ELSE 0.0 END)
+                + (CASE WHEN @ticket_type_id::int IS NOT NULL AND ticket_type_id = @ticket_type_id THEN 1.0 ELSE 0.0 END)
+                + (CASE WHEN @team::text IS NOT NULL AND lower(coalesce(team, '')) = lower(@team) THEN 1.0 ELSE 0.0 END) DESC,
                 (status = 'pinned') DESC,
                 match_count DESC,
                 updated_at DESC
@@ -281,6 +303,7 @@ internal sealed class PostgresPatternStore : IPatternStore {
             """;
         var tokens = PatternSearch.ExtractTokens(query.SearchText);
         var orQuery = PatternSearch.BuildOrTsQuery(tokens);
+        var minTokenHits = PatternSearch.MinRequiredTokenHits(tokens.Length);
         if (query.RequireRelevance && orQuery is null && string.IsNullOrWhiteSpace(query.Category1)) {
             return [];
         }
@@ -295,6 +318,7 @@ internal sealed class PostgresPatternStore : IPatternStore {
                 cmd.Parameters.AddWithValue("ready_only", query.ReadyOnly);
                 cmd.Parameters.AddWithValue("default_min_count", query.DefaultMinCount);
                 cmd.Parameters.AddWithValue("require_relevance", query.RequireRelevance);
+                cmd.Parameters.AddWithValue("min_token_hits", minTokenHits);
                 AddNullable(cmd, "or_query", NpgsqlDbType.Text, orQuery);
                 cmd.Parameters.Add("tokens", NpgsqlDbType.Array | NpgsqlDbType.Text).Value = tokens;
                 AddNullable(cmd, "category_1", NpgsqlDbType.Text, query.Category1);

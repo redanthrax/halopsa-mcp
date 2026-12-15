@@ -145,6 +145,17 @@ internal static class PatternSearch {
 
     internal static string? BuildOrTsQuery(IReadOnlyList<string> tokens) =>
         tokens.Count == 0 ? null : string.Join(" | ", tokens);
+
+    /// <summary>
+    /// Minimum distinct query tokens that must match a playbook's identity fields (title, problem_summary,
+    /// category_1, fingerprint, or tags) to prevent single-word false positives on multi-word queries.
+    /// </summary>
+    internal static int MinRequiredTokenHits(int tokenCount) => tokenCount switch {
+        <= 0 => 0,
+        1 => 1,
+        < 8 => 2,
+        _ => 3
+    };
 }
 
 internal static partial class PatternIds {

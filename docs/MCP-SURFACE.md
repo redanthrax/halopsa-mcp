@@ -219,7 +219,7 @@ On by default when **Ticket Playbooks** (`HALOPSA_PLAYBOOKS_ENABLED=true` + Post
 | `halopsa_playbook_upsert` | W I O | Create, customize, pin, or disable a Ticket Playbook of any kind (edit guidance, `min_count`, `action_mode`, `trigger_name`, `metadata_json`, or `status`). |
 | `halopsa_playbook_delete` | W D I O | Delete a Ticket Playbook by ID (`pb_...`). |
 | `halopsa_playbook_match` | R I O | Find matching Ticket Playbooks for a `ticket_id` or free-text `query` via PostgreSQL full-text search (pass `use_ai=true` with `ticket_id` for AI confidence verification). |
-| `halopsa_playbooks_learn` | W O | Run on-demand AI Ticket Playbook learning on a single `ticket_id` or backfill recent closed HaloPSA tickets (`dry_run=true` default for backfill). |
+| `halopsa_playbooks_learn` | W O | Run on-demand AI Ticket Playbook learning on a single `ticket_id` or backfill recent closed HaloPSA tickets (`dry_run=true` default for backfill, accurately counting `already_observed`, `filtered_out`, and `would_analyze`, with optional `ticket_type_ids`, `exclude_ticket_type_ids`, `exclude_teams`, `exclude_categories`, and `exclude_summary_contains` filters). |
 
 ### Reporting table relationships
 

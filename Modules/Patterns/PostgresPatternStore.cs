@@ -571,6 +571,35 @@ internal sealed class PostgresPatternStore : IPatternStore {
         }
     }
 
+    public async Task<HashSet<int>> GetObservedTicketIdsAsync(string tenant, string kind, IReadOnlyCollection<int> ticketIds, CancellationToken cancellationToken) {
+        var observed = new HashSet<int>();
+        if (ticketIds.Count == 0) {
+            return observed;
+        }
+        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+        const string sql = """
+            SELECT ticket_id
+            FROM halopsa_pattern_observations
+            WHERE tenant = @tenant AND kind = @kind AND ticket_id = ANY(@ticket_ids)
+            """;
+        var conn = await _dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using (conn.ConfigureAwait(false)) {
+            var cmd = new NpgsqlCommand(sql, conn);
+            await using (cmd.ConfigureAwait(false)) {
+                cmd.Parameters.AddWithValue("tenant", tenant);
+                cmd.Parameters.AddWithValue("kind", kind);
+                cmd.Parameters.AddWithValue("ticket_ids", ticketIds.ToArray());
+                var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                await using (reader.ConfigureAwait(false)) {
+                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) {
+                        observed.Add(reader.GetInt32(0));
+                    }
+                }
+            }
+        }
+        return observed;
+    }
+
     public async Task<bool> TryRecordApplicationAsync(string tenant, string patternId, int ticketId, CancellationToken cancellationToken) {
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         const string sql = """

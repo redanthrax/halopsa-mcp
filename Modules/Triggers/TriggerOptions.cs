@@ -13,7 +13,7 @@ using HaloPsaMcp.Modules.Workflow;
 
 namespace HaloPsaMcp.Modules.Triggers;
 
-/// <summary>Ticket-level filter conditions evaluated against a fresh HaloPSA ticket read.</summary>
+/// <summary>Ticket-level include and exclude filter conditions evaluated against a HaloPSA ticket.</summary>
 internal sealed record TriggerConditions {
     public IReadOnlySet<int>? TicketTypeIds { get; init; }
     public IReadOnlySet<string>? Teams { get; init; }
@@ -22,6 +22,13 @@ internal sealed record TriggerConditions {
     public IReadOnlySet<int>? PriorityIds { get; init; }
     public IReadOnlySet<string>? Categories { get; init; }
     public IReadOnlyList<string>? SummaryContains { get; init; }
+    public IReadOnlySet<int>? ExcludeTicketTypeIds { get; init; }
+    public IReadOnlySet<string>? ExcludeTeams { get; init; }
+    public IReadOnlySet<int>? ExcludeClientIds { get; init; }
+    public IReadOnlySet<int>? ExcludeStatusIds { get; init; }
+    public IReadOnlySet<int>? ExcludePriorityIds { get; init; }
+    public IReadOnlySet<string>? ExcludeCategories { get; init; }
+    public IReadOnlyList<string>? ExcludeSummaryContains { get; init; }
 
     internal bool HasAny =>
         TicketTypeIds is not null ||
@@ -30,39 +37,120 @@ internal sealed record TriggerConditions {
         StatusIds is not null ||
         PriorityIds is not null ||
         Categories is not null ||
-        SummaryContains is not null;
+        SummaryContains is not null ||
+        ExcludeTicketTypeIds is not null ||
+        ExcludeTeams is not null ||
+        ExcludeClientIds is not null ||
+        ExcludeStatusIds is not null ||
+        ExcludePriorityIds is not null ||
+        ExcludeCategories is not null ||
+        ExcludeSummaryContains is not null;
 
-    internal bool Matches(JsonElement ticket) =>
-        In(TicketTypeIds, HaloPsaJson.Int(ticket, "tickettype_id")) &&
-        In(ClientIds, HaloPsaJson.Int(ticket, "client_id")) &&
-        In(StatusIds, HaloPsaJson.Int(ticket, "status_id")) &&
-        In(PriorityIds, HaloPsaJson.Int(ticket, "priority_id")) &&
-        TeamMatches(HaloPsaJson.String(ticket, "team")) &&
-        CategoryMatches(ticket) &&
-        SummaryMatches(HaloPsaJson.String(ticket, "summary"));
+    internal bool Matches(JsonElement ticket) => DescribeMismatch(ticket) is null;
+
+    internal string? DescribeMismatch(JsonElement ticket) {
+        var ticketTypeId = HaloPsaJson.Int(ticket, "tickettype_id");
+        if (!In(TicketTypeIds, ticketTypeId)) {
+            return "ticket_type_id does not match ticket_type_ids";
+        }
+        if (Excluded(ExcludeTicketTypeIds, ticketTypeId)) {
+            return "excluded by exclude_ticket_type_ids";
+        }
+
+        var clientId = HaloPsaJson.Int(ticket, "client_id");
+        if (!In(ClientIds, clientId)) {
+            return "client_id does not match client_ids";
+        }
+        if (Excluded(ExcludeClientIds, clientId)) {
+            return "excluded by exclude_client_ids";
+        }
+
+        var statusId = HaloPsaJson.Int(ticket, "status_id");
+        if (!In(StatusIds, statusId)) {
+            return "status_id does not match status_ids";
+        }
+        if (Excluded(ExcludeStatusIds, statusId)) {
+            return "excluded by exclude_status_ids";
+        }
+
+        var priorityId = HaloPsaJson.Int(ticket, "priority_id");
+        if (!In(PriorityIds, priorityId)) {
+            return "priority_id does not match priority_ids";
+        }
+        if (Excluded(ExcludePriorityIds, priorityId)) {
+            return "excluded by exclude_priority_ids";
+        }
+
+        var team = HaloPsaJson.String(ticket, "team");
+        if (!TeamMatches(team)) {
+            return "team does not match teams";
+        }
+        if (TeamExcluded(team)) {
+            return "excluded by exclude_teams";
+        }
+
+        if (!CategoryMatches(ticket)) {
+            return "category does not match categories";
+        }
+        if (CategoryExcluded(ticket)) {
+            return "excluded by exclude_categories";
+        }
+
+        var summary = HaloPsaJson.String(ticket, "summary");
+        if (!SummaryMatches(summary)) {
+            return "summary does not match summary_contains";
+        }
+        if (SummaryExcluded(summary)) {
+            return "excluded by exclude_summary_contains";
+        }
+
+        return null;
+    }
 
     private bool TeamMatches(string? team) =>
         Teams is null || (team is not null && Teams.Contains(team.Trim()));
+
+    private bool TeamExcluded(string? team) =>
+        ExcludeTeams is not null && !string.IsNullOrWhiteSpace(team) && ExcludeTeams.Contains(team.Trim());
 
     private bool CategoryMatches(JsonElement ticket) {
         if (Categories is null) {
             return true;
         }
+        return TicketCategories(ticket).Any(c => Categories.Contains(c));
+    }
+
+    private bool CategoryExcluded(JsonElement ticket) =>
+        ExcludeCategories is not null && TicketCategories(ticket).Any(c => ExcludeCategories.Contains(c));
+
+    private static IEnumerable<string> TicketCategories(JsonElement ticket) {
         string?[] fields = [
             HaloPsaJson.String(ticket, "category_1"),
             HaloPsaJson.String(ticket, "category_2"),
             HaloPsaJson.String(ticket, "category_3"),
             HaloPsaJson.String(ticket, "category_4")
         ];
-        return fields.Any(c => !string.IsNullOrWhiteSpace(c) && Categories.Contains(c.Trim()));
+        foreach (var c in fields) {
+            if (!string.IsNullOrWhiteSpace(c)) {
+                yield return c.Trim();
+            }
+        }
     }
 
     private bool SummaryMatches(string? summary) =>
         SummaryContains is null ||
         (!string.IsNullOrEmpty(summary) && SummaryContains.Any(needle => summary.Contains(needle, StringComparison.OrdinalIgnoreCase)));
 
+    private bool SummaryExcluded(string? summary) =>
+        ExcludeSummaryContains is not null &&
+        !string.IsNullOrEmpty(summary) &&
+        ExcludeSummaryContains.Any(needle => summary.Contains(needle, StringComparison.OrdinalIgnoreCase));
+
     private static bool In(IReadOnlySet<int>? allowed, int? value) =>
         allowed is null || (value is { } v && allowed.Contains(v));
+
+    private static bool Excluded(IReadOnlySet<int>? blocked, int? value) =>
+        blocked is not null && value is { } v && blocked.Contains(v);
 }
 
 internal enum TriggerKind {
@@ -109,7 +197,9 @@ internal sealed partial record TriggerOptions {
     ];
 
     private static readonly string[] ConditionFields = [
-        "ticket_type_ids", "teams", "client_ids", "status_ids", "priority_ids", "categories", "summary_contains"
+        "ticket_type_ids", "teams", "client_ids", "status_ids", "priority_ids", "categories", "summary_contains",
+        "exclude_ticket_type_ids", "exclude_teams", "exclude_client_ids", "exclude_status_ids",
+        "exclude_priority_ids", "exclude_categories", "exclude_summary_contains"
     ];
 
     private static readonly Dictionary<string, int> EventsByName = CacheWebhookSetup.Events
@@ -392,7 +482,7 @@ internal sealed partial record TriggerOptions {
         return result;
     }
 
-    private static TriggerConditions ParseConditions(JsonElement item, string where, List<string> errors) {
+    internal static TriggerConditions ParseConditions(JsonElement item, string where, List<string> errors) {
         if (!item.TryGetProperty("conditions", out var c)) {
             return new TriggerConditions();
         }
@@ -410,7 +500,14 @@ internal sealed partial record TriggerOptions {
             PriorityIds = ParseIdSet(c, "priority_ids", where, errors),
             Teams = ParseTextSet(c, "teams", where, errors, StringComparer.OrdinalIgnoreCase),
             Categories = ParseTextSet(c, "categories", where, errors, StringComparer.OrdinalIgnoreCase),
-            SummaryContains = ParseTextList(c, "summary_contains", where, errors)
+            SummaryContains = ParseTextList(c, "summary_contains", where, errors),
+            ExcludeTicketTypeIds = ParseIdSet(c, "exclude_ticket_type_ids", where, errors),
+            ExcludeClientIds = ParseIdSet(c, "exclude_client_ids", where, errors),
+            ExcludeStatusIds = ParseIdSet(c, "exclude_status_ids", where, errors),
+            ExcludePriorityIds = ParseIdSet(c, "exclude_priority_ids", where, errors),
+            ExcludeTeams = ParseTextSet(c, "exclude_teams", where, errors, StringComparer.OrdinalIgnoreCase),
+            ExcludeCategories = ParseTextSet(c, "exclude_categories", where, errors, StringComparer.OrdinalIgnoreCase),
+            ExcludeSummaryContains = ParseTextList(c, "exclude_summary_contains", where, errors)
         };
     }
 

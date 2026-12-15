@@ -31,6 +31,8 @@ internal interface IPatternStore : IDisposable {
 
     Task<bool> TryRecordObservationAsync(string tenant, string kind, int ticketId, CancellationToken cancellationToken);
 
+    Task<HashSet<int>> GetObservedTicketIdsAsync(string tenant, string kind, IReadOnlyCollection<int> ticketIds, CancellationToken cancellationToken);
+
     Task<bool> TryRecordApplicationAsync(string tenant, string patternId, int ticketId, CancellationToken cancellationToken);
 
     Task<bool> TryConsumeDailyRunAsync(string tenant, DateOnly day, int max, CancellationToken cancellationToken);

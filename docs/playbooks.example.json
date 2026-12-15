@@ -9,6 +9,9 @@
       "min_count": 3,
       "default_action": "private_note",
       "scope": "tenant",
+      "conditions": {
+        "exclude_summary_contains": ["Alert", "Digest", "Invoice"]
+      },
       "extract_prompt": "Extract the underlying repeatable technical issue and the concrete steps that resolved it. Strip all customer names, people names, email addresses, ticket IDs, hostnames, IPs, and secrets. Skip one-off requests or tickets without a clear resolution."
     },
     {

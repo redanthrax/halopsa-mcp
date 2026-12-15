@@ -33,9 +33,11 @@ internal sealed record PatternApplyOutcome(
 
 internal sealed record PatternBackfillSummary(
     int Scanned,
+    int WouldAnalyze,
     int Created,
     int Incremented,
     int AlreadyObserved,
+    int FilteredOut,
     int Skipped,
     int Failed,
     bool DryRun,
@@ -101,9 +103,9 @@ internal sealed class PatternLearner(
         if (ticketId <= 0) {
             return new PatternLearnOutcome("skipped", Reason: "invalid ticket id");
         }
-        if (!force && kind.Conditions.HasAny && !kind.Conditions.Matches(ticket)) {
+        if (!force && kind.Conditions.HasAny && kind.Conditions.DescribeMismatch(ticket) is { } mismatch) {
             metrics.RecordSkipped();
-            return new PatternLearnOutcome("skipped", Reason: "ticket does not match kind conditions");
+            return new PatternLearnOutcome("skipped", Reason: $"ticket does not match kind conditions ({mismatch})");
         }
 
         if (!force) {
@@ -233,9 +235,24 @@ internal sealed class PatternLearner(
     }
 
     public async Task<PatternBackfillSummary> BackfillClosedTicketsAsync(
-        PatternKindConfig kind, int limit, int daysBack, int? clientId, string? team, bool dryRun, CancellationToken cancellationToken) {
+        PatternKindConfig kind,
+        int limit,
+        int daysBack,
+        int? clientId,
+        string? team,
+        bool dryRun,
+        CancellationToken cancellationToken,
+        TriggerConditions? extraFilter = null) {
         var tickets = await halo.ListClosedTicketsAsync(limit, daysBack, clientId, team, cancellationToken).ConfigureAwait(false);
-        int scanned = 0, created = 0, incremented = 0, alreadyObserved = 0, skipped = 0, failed = 0;
+        var candidateIds = tickets
+            .Select(row => HaloPsaJson.Int(row, "id") ?? 0)
+            .Where(id => id > 0)
+            .Distinct()
+            .ToList();
+        var observedIds = await store.GetObservedTicketIdsAsync(halo.Tenant, kind.Name, candidateIds, cancellationToken)
+            .ConfigureAwait(false);
+
+        int scanned = 0, wouldAnalyze = 0, created = 0, incremented = 0, alreadyObserved = 0, filteredOut = 0, skipped = 0, failed = 0;
         var results = new List<object>();
 
         foreach (var row in tickets) {
@@ -244,8 +261,34 @@ internal sealed class PatternLearner(
                 continue;
             }
             scanned++;
+            var summary = HaloPsaJson.String(row, "summary");
+            var ticketTypeId = HaloPsaJson.Int(row, "tickettype_id");
+            var category1 = HaloPsaJson.String(row, "category_1");
+            var rowTeam = HaloPsaJson.String(row, "team");
+
+            if (observedIds.Contains(id)) {
+                alreadyObserved++;
+                results.Add(dryRun
+                    ? (object)new { ticket_id = id, summary, ticket_type_id = ticketTypeId, category_1 = category1, team = rowTeam, status = "already_observed" }
+                    : new { ticket_id = id, outcome = "already_observed", reason = "ticket already observed for this kind" });
+                continue;
+            }
+
+            var filterReason =
+                (kind.Conditions.HasAny ? kind.Conditions.DescribeMismatch(row) : null)
+                ?? (extraFilter is { HasAny: true } ? extraFilter.DescribeMismatch(row) : null);
+            if (filterReason is not null) {
+                filteredOut++;
+                skipped++;
+                results.Add(dryRun
+                    ? (object)new { ticket_id = id, summary, ticket_type_id = ticketTypeId, category_1 = category1, team = rowTeam, status = "filtered_out", reason = filterReason }
+                    : new { ticket_id = id, summary, ticket_type_id = ticketTypeId, category_1 = category1, team = rowTeam, outcome = "filtered_out", reason = filterReason });
+                continue;
+            }
+
             if (dryRun) {
-                results.Add(new { ticket_id = id, summary = HaloPsaJson.String(row, "summary"), status = "would_analyze" });
+                wouldAnalyze++;
+                results.Add(new { ticket_id = id, summary, ticket_type_id = ticketTypeId, category_1 = category1, team = rowTeam, status = "would_analyze" });
                 continue;
             }
             try {
@@ -256,7 +299,7 @@ internal sealed class PatternLearner(
                     case "already_observed": alreadyObserved++; break;
                     case "capped":
                         results.Add(new { ticket_id = id, outcome = outcome.Outcome, reason = outcome.Reason });
-                        return new PatternBackfillSummary(scanned, created, incremented, alreadyObserved, skipped, failed, dryRun, results);
+                        return new PatternBackfillSummary(scanned, wouldAnalyze, created, incremented, alreadyObserved, filteredOut, skipped, failed, dryRun, results);
                     default: skipped++; break;
                 }
                 results.Add(new {
@@ -274,7 +317,7 @@ internal sealed class PatternLearner(
             }
         }
 
-        return new PatternBackfillSummary(scanned, created, incremented, alreadyObserved, skipped, failed, dryRun, results);
+        return new PatternBackfillSummary(scanned, wouldAnalyze, created, incremented, alreadyObserved, filteredOut, skipped, failed, dryRun, results);
     }
 
     private Task NotifyCatalogUpdatedAsync(CancellationToken cancellationToken) =>

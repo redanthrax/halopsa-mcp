@@ -1,9 +1,11 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.HaloPsa.Typed;
 using HaloPsaMcp.Modules.Patterns;
+using HaloPsaMcp.Modules.Triggers;
 using ModelContextProtocol.Server;
 
 namespace HaloPsaMcp.Modules.Mcp;
@@ -319,7 +321,7 @@ internal partial class HaloPsaMcpTools {
     }
 
     [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
-    [Description("Run on-demand AI Ticket Playbook learning on a single ticket_id or backfill recent closed HaloPSA tickets. Defaults to dry_run=true for backfill so you can preview which tickets would be analyzed before spending model tokens.")]
+    [Description("Run on-demand AI Ticket Playbook learning on a single ticket_id or backfill recent closed HaloPSA tickets. Defaults to dry_run=true for backfill, accurately reporting already_observed, filtered_out, and would_analyze tickets before spending model tokens. Supports include/exclude filters to skip alert, digest, or billing tickets.")]
     public static async Task<string> HalopsaPlaybooksLearn(
         PatternHub playbooks,
         [Description("Specific ticket ID to learn from (omit to backfill recent closed tickets)")] int? ticket_id = null,
@@ -328,6 +330,11 @@ internal partial class HaloPsaMcpTools {
         [Description("How many days back to search closed tickets during backfill (1-365, default 30)")] int days_back = 30,
         [Description("Optional client ID filter for backfill")] int? client_id = null,
         [Description("Optional team filter for backfill")] string? team = null,
+        [Description("Optional comma-separated ticket type IDs to include during backfill (e.g. '1,2')")] string? ticket_type_ids = null,
+        [Description("Optional comma-separated ticket type IDs to exclude during backfill (e.g. '5,12')")] string? exclude_ticket_type_ids = null,
+        [Description("Optional comma-separated team names to exclude during backfill")] string? exclude_teams = null,
+        [Description("Optional comma-separated categories to exclude during backfill")] string? exclude_categories = null,
+        [Description("Optional comma-separated case-insensitive summary/title substrings to exclude during backfill (e.g. 'Alert,Digest,Invoice')")] string? exclude_summary_contains = null,
         [Description("When true (default for backfill), previews closed tickets without calling the AI model. Ignored when ticket_id is set.")] bool dry_run = true,
         [Description("When true with ticket_id, re-analyzes even if the ticket was already observed (default false)")] bool force = false,
         CancellationToken cancellationToken = default) {
@@ -362,20 +369,69 @@ internal partial class HaloPsaMcpTools {
         }
         CheckOptionalPositive(client_id, "client_id");
 
+        var extraFilter = BuildBackfillFilter(
+            ticket_type_ids, exclude_ticket_type_ids, exclude_teams, exclude_categories, exclude_summary_contains);
+
         var summary = await playbooks.Learner.BackfillClosedTicketsAsync(
-            kindCfg, limit, days_back, client_id, Blank(team), dry_run, cancellationToken).ConfigureAwait(false);
+            kindCfg, limit, days_back, client_id, Blank(team), dry_run, cancellationToken, extraFilter).ConfigureAwait(false);
         return JsonSerializer.Serialize(new {
             mode = "backfill",
             kind = kindCfg.Name,
             dry_run = summary.DryRun,
             scanned = summary.Scanned,
+            would_analyze = summary.WouldAnalyze,
             created = summary.Created,
             incremented = summary.Incremented,
             already_observed = summary.AlreadyObserved,
+            filtered_out = summary.FilteredOut,
             skipped = summary.Skipped,
             failed = summary.Failed,
             results = summary.Results
         }, EventJsonOptions);
+    }
+
+    private static TriggerConditions? BuildBackfillFilter(
+        string? ticketTypeIds,
+        string? excludeTicketTypeIds,
+        string? excludeTeams,
+        string? excludeCategories,
+        string? excludeSummaryContains) {
+        var filter = new TriggerConditions {
+            TicketTypeIds = ParseCsvIds(ticketTypeIds, "ticket_type_ids"),
+            ExcludeTicketTypeIds = ParseCsvIds(excludeTicketTypeIds, "exclude_ticket_type_ids"),
+            ExcludeTeams = ParseCsvSet(excludeTeams),
+            ExcludeCategories = ParseCsvSet(excludeCategories),
+            ExcludeSummaryContains = ParseCsvList(excludeSummaryContains)
+        };
+        return filter.HasAny ? filter : null;
+    }
+
+    private static HashSet<int>? ParseCsvIds(string? raw, string parameterName) {
+        var parts = ParseCsvList(raw);
+        if (parts is null) {
+            return null;
+        }
+        var ids = new HashSet<int>();
+        foreach (var part in parts) {
+            if (!int.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) || id <= 0) {
+                throw new ToolInputException($"{parameterName} must be comma-separated positive integers");
+            }
+            ids.Add(id);
+        }
+        return ids;
+    }
+
+    private static HashSet<string>? ParseCsvSet(string? raw) =>
+        ParseCsvList(raw) is { } list ? new HashSet<string>(list, StringComparer.OrdinalIgnoreCase) : null;
+
+    private static List<string>? ParseCsvList(string? raw) {
+        if (string.IsNullOrWhiteSpace(raw)) {
+            return null;
+        }
+        var items = raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(s => s.Length > 0)
+            .ToList();
+        return items.Count > 0 ? items : null;
     }
 
     private const string NoPlaybookHint =

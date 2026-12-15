@@ -73,7 +73,79 @@ internal sealed record PatternCandidateQuery(
     string SearchText,
     int Limit,
     bool ReadyOnly,
-    int DefaultMinCount);
+    int DefaultMinCount,
+    bool RequireRelevance = true,
+    bool IncludeAllClients = false);
+
+internal static class PatternSearch {
+    private static readonly HashSet<string> StopWords = new(StringComparer.Ordinal) {
+        "the", "and", "for", "with", "from", "that", "this", "have", "has", "had",
+        "are", "was", "were", "been", "will", "can", "not", "but", "you", "your",
+        "our", "please", "hello", "thanks", "thank", "help", "need", "needs", "want",
+        "wants", "ticket", "tickets", "user", "users", "com", "net", "org", "www",
+        "http", "https", "nbsp", "amp", "quot", "into", "about", "they", "them",
+        "their", "there", "here", "when", "what", "which", "where", "who", "how",
+        "all", "any", "some", "more", "also", "just", "very", "should", "would",
+        "could", "only", "after", "before", "still", "being", "other", "over",
+        "such", "than", "then", "too", "out", "per", "via", "fwd", "ext"
+    };
+
+    /// <summary>
+    /// Extracts up to <paramref name="maxTokens"/> distinct lowercase ASCII alphanumeric tokens
+    /// (length &gt;= 3, HTML tags and filler stopwords stripped) safe for PostgreSQL <c>to_tsquery</c>.
+    /// </summary>
+    internal static string[] ExtractTokens(string? text, int maxTokens = 16) {
+        if (string.IsNullOrWhiteSpace(text)) {
+            return [];
+        }
+        var tokens = new List<string>(Math.Min(maxTokens, 16));
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var current = new StringBuilder(24);
+        var inTag = false;
+
+        void Flush() {
+            if (current.Length >= 3) {
+                var token = current.ToString();
+                if (!StopWords.Contains(token) && seen.Add(token)) {
+                    tokens.Add(token);
+                }
+            }
+            current.Clear();
+        }
+
+        foreach (var ch in text) {
+            if (ch == '<') {
+                Flush();
+                inTag = true;
+                continue;
+            }
+            if (ch == '>') {
+                inTag = false;
+                continue;
+            }
+            if (inTag) {
+                continue;
+            }
+            if (char.IsAsciiLetterOrDigit(ch)) {
+                if (current.Length < 40) {
+                    current.Append(char.ToLowerInvariant(ch));
+                }
+            } else {
+                Flush();
+                if (tokens.Count >= maxTokens) {
+                    break;
+                }
+            }
+        }
+        if (tokens.Count < maxTokens) {
+            Flush();
+        }
+        return [.. tokens];
+    }
+
+    internal static string? BuildOrTsQuery(IReadOnlyList<string> tokens) =>
+        tokens.Count == 0 ? null : string.Join(" | ", tokens);
+}
 
 internal static partial class PatternIds {
     internal const string Prefix = "pb_";

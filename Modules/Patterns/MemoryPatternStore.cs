@@ -58,14 +58,22 @@ internal sealed class MemoryPatternStore(TimeProvider clock) : IPatternStore {
     public Task<IReadOnlyList<PatternRecord>> SearchCandidatesAsync(string tenant, PatternCandidateQuery query, CancellationToken cancellationToken) {
         ArgumentNullException.ThrowIfNull(query);
         lock (_gate) {
-            var tokens = Tokenize(query.SearchText);
+            var tokens = PatternSearch.ExtractTokens(query.SearchText);
+            if (query.RequireRelevance && tokens.Length == 0 && string.IsNullOrWhiteSpace(query.Category1)) {
+                return Task.FromResult<IReadOnlyList<PatternRecord>>([]);
+            }
             IReadOnlyList<PatternRecord> rows = [.. Tenant(tenant).Patterns.Values
                 .Where(p => string.Equals(p.Kind, query.Kind, StringComparison.Ordinal))
                 .Where(p => p.Status != PatternStatus.Disabled)
                 .Where(p => !query.ReadyOnly || p.IsReadyToApply(query.DefaultMinCount))
-                .Where(p => p.ClientId is null || (query.ClientId is { } cid && p.ClientId == cid))
-                .Select(p => (Pattern: p, Score: Score(p, query, tokens)))
+                .Where(p => query.IncludeAllClients || p.ClientId is null || (query.ClientId is { } cid && p.ClientId == cid))
+                .Select(p => (Pattern: p, Lexical: LexicalHits(p, tokens), Score: Score(p, query, tokens)))
+                .Where(x => !query.RequireRelevance
+                    || (tokens.Length > 0 && x.Lexical > 0)
+                    || (tokens.Length == 0 && !string.IsNullOrEmpty(query.Category1)
+                        && string.Equals(x.Pattern.Category1, query.Category1, StringComparison.OrdinalIgnoreCase)))
                 .OrderByDescending(x => x.Score)
+                .ThenByDescending(x => x.Pattern.Status == PatternStatus.Pinned)
                 .ThenByDescending(x => x.Pattern.MatchCount)
                 .ThenByDescending(x => x.Pattern.UpdatedAt)
                 .Take(query.Limit)
@@ -205,7 +213,21 @@ internal sealed class MemoryPatternStore(TimeProvider clock) : IPatternStore {
         (p.Category1?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
         p.Tags.Any(t => t.Contains(query, StringComparison.OrdinalIgnoreCase));
 
-    private static int Score(PatternRecord p, PatternCandidateQuery query, HashSet<string> tokens) {
+    private static int LexicalHits(PatternRecord p, string[] tokens) {
+        if (tokens.Length == 0) {
+            return 0;
+        }
+        var docTokens = PatternSearch.ExtractTokens(
+            $"{p.Title} {p.ProblemSummary} {p.Category1} {p.Fingerprint} {string.Join(' ', p.Tags)}",
+            maxTokens: 256);
+        if (docTokens.Length == 0) {
+            return 0;
+        }
+        var set = new HashSet<string>(docTokens, StringComparer.Ordinal);
+        return tokens.Count(tok => set.Contains(tok) || docTokens.Any(d => d.StartsWith(tok, StringComparison.Ordinal) || tok.StartsWith(d, StringComparison.Ordinal)));
+    }
+
+    private static int Score(PatternRecord p, PatternCandidateQuery query, string[] tokens) {
         var score = 0;
         if (!string.IsNullOrEmpty(query.Category1) && string.Equals(p.Category1, query.Category1, StringComparison.OrdinalIgnoreCase)) {
             score += 4;
@@ -219,16 +241,7 @@ internal sealed class MemoryPatternStore(TimeProvider clock) : IPatternStore {
         if (query.ClientId is { } cid && p.ClientId == cid) {
             score += 3;
         }
-        if (tokens.Count > 0) {
-            var haystack = $"{p.Title} {p.ProblemSummary} {p.Guidance} {string.Join(' ', p.Tags)}".ToLowerInvariant();
-            score += tokens.Count(tok => haystack.Contains(tok, StringComparison.Ordinal));
-        }
+        score += LexicalHits(p, tokens) * 5;
         return score;
     }
-
-    private static HashSet<string> Tokenize(string text) =>
-        [.. (text ?? "")
-            .Split([' ', '\t', '\r', '\n', ',', '.', ';', ':', '/', '\\', '-', '_', '(', ')', '[', ']'], StringSplitOptions.RemoveEmptyEntries)
-            .Select(w => w.Trim().ToLowerInvariant())
-            .Where(w => w.Length >= 3)];
 }

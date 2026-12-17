@@ -82,6 +82,9 @@ internal static class McpServerSetup {
             try {
                 using var cacheObservation = HaloPsaCacheObservation.Begin();
                 var result = await next(context, deadline.Token).ConfigureAwait(false);
+                if (context.MatchedPrimitive is McpServerTool executed) {
+                    McpToolRisk.Annotate(result, executed.ProtocolTool, request.Arguments);
+                }
                 HaloPsaCacheObservation.AppendNotice(result, cacheObservation.OldestHit, DateTimeOffset.UtcNow);
                 McpToolLimits.LimitText(result);
                 var status = result.IsError == true ? "error" : "ok";

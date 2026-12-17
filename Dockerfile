@@ -1,7 +1,7 @@
 # Build stage
 # Pin the SDK image so dotnet publish resolves reliably in CI. global.json requests
 # 11.0.100 with rollForward=latestFeature, which this tag satisfies.
-FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d AS builder
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:2a660309f71c98a08ed4f643fa97af262918c1ceb692121c05b08ad9b5e36e01 AS builder
 
 WORKDIR /app
 

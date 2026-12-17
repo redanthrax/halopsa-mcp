@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. Version numbers match [GitHub Releases](https://github.com/redanthrax/halopsa-mcp/releases) and Docker Hub semver tags (`redanthrax/halopsa-mcp:<version>`).
 
+## [Unreleased]
+
+### Added
+- **Risk metadata on every tool result:** each `tools/call` result now carries `_meta["halopsa/risk"]` with `tier` (`read`, `write`, `side-effect`, `destructive`, …), `read_only` and `destructive`. Typed tools take the tier from their annotations and report `side-effect` when `send_email` or `email_to` asks HaloPSA to send email; `halopsa_api_get` and `halopsa_api_invoke` report the tier of the operation they ran or previewed.
+
 ## [2.2.5] - 2026-12-15
 
 ### Fixed

@@ -12,6 +12,7 @@ All notable changes to this project are documented here. Version numbers match [
 
 ### Security
 - **Runtime image:** the Alpine runtime stage is rebuilt without the build cache, so `apk upgrade` always applies current security fixes; this picks up busybox 1.37.0-r35 (CVE-2026-38754).
+- **arm64 image:** Alpine has not yet published the busybox fix for aarch64, so the arm64 image still ships 1.37.0-r32. The image scan ignores CVE-2026-38754 until 2027-01-17 (`.trivyignore`); the server never runs a shell.
 
 ## [2.2.5] - 2026-12-15
 

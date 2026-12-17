@@ -52,6 +52,8 @@ jobs:
           load: true
           tags: halopsa-mcp:release-scan
           cache-from: type=gha
+          # Rebuild the runtime stage so apk upgrade picks up Alpine security fixes.
+          no-cache-filters: runtime
           cache-to: type=gha,mode=max
 
       - name: Build arm64 image for scan
@@ -63,6 +65,8 @@ jobs:
           load: true
           tags: halopsa-mcp:release-scan-arm64
           cache-from: type=gha
+          # Rebuild the runtime stage so apk upgrade picks up Alpine security fixes.
+          no-cache-filters: runtime
           cache-to: type=gha,mode=max
 
       - name: Trivy image scan
@@ -163,6 +167,8 @@ jobs:
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
           cache-from: type=gha
+          # Rebuild the runtime stage so apk upgrade picks up Alpine security fixes.
+          no-cache-filters: runtime
           cache-to: type=gha,mode=max
           provenance: mode=max
           sbom: true

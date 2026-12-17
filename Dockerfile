@@ -21,7 +21,7 @@ RUN v="$VERSION"; case "$v" in [0-9]*.[0-9]*.[0-9]*) ;; *) v=0.0.0-dev ;; esac; 
 
 # Runtime stage — alpine cuts ~100 MB vs the default debian image.
 # For .NET 11 Alpine, MCR publishes the rolling major.minor tag.
-FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine@sha256:2ed709f1f77e0d3fd033bbf28d8b183ad636e0fe7aae11eb6a58c78b5d5ea11c
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine@sha256:2ed709f1f77e0d3fd033bbf28d8b183ad636e0fe7aae11eb6a58c78b5d5ea11c AS runtime
 
 # Apply Alpine security updates (base image may lag behind apk index).
 RUN apk upgrade --no-cache && apk add --no-cache tzdata

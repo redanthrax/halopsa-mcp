@@ -100,6 +100,8 @@ jobs:
           load: true
           tags: halopsa-mcp:ci-scan
           cache-from: type=gha
+          # Rebuild the runtime stage so apk upgrade picks up Alpine security fixes.
+          no-cache-filters: runtime
           cache-to: type=gha,mode=max
 
       - name: Container smoke test

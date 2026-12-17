@@ -65,7 +65,7 @@ internal static class WorkflowStoreContract {
     internal static async Task Marks_runs_and_caps_the_day(IWorkflowStore store) {
         Assert.True(await store.TryStartRunAsync(Tenant, "ev_9", CancellationToken.None));
         Assert.False(await store.TryStartRunAsync(Tenant, "ev_9", CancellationToken.None));
-        var day = new DateOnly(2026, 12, 9);
+        var day = DateOnly.FromDateTime(DateTime.UtcNow);
         Assert.True(await store.TryConsumeDailyRunAsync(Tenant, day, 2, CancellationToken.None));
         Assert.True(await store.TryConsumeDailyRunAsync(Tenant, day, 2, CancellationToken.None));
         Assert.False(await store.TryConsumeDailyRunAsync(Tenant, day, 2, CancellationToken.None));

@@ -4,9 +4,9 @@
     "net11.0": {
       "Anthropic": {
         "type": "Direct",
-        "requested": "[13.19.0, )",
-        "resolved": "13.19.0",
-        "contentHash": "/Z8vCQgRvFLY27xLfyL+usKnj8JGjFsbtNWngPWxobdb5atsoKS+AdDM1KOOlh1+ef9KQledunac7vpnipFo3g==",
+        "requested": "[13.22.0, )",
+        "resolved": "13.22.0",
+        "contentHash": "OhWT/HokfULoUgDJF2tcilp97+xW1Nw3mUy/lxLPE7hN7HxwW9EBTZlv79k79bI8uPfzcQza3Ku/himl8tnukw==",
         "dependencies": {
           "Microsoft.Extensions.AI.Abstractions": "10.5.1"
         }
@@ -103,26 +103,26 @@
       },
       "StackExchange.Redis": {
         "type": "Direct",
-        "requested": "[3.5.0, )",
-        "resolved": "3.5.0",
-        "contentHash": "PGforovh/NLV4ibZfnNzZpQJc/0il3zgnZGqjhdutpHEobFUvJm5ZnpX8NMyLxFHrNSPIhVmw3qudPdY90fUvQ==",
+        "requested": "[3.5.15, )",
+        "resolved": "3.5.15",
+        "contentHash": "dRvdRzZdmojYFh8rz/A565W+M1UPlLXnmqTW9rmS9ud/Fh3lqzZpydnFZS3Gnod8Af6sOTRhcPyfrN3jxDsN8w==",
         "dependencies": {
-          "RESPite": "3.5.0",
-          "System.IO.Hashing": "10.0.13"
+          "RESPite": "3.5.15",
+          "System.IO.Hashing": "10.0.16"
         }
       },
       "WolverineFx": {
         "type": "Direct",
-        "requested": "[7.0.2, )",
-        "resolved": "7.0.2",
-        "contentHash": "2jN8ztRJLkoLjO+Er3//Hav8050bHkatT3fp+08ZiC1eLIWrcXEHfU9K+Sqi5zIzkL4fLzHpYFgddmuBtFTxWg==",
+        "requested": "[7.2.0, )",
+        "resolved": "7.2.0",
+        "contentHash": "VjIs6fCdJA4vNdrgo+0fV/E0Xi5t+UnTYu7OTVcMmocKGYDVtUkTK5GZmZw6dsKjl8WjJD2KfUCLUSbztKv/FQ==",
         "dependencies": {
           "Cronos": "0.11.0",
-          "JasperFx": "3.24.1",
-          "JasperFx.Events": "3.24.1",
-          "JasperFx.SourceGenerator": "3.24.1",
+          "JasperFx": "3.30.0",
+          "JasperFx.Events": "3.30.0",
+          "JasperFx.SourceGenerator": "3.30.0",
           "NewId": "4.0.1",
-          "WolverineFx.Analyzers": "7.0.2"
+          "WolverineFx.Analyzers": "7.2.0"
         }
       },
       "Cronos": {
@@ -142,29 +142,28 @@
       },
       "JasperFx": {
         "type": "Transitive",
-        "resolved": "3.24.1",
-        "contentHash": "unLcnqfoYTZfQvAsriZxLIZnvbX8X0huNNWDK8vUJwDAB3OdEtxVqaPeL4QxdOtwH/WSNNjzPRUrseayVz0YjQ==",
+        "resolved": "3.30.0",
+        "contentHash": "B4TAhoR0862ZrWAtt8GzSJ8CyPCHCY7jTQp8lM/y10MunSnT93PANgd3ATec9CVI82+6e853Hfylew0QH+qpOQ==",
         "dependencies": {
           "FastExpressionCompiler": "6.0.0",
           "ImTools": "4.0.0",
           "Microsoft.Bcl.TimeProvider": "11.0.0",
           "Polly.Core": "8.6.5",
-          "Spectre.Console": "0.55.0",
-          "System.Linq.Dynamic.Core": "1.7.4"
+          "Spectre.Console": "0.55.0"
         }
       },
       "JasperFx.Events": {
         "type": "Transitive",
-        "resolved": "3.24.1",
-        "contentHash": "RkWHOpqk0BSF1qgxqRtp4qPyJFabLKOBNKcJGvUZZY583fw01HCkRYQlUZ+MLcxjilWC9+iT3L6gvEV6aGc0Iw==",
+        "resolved": "3.30.0",
+        "contentHash": "63phSeWKS8hQvI/7iL5qChUA7eP2vUKhQuPf0Yuad+w4E6mWkLiryOlZYhLSWWxcB92smOGTfucTJPPQDzBWcQ==",
         "dependencies": {
-          "JasperFx": "3.24.1"
+          "JasperFx": "3.30.0"
         }
       },
       "JasperFx.SourceGenerator": {
         "type": "Transitive",
-        "resolved": "3.24.1",
-        "contentHash": "7SQHRtvxrXK/AKU4qfbR7wJmaq2jiGsRvG2r/IXg8/Zan3Sxmkxx6MAsBR1UufhtBR2iJsJnSZExQB8NWdWd3g=="
+        "resolved": "3.30.0",
+        "contentHash": "asVr2400AIxd1JEDxU37NoFNdoJcBB0Oh/OfzduooY7sEPeoa3rc8zvJV3f/Os0jbqx3RnE32IffnVa6UYbqxw=="
       },
       "Microsoft.Bcl.TimeProvider": {
         "type": "Transitive",
@@ -201,8 +200,8 @@
       },
       "RESPite": {
         "type": "Transitive",
-        "resolved": "3.5.0",
-        "contentHash": "HQmC+mk4ZAPUSyHMDQzdS4unUFrTc4QyR8DV7j7AaXlJIWFgSvv9UErzuvKOtchWTRV1eWfrSMLanUk8SyNUaQ=="
+        "resolved": "3.5.15",
+        "contentHash": "1Yn5NF4s+UH3VAqIHCarCxgKFmyFxFMlgKHCFCH+5ekpnQ97Von1RVG2PNeznmefD+mTMwG9keIc+bwl/XeEEw=="
       },
       "Serilog": {
         "type": "Transitive",
@@ -279,18 +278,13 @@
       },
       "System.IO.Hashing": {
         "type": "Transitive",
-        "resolved": "10.0.13",
-        "contentHash": "ZlcywyQ7FJmgOV2nctdfOEPGS0kRK8T2CdOoPr6F4HPYpmjSo6GQfj3yTyOzNO6B+2U84/JKSPkJJMWqLmVsMw=="
-      },
-      "System.Linq.Dynamic.Core": {
-        "type": "Transitive",
-        "resolved": "1.7.4",
-        "contentHash": "2VJGKUdPjA59aqv/ehvBS+oVoFQqqsiVZlbcyDmuwypgy96Ss1/b8U13Yufk0TXtzveMWAPQAfnZzH+bs1r7Vw=="
+        "resolved": "10.0.16",
+        "contentHash": "bu1jJucgnXHL1SYdQhNoIc996eWpeq8VibqDpXvd2k31/jpSpBCJHk+ABh78tI0OuUcPtMv0ZX9apZS0h70P8w=="
       },
       "WolverineFx.Analyzers": {
         "type": "Transitive",
-        "resolved": "7.0.2",
-        "contentHash": "oTvK1Q2uLwRkl094mJmm/TNq/k6HBnBfCbJZ9B49lJb/T2qvP2U+5PTBCugDDvQlsIHXGUk0lgFdh2i1Xs7BSg=="
+        "resolved": "7.2.0",
+        "contentHash": "VTWqTfwp49nY1K0aqXwVXN/oook1HQUBcQ4T9+GTwOAx+1KOD3pVwzQuvJriQ3hYFyMNgZBaopwWg3tkaACrag=="
       }
     }
   }

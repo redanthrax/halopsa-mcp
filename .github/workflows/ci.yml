@@ -123,6 +123,7 @@ jobs:
           severity: CRITICAL,HIGH
           exit-code: '1'
           ignore-unfixed: true
+          trivyignores: .trivyignore
           vuln-type: 'os,library'
           format: table
           output: trivy-results.txt

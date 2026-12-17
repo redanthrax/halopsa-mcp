@@ -1,0 +1,2 @@
+# busybox DoS in the shell; Alpine 3.24 has the fix on x86_64 but not yet on aarch64, and the server never runs a shell.
+CVE-2026-38754 exp:2027-01-17

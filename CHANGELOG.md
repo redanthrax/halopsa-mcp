@@ -2,10 +2,16 @@
 
 All notable changes to this project are documented here. Version numbers match [GitHub Releases](https://github.com/redanthrax/halopsa-mcp/releases) and Docker Hub semver tags (`redanthrax/halopsa-mcp:<version>`).
 
-## [Unreleased]
+## [2.3.0] - 2026-12-17
 
 ### Added
 - **Risk metadata on every tool result:** each `tools/call` result, including errors and refused calls, now carries `_meta["halopsa/risk"]` with `tier` (`read`, `read-sensitive`, `write`, `side-effect`, `admin`, `destructive`), `read_only` and `destructive` (the tool's annotations), `changes` (`halopsa`, `server` for this server's own state, or `external`) on anything that is not a read, and `preview: true` when the call only previewed its change (`halopsa_setup_cache_webhook` without `confirm`, `halopsa_trigger_fire` and `halopsa_playbooks_learn` dry runs, `halopsa_api_invoke` dry runs). Each tool's tier is set explicitly: `halopsa_query` is `read-sensitive`, `halopsa_setup_cache_webhook` is `admin`, `halopsa_trigger_fire` is `side-effect`, and HaloPSA writes become `side-effect` when `send_email` or `email_to` asks HaloPSA to send email; `halopsa_api_get` and `halopsa_api_invoke` report the tier of the operation they ran or previewed.
+
+### Changed
+- **Dependencies:** Anthropic 13.22.0, StackExchange.Redis 3.5.15 and WolverineFx 7.2.0 (Wolverine handler code regenerated); updated .NET SDK build image.
+
+### Security
+- **Runtime image:** the Alpine runtime stage is rebuilt without the build cache, so `apk upgrade` always applies current security fixes; this picks up busybox 1.37.0-r35 (CVE-2026-38754).
 
 ## [2.2.5] - 2026-12-15
 

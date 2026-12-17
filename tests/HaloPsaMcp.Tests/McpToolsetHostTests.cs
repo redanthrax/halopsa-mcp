@@ -186,6 +186,19 @@ public sealed class McpToolsetHostTests : IAsyncLifetime {
         Assert.False(writeRisk.GetProperty("destructive").GetBoolean());
     }
 
+    [Fact]
+    public async Task Refused_calls_still_carry_risk_metadata() {
+        await StartAsync(("HALOPSA_READ_ONLY", "true"));
+
+        var refused = await McpAsync("tools/call", "halopsa_add_action", new { ticket_id = 5, outcome_id = 3, note = "x", send_email = true });
+        var invalid = await McpAsync("tools/call", "halopsa_get_ticket", new { id = "abc" });
+
+        Assert.True(refused.GetProperty("isError").GetBoolean());
+        Assert.Equal("side-effect", refused.GetProperty("_meta").GetProperty("halopsa/risk").GetProperty("tier").GetString());
+        Assert.True(invalid.GetProperty("isError").GetBoolean());
+        Assert.Equal("read", invalid.GetProperty("_meta").GetProperty("halopsa/risk").GetProperty("tier").GetString());
+    }
+
     [Theory]
     [InlineData("halopsa_get_ticket", "{}", "Invalid request: id is required.")]
     [InlineData("halopsa_get_ticket", """{"id":"abc"}""", "Invalid request: id must be an integer.")]

@@ -43,6 +43,15 @@ internal static class McpServerSetup {
 
     private static McpRequestFilter<CallToolRequestParams, CallToolResult> ToolAuditFilter =>
         next => async (context, cancellationToken) => {
+            var result = await ToolAuditCore(next)(context, cancellationToken).ConfigureAwait(false);
+            if (context.MatchedPrimitive is McpServerTool tool && result.Meta?.ContainsKey(McpToolRisk.MetaKey) != true) {
+                McpToolRisk.Annotate(result, tool.ProtocolTool, context.Params?.Arguments);
+            }
+            return result;
+        };
+
+    private static McpRequestFilter<CallToolRequestParams, CallToolResult> ToolAuditCore =>
+        next => async (context, cancellationToken) => {
             var request = context.Params!;
             var tool = request.Name ?? "unknown";
             var services = context.Services ?? context.Server.Services

@@ -181,6 +181,7 @@ public sealed class McpToolsetHostTests : IAsyncLifetime {
         Assert.True(readRisk.GetProperty("read_only").GetBoolean());
         var writeRisk = write.GetProperty("_meta").GetProperty("halopsa/risk");
         Assert.Equal("side-effect", writeRisk.GetProperty("tier").GetString());
+        Assert.Equal("halopsa", writeRisk.GetProperty("changes").GetString());
         Assert.False(writeRisk.GetProperty("read_only").GetBoolean());
         Assert.False(writeRisk.GetProperty("destructive").GetBoolean());
     }

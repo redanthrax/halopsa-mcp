@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using HaloPsaMcp.Modules.Common.Security;
 using HaloPsaMcp.Modules.HaloPsa.Commands.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Handlers.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Models;
@@ -142,8 +143,10 @@ internal sealed class WorkflowExecutor(
 }
 
 internal sealed record ApprovalReply(int ActionId, int AgentId, bool Approve, string Code, string? Reason) {
-    /// <summary>Set when the note was written through an API application that doesn't count as a person.</summary>
-    public string? Application { get; init; }
+    /// <summary>Why an approval note doesn't count as a person's, when it doesn't.</summary>
+    public string? Ignored { get; init; }
+
+    public DateTimeOffset? Created { get; init; }
 }
 
 internal sealed partial class WorkflowApprovals(
@@ -164,10 +167,13 @@ internal sealed partial class WorkflowApprovals(
             .OfType<ApprovalReply>()
             .OrderBy(r => r.ActionId)
             .ToList();
-        foreach (var ignored in all.Where(r => r.Application is not null && pending.Any(p => p.Code == r.Code))) {
-            logger.WorkflowApprovalNoteIgnored(ignored.Code, ignored.ActionId, LogNames.Approver(ignored.Application!));
+        all = [.. all.Select(r => r.Ignored is null && pending.Any(p => p.Code == r.Code && WrittenBefore(r, p))
+            ? r with { Ignored = "written before the proposal" }
+            : r)];
+        foreach (var ignored in all.Where(r => r.Ignored is not null && pending.Any(p => p.Code == r.Code))) {
+            logger.WorkflowApprovalNoteIgnored(ignored.Code, ignored.ActionId, LogValue.Clean(ignored.Ignored));
         }
-        var replies = all.Where(r => r.Application is null).ToList();
+        var replies = all.Where(r => r.Ignored is null).ToList();
         var answered = pending
             .Select(p => (Proposal: p, Reply: replies.FirstOrDefault(r => r.Code == p.Code && p.NoteActionId is { } note && r.ActionId > note)))
             .Where(x => x.Reply is not null)
@@ -199,15 +205,41 @@ internal sealed partial class WorkflowApprovals(
                 m.Groups["code"].Value.ToUpperInvariant(),
                 m.Groups["reason"].Success && m.Groups["reason"].Value.Trim().Length > 0 ? m.Groups["reason"].Value.Trim() : null))
             .FirstOrDefault();
-        return reply is { Approve: true } && HaloPsaJson.String(action, "actionby_application_id") is { Length: > 0 } application
-            && !options.ApprovalApplications.Contains(application)
-            ? reply with { Application = application }
-            : reply;
+        if (reply is not { Approve: true }) {
+            return reply;
+        }
+        if (HaloPsaJson.String(action, "actionby_application_id") is { Length: > 0 } application && !options.ApprovalApplications.Contains(application)) {
+            return reply with { Ignored = "written through the API application " + application };
+        }
+        var created = HaloTime(action, "actiondatecreated") ?? HaloTime(action, "datetime");
+        var updated = HaloTime(action, "last_updated");
+        if (updated is { } u && (created is not { } c || u - c > EditTolerance)) {
+            return reply with { Ignored = "edited after it was written" };
+        }
+        return reply with { Created = created };
     }
+
+    private static readonly TimeSpan EditTolerance = TimeSpan.FromMinutes(1);
+
+    // HaloPSA's clock can differ from this server's.
+    private static readonly TimeSpan ClockSkew = TimeSpan.FromMinutes(5);
+
+    private static bool WrittenBefore(ApprovalReply reply, WorkflowProposal proposal) =>
+        reply.Created is { } created && created < proposal.CreatedAt - ClockSkew;
+
+    private static DateTimeOffset? HaloTime(JsonElement action, string name) =>
+        HaloPsaJson.String(action, name) is { Length: > 0 } text
+        && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var value)
+            ? value
+            : null;
 
     private bool Approves(int agent) => options.Approvers.Count == 0 || options.Approvers.Contains(agent);
 
     [GeneratedRegex("^(?:(?<verb>approve)\\s+(?<code>WF-[A-HJ-NP-Z2-9]{6})\\.?|(?<verb>reject)\\s+(?<code>WF-[A-HJ-NP-Z2-9]{6})(?:\\s+(?<reason>.{1,300}))?)$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CommandPattern();
+
+    /// <summary>True when the note text holds a line the approvals handler would act on.</summary>
+    internal static bool HasCommand(string? noteText) =>
+        noteText is { Length: > 0 } && WorkflowNotes.Text(noteText).Split('\n').Any(line => CommandPattern().IsMatch(line.Trim()));
 }

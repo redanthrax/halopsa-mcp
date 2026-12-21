@@ -314,6 +314,59 @@ public sealed class WorkflowApprovalTests {
         Assert.Equal(ProposalStatus.Executed, (await kit.Store.GetAsync(WorkflowKit.Tenant, proposal.Id, CancellationToken.None))!.Status);
     }
 
+    private static string HaloTime(DateTimeOffset value) =>
+        value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.ff", System.Globalization.CultureInfo.InvariantCulture);
+
+    [Fact]
+    public async Task An_approval_note_edited_after_it_was_written_is_ignored() {
+        using var kit = WorkflowKit.Create();
+        var proposal = await kit.ProposeAsync(42);
+        var note = kit.Halo.AddAction(42, 12, "approve " + proposal.Code, application: WorkflowOptions.AgentWebApplication);
+        note["datetime"] = HaloTime(proposal.CreatedAt.AddMinutes(1));
+        note["actiondatecreated"] = HaloTime(proposal.CreatedAt.AddMinutes(1));
+        note["last_updated"] = HaloTime(proposal.CreatedAt.AddHours(2));
+
+        await kit.Approvals.HandleTicketAsync(42, CancellationToken.None);
+
+        Assert.Equal(ProposalStatus.Pending, (await kit.Store.GetAsync(WorkflowKit.Tenant, proposal.Id, CancellationToken.None))!.Status);
+        Assert.Contains(kit.Logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("edited", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_approval_note_written_before_the_proposal_is_ignored() {
+        using var kit = WorkflowKit.Create();
+        var proposal = await kit.ProposeAsync(42);
+        var note = kit.Halo.AddAction(42, 12, "approve " + proposal.Code, application: WorkflowOptions.AgentWebApplication);
+        note["actiondatecreated"] = HaloTime(proposal.CreatedAt.AddHours(-1));
+
+        await kit.Approvals.HandleTicketAsync(42, CancellationToken.None);
+
+        Assert.Equal(ProposalStatus.Pending, (await kit.Store.GetAsync(WorkflowKit.Tenant, proposal.Id, CancellationToken.None))!.Status);
+        Assert.Contains(kit.Logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("before the proposal", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_approval_note_typed_after_the_proposal_and_never_edited_applies() {
+        using var kit = WorkflowKit.Create();
+        var proposal = await kit.ProposeAsync(42);
+        var note = kit.Halo.AddAction(42, 12, "approve " + proposal.Code, application: WorkflowOptions.AgentWebApplication);
+        note["datetime"] = HaloTime(proposal.CreatedAt.AddMinutes(3));
+        note["actiondatecreated"] = HaloTime(proposal.CreatedAt.AddMinutes(3));
+        note["last_updated"] = HaloTime(proposal.CreatedAt.AddMinutes(3).AddSeconds(2));
+
+        await kit.Approvals.HandleTicketAsync(42, CancellationToken.None);
+
+        Assert.Equal(ProposalStatus.Executed, (await kit.Store.GetAsync(WorkflowKit.Tenant, proposal.Id, CancellationToken.None))!.Status);
+    }
+
+    [Theory]
+    [InlineData("approve WF-ABC234", true)]
+    [InlineData("<p>Checked it.</p><p>reject WF-ABC234 wrong team</p>", true)]
+    [InlineData("Will approve WF-ABC234 after lunch", false)]
+    [InlineData("Called the user back.", false)]
+    public void HasCommand_uses_the_approvals_handlers_own_parsing(string note, bool expected) =>
+        Assert.Equal(expected, WorkflowApprovals.HasCommand(note));
+
     [Fact]
     public async Task Configured_applications_count_as_a_person_and_the_approver_allowlist_still_applies() {
         using var kit = WorkflowKit.Create(WorkflowKit.DefaultOptions(WorkflowKit.Rule()) with {

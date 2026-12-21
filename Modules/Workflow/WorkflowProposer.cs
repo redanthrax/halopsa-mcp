@@ -221,8 +221,10 @@ internal static partial class WorkflowNotes {
         return HaloPsaJson.Rows(data);
     }
 
-    internal static string Text(JsonElement action) {
-        var raw = HaloPsaJson.String(action, "note") ?? HaloPsaJson.String(action, "note_html") ?? "";
+    internal static string Text(JsonElement action) =>
+        Text(HaloPsaJson.String(action, "note") ?? HaloPsaJson.String(action, "note_html") ?? "");
+
+    internal static string Text(string raw) {
         var lines = HtmlBreaks().Replace(raw, "\n");
         return WebUtility.HtmlDecode(HtmlTags().Replace(lines, ""));
     }

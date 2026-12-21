@@ -268,6 +268,6 @@ internal static partial class WorkflowLog {
     public static partial void WorkflowAgentLookupFailed(this ILogger logger, int status);
 
     [LoggerMessage(EventId = 1717, Level = LogLevel.Warning,
-        Message = "Workflow approval note ignored: it was written through an API application, not by a person in HaloPSA | code={Code} action={ActionId} application={Application}")]
-    public static partial void WorkflowApprovalNoteIgnored(this ILogger logger, string code, int actionId, string application);
+        Message = "Workflow approval note ignored: it doesn't show a person approving in HaloPSA | code={Code} action={ActionId} reason={Reason}")]
+    public static partial void WorkflowApprovalNoteIgnored(this ILogger logger, string code, int actionId, string reason);
 }

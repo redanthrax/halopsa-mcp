@@ -9,6 +9,7 @@ using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.HaloPsa.Typed;
 using HaloPsaMcp.Modules.Patterns;
+using HaloPsaMcp.Modules.Workflow;
 using ModelContextProtocol.Server;
 using Wolverine;
 
@@ -154,7 +155,7 @@ internal partial class HaloPsaMcpTools {
 
     [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaAddActionDescription)]
-    public static Task<string> HalopsaAddAction(
+    public static async Task<string> HalopsaAddAction(
         AppConfig appConfig,
         IMessageBus bus,
         AttachmentOptions attachmentOptions,
@@ -175,10 +176,13 @@ internal partial class HaloPsaMcpTools {
         [Description("Action category 3 as text (new_category3)")] string? category_3 = null,
         [Description("Action category 4 as text (new_category4)")] string? category_4 = null,
         [Description("Other action fields as a JSON object, e.g. {\"chargerate\":3}; names are checked against HaloPSA's Actions schema")] JsonElement? fields = null,
+        McpServer? server = null,
         CancellationToken cancellationToken = default) {
+        await ApprovalCommandGuard.EnsureAllowedAsync(
+            WorkflowApprovals.HasCommand(note) || ApprovalCommandGuard.HasCommand(fields), server, cancellationToken).ConfigureAwait(false);
         var files = Uploads(attachments, attachmentOptions);
         var actionFields = ActionFieldInput.Parse(fields, [category_1, category_2, category_3, category_4], catalogs.Catalog, overlay.SideEffectBodyFlags);
-        return InvokeAsync<AddActionResult>(bus, appConfig,
+        return await InvokeAsync<AddActionResult>(bus, appConfig,
             new AddActionCommand(
                 TicketId: ticket_id,
                 OutcomeId: outcome_id,
@@ -195,7 +199,7 @@ internal partial class HaloPsaMcpTools {
                     ? await BuildTextPlaybookHintAsync(playbooks, note, cancellationToken).ConfigureAwait(false)
                     : null;
                 return FormatAddActionResponse(r, ticket_id, hint);
-            }, cancellationToken);
+            }, cancellationToken).ConfigureAwait(false);
     }
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]

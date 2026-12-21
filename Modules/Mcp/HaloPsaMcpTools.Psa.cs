@@ -467,6 +467,13 @@ internal partial class HaloPsaMcpTools {
         var first = HaloPsaJson.First(saved) ?? saved;
         var node = JsonSerializer.SerializeToNode(first);
         ApiRedactor.Redact(node);
+        if (node is JsonObject record) {
+            foreach (var (name, value) in record.ToList()) {
+                if (value is JsonObject linked && linked["id"] is { } id && (linked["summary"] ?? linked["name"]) is { } label) {
+                    record[name] = new JsonObject { ["id"] = id.DeepClone(), [linked.ContainsKey("summary") ? "summary" : "name"] = label.DeepClone() };
+                }
+            }
+        }
         return ApiOutputLimiter.Render(new JsonObject {
             ["success"] = true,
             ["id"] = HaloPsaJson.Int(first, "id"),

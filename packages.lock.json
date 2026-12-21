@@ -4,9 +4,9 @@
     "net11.0": {
       "Anthropic": {
         "type": "Direct",
-        "requested": "[13.22.0, )",
-        "resolved": "13.22.0",
-        "contentHash": "OhWT/HokfULoUgDJF2tcilp97+xW1Nw3mUy/lxLPE7hN7HxwW9EBTZlv79k79bI8uPfzcQza3Ku/himl8tnukw==",
+        "requested": "[13.23.0, )",
+        "resolved": "13.23.0",
+        "contentHash": "0zwBBvF/v3C/2mAQPYt1fJIgUc2CMAaDbztCKqg2flL0JFqeOMOiXFtwhDxQlchiICNiIqGW+P4vHrynAqlENQ==",
         "dependencies": {
           "Microsoft.Extensions.AI.Abstractions": "10.5.1"
         }
@@ -55,20 +55,20 @@
       },
       "ModelContextProtocol": {
         "type": "Direct",
-        "requested": "[2.4.1, )",
-        "resolved": "2.4.1",
-        "contentHash": "12asNu6jYqePI7hYq6JaH4NkUhaX4PCYRPEzCTI7wb70NR85wTSlsVqyJVZ1meXgRyrliricRro9p4+QN9srMQ==",
+        "requested": "[2.5.0, )",
+        "resolved": "2.5.0",
+        "contentHash": "hydlspxh+1M1DcSS0Ayag6XP2/91zi9dHvhlahilul0U1tRIsDGVHQeTappiY8+c+ICPBWha8k85nwCbKwGH7Q==",
         "dependencies": {
-          "ModelContextProtocol.Core": "[2.4.1]"
+          "ModelContextProtocol.Core": "[2.5.0]"
         }
       },
       "ModelContextProtocol.AspNetCore": {
         "type": "Direct",
-        "requested": "[2.4.1, )",
-        "resolved": "2.4.1",
-        "contentHash": "SS20clzKgS4bmKQi7J7dsYdZiVRjTSDafTR1Y8Fdlg4AQjcr5chCC6fNNMVsk/hdvoBsgTfZTvepMB1MjrydTA==",
+        "requested": "[2.5.0, )",
+        "resolved": "2.5.0",
+        "contentHash": "lRyNbh5CJ4Emyr8ddaAQQKIxnclpg+troV4+HRfwTpxhbBPwKJl8jLgT3RYX4tbFkJayQyz8+Pn/ComoBwtKuA==",
         "dependencies": {
-          "ModelContextProtocol": "[2.4.1]"
+          "ModelContextProtocol": "[2.5.0]"
         }
       },
       "Npgsql": {
@@ -103,11 +103,11 @@
       },
       "StackExchange.Redis": {
         "type": "Direct",
-        "requested": "[3.5.15, )",
-        "resolved": "3.5.15",
-        "contentHash": "dRvdRzZdmojYFh8rz/A565W+M1UPlLXnmqTW9rmS9ud/Fh3lqzZpydnFZS3Gnod8Af6sOTRhcPyfrN3jxDsN8w==",
+        "requested": "[3.6.0, )",
+        "resolved": "3.6.0",
+        "contentHash": "wq/8v23ec2My8tL9DePEHSXt8/H6yPMAszOwAIx+xPUd9tQ5AOJ4X2+SAy0IdBugIOghNWv1fFrI8DTd6cD78g==",
         "dependencies": {
-          "RESPite": "3.5.15",
+          "RESPite": "3.6.0",
           "System.IO.Hashing": "10.0.16"
         }
       },
@@ -172,8 +172,8 @@
       },
       "Microsoft.Extensions.AI.Abstractions": {
         "type": "Transitive",
-        "resolved": "10.11.0",
-        "contentHash": "h4DX/TdJU4fk1GGaf19n6Kujkj6VXbGeL4UEOsQ8+ZJC5fVApPauokCtvBP684BYbczUYZQNfo1mbmyHG4WVSg=="
+        "resolved": "11.1.0",
+        "contentHash": "LM+MEQoOk7r+QPXSWPePg6WY9qYKLa2kDyzsV6lkpoMCSifrrO5+XlqFmOPKRnqRQKjssVznBtRc2KkAC9U23A=="
       },
       "Microsoft.Extensions.DependencyModel": {
         "type": "Transitive",
@@ -182,10 +182,10 @@
       },
       "ModelContextProtocol.Core": {
         "type": "Transitive",
-        "resolved": "2.4.1",
-        "contentHash": "wo7SzY5Ro6+YEPFpONnODZVz5rQQ/mKw0NziJr0iM6fvMpmbUAvlVBdK8DlXDeQS93YS3EmYCt4UueCxPSYzBg==",
+        "resolved": "2.5.0",
+        "contentHash": "GoiMvkmhSmjaE8ZpxbVjCXvtbPV7iR8bqmNZ+GwtGA9t17MXzXv2lEsy6BW1JhivkXFAJYhJ5Ph8cd+rc11FTw==",
         "dependencies": {
-          "Microsoft.Extensions.AI.Abstractions": "10.11.0"
+          "Microsoft.Extensions.AI.Abstractions": "11.1.0"
         }
       },
       "NewId": {
@@ -200,8 +200,8 @@
       },
       "RESPite": {
         "type": "Transitive",
-        "resolved": "3.5.15",
-        "contentHash": "1Yn5NF4s+UH3VAqIHCarCxgKFmyFxFMlgKHCFCH+5ekpnQ97Von1RVG2PNeznmefD+mTMwG9keIc+bwl/XeEEw=="
+        "resolved": "3.6.0",
+        "contentHash": "yn9EZ/10lrBOOjLwhwKFSlm1CxHjNhwGSnTk/UyarvY0JL4x863xobl6Cy4ySJejCV9ExA10IWM5e8dPv0choQ=="
       },
       "Serilog": {
         "type": "Transitive",

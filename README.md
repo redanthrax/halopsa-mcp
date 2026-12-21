@@ -197,6 +197,7 @@ An optional PostgreSQL-backed, AI-provider-agnostic pattern learning and workflo
   1. **Session instructions** guide every connected LLM to offer saving repeatable processes as Ticket Playbooks (or explain how to enable them when off).
   2. **`halopsa_get_ticket` `_playbooks` hint** runs a fast PostgreSQL full-text check (zero extra LLM tokens, fail-open) and returns either matching playbook previews or a capture hint pointing to `halopsa_playbook_upsert`.
   3. **`capture_playbook` MCP prompt** walks techs or managers through sanitizing and saving a repeatable process or external-skill runbook into PostgreSQL.
+- **A person turns automation on:** when the MCP client supports elicitation, `halopsa_playbook_upsert` asks the user before a playbook starts acting on tickets (`active` or `pinned` with `private_note`, `proposal` or `trigger`), showing what it will do and match. `HALOPSA_REQUIRE_HUMAN_CONFIRMATION=true` refuses that on clients that can't ask; saving it `disabled` or `suggest_only` still works.
 - **Management & backfill:** Use the [`playbooks` toolset](docs/MCP-SURFACE.md#playbooks-default-when-halopsa_playbooks_enabledtrue), `halopsa://playbooks/catalog`, and `halopsa_playbooks_learn` (supports both single-ticket learning and closed-ticket historical backfill with `dry_run=true` by default). Settings live in the [configuration reference](docs/SETUP.md#configuration-reference) under *Ticket Playbooks* and in [Kubernetes (Helm)](docs/SETUP.md#kubernetes-helm) under `halopsa.postgres.*` / `halopsa.playbooks.*`.
 
 ## Open Automation Backbone

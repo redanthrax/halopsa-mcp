@@ -399,6 +399,42 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
     }
 
     [Fact]
+    public async Task Sign_in_page_cannot_be_framed_or_cached() {
+        using var response = await _client.GetAsync("/login");
+
+        AssertSecurityHeaders(response);
+        Assert.Equal("no-store", response.Headers.CacheControl!.ToString());
+        Assert.Contains("no-cache", response.Headers.Pragma.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Token_response_is_not_cached() {
+        var clientId = await RegisterClientAsync();
+        var (verifier, challenge) = Pkce();
+        var code = await AuthorizeAndCallbackAsync(clientId, challenge);
+        using var response = await ExchangeCodeAsync(clientId, code, verifier);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        AssertSecurityHeaders(response);
+        Assert.Equal("no-store", response.Headers.CacheControl!.ToString());
+    }
+
+    [Fact]
+    public async Task Health_response_gets_the_security_headers_but_stays_cacheable() {
+        using var response = await _client.GetAsync("/health");
+
+        AssertSecurityHeaders(response);
+        Assert.Null(response.Headers.CacheControl);
+    }
+
+    private static void AssertSecurityHeaders(HttpResponseMessage response) {
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").Single());
+        Assert.Equal("frame-ancestors 'none'", response.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Equal("no-referrer", response.Headers.GetValues("Referrer-Policy").Single());
+    }
+
+    [Fact]
     public async Task Rejected_tool_input_reaches_the_client_with_the_reason() {
         var bearer = await SignInAsync();
 

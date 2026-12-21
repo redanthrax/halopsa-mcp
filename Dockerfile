@@ -31,6 +31,7 @@ RUN addgroup -g 1001 -S dotnet && adduser -S -u 1001 -G dotnet dotnet
 
 WORKDIR /app
 COPY --from=builder /app/publish ./
+COPY LICENSE NOTICE ./
 
 # Token storage volume mount point
 RUN mkdir -p /app/data && chown -R dotnet:dotnet /app/data

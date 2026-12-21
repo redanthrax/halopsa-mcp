@@ -1,7 +1,7 @@
 # HaloPSA MCP Server
 
 [![CI](https://github.com/redanthrax/halopsa-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/redanthrax/halopsa-mcp/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 
 An open-ended, AI-provider-agnostic [MCP](https://modelcontextprotocol.io/) server and automation backbone for [HaloPSA](https://halopsa.com/). Connect **Claude**, **ChatGPT**, **GitHub Copilot**, **Microsoft 365 Copilot**, **Gemini**, or any MCP client or external skill runner to read and operate HaloPSA as the signed-in agent, capture recurring ticket knowledge into **Ticket Playbooks**, and trigger external skills or human-approved workflows across your entire MSP stack.
 
@@ -427,4 +427,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+HaloPSA MCP is free software from Sumerian Software, licensed under the [GNU Affero General Public License v3](LICENSE); see [NOTICE](NOTICE). If you modify it and let others use it over a network, you must offer them your modified source. Running it unmodified for your own organisation carries no such obligation. Releases up to 2.3.0 were published under the MIT license.

@@ -148,6 +148,8 @@ halopsa:
     allowDelete: ""
     allow: ""
     deny: ""
+  # "true" refuses writes that need confirmation when the MCP client can't ask the user.
+  requireHumanConfirmation: ""
   # Read cache for HaloPSA responses (README "Caching"). mode: off, memory (per pod) or
   # redis (shared across replicas; uses the redis connection above).
   cache:

@@ -605,6 +605,7 @@ public sealed class ApiWritePolicyTests {
     [InlineData(ApiPolicyOptions.AllowEnv, "Tickets")]
     [InlineData(ApiPolicyOptions.DenyEnv, "PATCH /Tickets")]
     [InlineData(ApiPolicyOptions.DenyEnv, "GET  ")]
+    [InlineData(ApiPolicyOptions.RequireHumanConfirmationEnv, "sometimes")]
     public void Invalid_switch_values_fail_at_startup(string key, string value) {
         var ex = Assert.Throws<InvalidOperationException>(() => RawApiHarness.Options((key, value)));
         Assert.Contains(key, ex.Message, StringComparison.Ordinal);
@@ -621,7 +622,7 @@ public sealed class ApiWritePolicyTests {
         var options = RawApiHarness.Options();
 
         Assert.Equal(ApiRiskTier.Write, options.MaxTier);
-        Assert.False(options.ReadOnly || options.AllowAdmin || options.AllowDelete);
+        Assert.False(options.ReadOnly || options.AllowAdmin || options.AllowDelete || options.RequireHumanConfirmation);
         Assert.Empty(options.Allow);
         Assert.Empty(options.Deny);
     }

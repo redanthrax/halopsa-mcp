@@ -41,6 +41,41 @@ public sealed class McpInteractionsTests {
     }
 
     [Fact]
+    public void TryExtractPendingConfirmation_shows_the_request_target_and_body() {
+        var dryRun = """
+            {"operation":"POST /Actions","request":"POST /api/Actions","tier":"side-effect","why":["raised to side-effect"],
+             "target":{"endpoint":"/api/Actions/56","record":{"note":"Old note"}},"body":[{"id":56,"note":"New note"}],
+             "confirmation_token":"tok_abc123"}
+            """;
+
+        Assert.True(McpInteractions.TryExtractPendingConfirmation(dryRun, out _, out var summary));
+        Assert.Contains("POST /api/Actions", summary, StringComparison.Ordinal);
+        Assert.Contains("raised to side-effect", summary, StringComparison.Ordinal);
+        Assert.Contains("Old note", summary, StringComparison.Ordinal);
+        Assert.Contains("New note", summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WithoutConfirmationToken_strips_the_token_and_replaces_the_next_step() {
+        var dryRun = """{"dry_run":true,"confirmation_token":"tok_abc123","expires_at":"2026-01-01T00:00:00Z","next_step":"repeat with the token"}""";
+
+        var stripped = McpInteractions.WithoutConfirmationToken(dryRun, "Ask the user.");
+
+        Assert.DoesNotContain("tok_abc123", stripped, StringComparison.Ordinal);
+        Assert.DoesNotContain("expires_at", stripped, StringComparison.Ordinal);
+        Assert.Contains("Ask the user.", stripped, StringComparison.Ordinal);
+        Assert.Equal("""{"success":true}""", McpInteractions.WithoutConfirmationToken("""{"success":true}""", "x"));
+    }
+
+    [Fact]
+    public async Task CanAsk_is_true_only_for_clients_with_form_elicitation() {
+        await using var user = await ElicitingMcpClient.StartAsync();
+
+        Assert.False(McpInteractions.CanAsk(null));
+        Assert.Equal("True", await user.RunAsync((server, _) => Task.FromResult(McpInteractions.CanAsk(server).ToString())));
+    }
+
+    [Fact]
     public async Task TryConfirmAsync_returns_unsupported_without_server() {
         var outcome = await McpInteractions.TryConfirmAsync(server: null, "Confirm?", CancellationToken.None);
 

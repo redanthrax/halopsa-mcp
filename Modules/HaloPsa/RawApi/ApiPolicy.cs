@@ -79,6 +79,7 @@ internal sealed record ApiPolicyOptions {
     internal const string AllowDeleteEnv = "HALOPSA_API_ALLOW_DELETE";
     internal const string AllowEnv = "HALOPSA_API_ALLOW";
     internal const string DenyEnv = "HALOPSA_API_DENY";
+    internal const string RequireHumanConfirmationEnv = "HALOPSA_REQUIRE_HUMAN_CONFIRMATION";
 
     private static readonly HashSet<string> PatternMethods = new(StringComparer.OrdinalIgnoreCase) { "*", "GET", "POST", "DELETE" };
 
@@ -89,6 +90,9 @@ internal sealed record ApiPolicyOptions {
     public bool AllowDelete { get; init; }
     public IReadOnlyList<string> Allow { get; init; } = [];
     public IReadOnlyList<string> Deny { get; init; } = [];
+
+    /// <summary>Refuses confirm-tier writes when the MCP client can't ask the user (no elicitation).</summary>
+    public bool RequireHumanConfirmation { get; init; }
 
     internal static ApiPolicyOptions FromConfiguration(IConfiguration configuration) {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -106,7 +110,8 @@ internal sealed record ApiPolicyOptions {
             AllowAdmin = ReadBool(configuration, AllowAdminEnv),
             AllowDelete = ReadBool(configuration, AllowDeleteEnv),
             Allow = ReadPatterns(configuration, AllowEnv),
-            Deny = ReadPatterns(configuration, DenyEnv)
+            Deny = ReadPatterns(configuration, DenyEnv),
+            RequireHumanConfirmation = ReadBool(configuration, RequireHumanConfirmationEnv)
         };
     }
 

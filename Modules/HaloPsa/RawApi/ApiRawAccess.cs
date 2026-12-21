@@ -178,6 +178,7 @@ internal sealed class ApiRawAccess {
             throw new ToolInputException($"{op.Id} ({tierName}) is not allowed: {decision.Reason}");
         }
 
+        var request = verb + " " + endpoint;
         if (decision.Action == ApiPolicyAction.Confirm) {
             var binding = ApiConfirmationBinding.For(verb, endpoint, validated, client.SessionId);
             var outcome = await _confirmer.ConfirmAsync(new ApiPendingWrite(op, tier, binding, confirm, confirmationToken), cancellationToken)
@@ -185,14 +186,14 @@ internal sealed class ApiRawAccess {
             switch (outcome.State) {
                 case ApiConfirmationState.Pending:
                     _logger.ApiWrite(op.Id, tierName, record, "confirmation_pending", TraceId());
-                    return await DryRunAsync(client, catalog, op, tierName, why, record, path, validated, outcome, cancellationToken).ConfigureAwait(false);
+                    return await DryRunAsync(client, catalog, op, request, tierName, why, record, path, validated, outcome, cancellationToken).ConfigureAwait(false);
                 case ApiConfirmationState.Rejected:
                     Reject(op.Id, tierName, record, "confirmation rejected");
                     throw new ToolInputException(outcome.Reason ?? "confirmation rejected");
             }
         } else if (confirm == false) {
             _logger.ApiWrite(op.Id, tierName, record, "dry_run", TraceId());
-            return await DryRunAsync(client, catalog, op, tierName, why, record, path, validated, null, cancellationToken).ConfigureAwait(false);
+            return await DryRunAsync(client, catalog, op, request, tierName, why, record, path, validated, null, cancellationToken).ConfigureAwait(false);
         }
 
         return await ExecuteAsync(client, match, tierName, record, verb, path, parameters, validated, cancellationToken).ConfigureAwait(false);
@@ -236,11 +237,12 @@ internal sealed class ApiRawAccess {
     }
 
     private async Task<string> DryRunAsync(
-        HaloPsaClient client, ApiCatalog catalog, ApiOperation op, string tierName, JsonArray why, string record, string path,
+        HaloPsaClient client, ApiCatalog catalog, ApiOperation op, string request, string tierName, JsonArray why, string record, string path,
         JsonNode? body, ApiConfirmationOutcome? pending, CancellationToken cancellationToken) {
         var envelope = new JsonObject {
             ["dry_run"] = true,
             ["operation"] = op.Id,
+            ["request"] = request,
             ["tier"] = tierName,
             ["why"] = why,
             ["record_id"] = record

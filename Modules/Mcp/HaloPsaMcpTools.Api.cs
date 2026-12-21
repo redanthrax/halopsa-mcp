@@ -54,9 +54,10 @@ internal partial class HaloPsaMcpTools {
     [Description("POST or DELETE to a HaloPSA REST endpoint in the API catalog, under this server's write policy. The body is checked against the " +
                  "catalog: a single object is wrapped in an array where the endpoint expects one, unknown properties are refused with suggestions " +
                  "(HaloPSA silently drops them), types are checked, and SQL in *sql* properties must pass the halopsa_query guard. " +
-                 "Plain writes run at once. Writes that send email/SMS/surveys, admin changes and deletes need confirmation: the first call " +
-                 "returns a dry run with a confirmation_token and changes nothing; show it to the user, then repeat the identical call with " +
-                 "confirm=true and the token. Pass confirm=false for a dry run of any write. HaloPSA updates are POSTs with the record's id.")]
+                 "Plain writes run at once. Writes that send email/SMS/surveys, admin changes and deletes need the user's confirmation: the " +
+                 "client asks them when it can; otherwise the first call returns a dry run with a confirmation_token and changes nothing; show " +
+                 "it to the user, then repeat the identical call with confirm=true and the token. Pass confirm=false for a dry run of any write. " +
+                 "HaloPSA updates are POSTs with the record's id.")]
     public static async Task<string> HalopsaApiInvoke(
         ApiRawAccess api,
         HaloPsaClientFactory clientFactory,
@@ -73,15 +74,30 @@ internal partial class HaloPsaMcpTools {
         if (client == null) {
             return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
         }
-        var result = await api.InvokeAsync(client, endpoint, method, body, confirm, confirmation_token, cancellationToken).ConfigureAwait(false);
-        if (confirm is null
-            && McpInteractions.TryExtractPendingConfirmation(result, out var pendingToken, out var summary)) {
-            var outcome = await McpInteractions.TryConfirmAsync(server, summary, cancellationToken).ConfigureAwait(false);
-            if (outcome == ElicitationOutcome.Confirmed) {
-                return await api.InvokeAsync(client, endpoint, method, body, confirm: true, confirmationToken: pendingToken, cancellationToken)
-                    .ConfigureAwait(false);
+        var dryRunOnly = confirm == false ? false : (bool?)null;
+        if (!McpInteractions.CanAsk(server)) {
+            if (!api.Policy.Options.RequireHumanConfirmation) {
+                return await api.InvokeAsync(client, endpoint, method, body, confirm, confirmation_token, cancellationToken).ConfigureAwait(false);
             }
+            var refused = await api.InvokeAsync(client, endpoint, method, body, dryRunOnly, null, cancellationToken).ConfigureAwait(false);
+            return McpInteractions.WithoutConfirmationToken(refused, NoHumanConfirmation);
         }
-        return result;
+
+        var result = await api.InvokeAsync(client, endpoint, method, body, dryRunOnly, null, cancellationToken).ConfigureAwait(false);
+        if (confirm == false || !McpInteractions.TryExtractPendingConfirmation(result, out var pendingToken, out var summary)) {
+            return McpInteractions.WithoutConfirmationToken(result, "Nothing was changed. Call again without confirm=false to ask the user.");
+        }
+        var outcome = await McpInteractions.TryConfirmAsync(server, summary, cancellationToken).ConfigureAwait(false);
+        return outcome switch {
+            ElicitationOutcome.Confirmed => await api.InvokeAsync(
+                client, endpoint, method, body, confirm: true, confirmationToken: pendingToken, cancellationToken).ConfigureAwait(false),
+            ElicitationOutcome.Declined => McpInteractions.WithoutConfirmationToken(result, "The user declined. Nothing was changed."),
+            _ => McpInteractions.WithoutConfirmationToken(result,
+                "Nothing was changed. The confirmation prompt couldn't be shown to the user; try again, or make the change in HaloPSA.")
+        };
     }
+
+    internal const string NoHumanConfirmation =
+        "Nothing was changed. This server requires a person to confirm this write, and this MCP client can't ask them " +
+        "(no elicitation support). Make the change in HaloPSA, or use a client that supports confirmation prompts.";
 }

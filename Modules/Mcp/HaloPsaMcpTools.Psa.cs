@@ -124,7 +124,7 @@ internal partial class HaloPsaMcpTools {
             SetIfPositive(body, "user_id", user_id);
             SetIfPositive(body, "appointment_type_id", appointment_type_id);
             SetIfText(body, "note", note);
-            SetIfText(body, "appointment_location", location);
+            SetIfText(body, "appointment_location_free_text", location);
 
             var saved = await client.PostAsync<JsonElement>("/api/Appointment", new[] { body }, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
@@ -178,7 +178,7 @@ internal partial class HaloPsaMcpTools {
         SetIfPositive(body, "agent_id", agent_id);
         SetIfPositive(body, "ticket_id", ticket_id);
         SetIfText(body, "note", note);
-        SetIfText(body, "appointment_location", location);
+        SetIfText(body, "appointment_location_free_text", location);
         if (complete_status is { } complete) {
             body["complete_status"] = complete ? 1 : 0;
         }

@@ -109,6 +109,21 @@ public sealed class PsaTypedToolsTests {
     }
 
     [Fact]
+    public async Task Appointment_location_is_sent_as_free_text() {
+        var (fixture, requests) = await CreateFixtureAsync((_, _) => Json("""[{"id":55}]"""));
+        await using var _ = fixture;
+
+        await HaloPsaMcpTools.HalopsaCreateAppointment(
+            fixture.Factory, null, AppCfg, "Onsite visit", "2026-12-14T16:00:00Z", "2026-12-14T17:00:00Z", agent_id: 7, location: "Main office");
+        await HaloPsaMcpTools.HalopsaUpdateAppointment(fixture.Factory, null, AppCfg, 55, location: "Branch office");
+
+        var bodies = requests.Where(r => r.Method == "POST" && r.Path == "/api/Appointment")
+            .Select(r => JsonNode.Parse(r.Body!)![0]!.AsObject()).ToList();
+        Assert.Equal(["Main office", "Branch office"], bodies.Select(b => b["appointment_location_free_text"]!.GetValue<string>()));
+        Assert.All(bodies, b => Assert.False(b.ContainsKey("appointment_location")));
+    }
+
+    [Fact]
     public async Task Kb_article_create_and_update_validate_and_post() {
         var (fixture, requests) = await CreateFixtureAsync((_, _) => Json("""[{"id":301,"name":"VPN Guide"}]"""));
         await using var _ = fixture;

@@ -33,7 +33,6 @@ data/
 !helm/*.md
 README.md
 CONTRIBUTING.md
-LICENSE
 
 # Development files
 node_modules/

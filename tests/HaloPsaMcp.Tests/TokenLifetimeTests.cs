@@ -76,6 +76,20 @@ public sealed class TokenLifetimeTests : IDisposable {
     }
 
     [Fact]
+    public async Task The_client_id_is_persisted_and_survives_rotation() {
+        string sessionId;
+        using (var store = CreateStore()) {
+            var first = await store.CreateSessionAsync("halo_access", "halo_refresh", InOneHour, "client-a");
+            var unbound = await store.CreateSessionAsync("halo_access", "halo_refresh", InOneHour);
+            Assert.Null((await store.GetSessionAsync(unbound.SessionId))!.ClientId);
+            sessionId = (await store.RedeemRefreshTokenAsync(first.RefreshToken)).Session!.SessionId;
+        }
+
+        using var reloaded = CreateStore();
+        Assert.Equal("client-a", (await reloaded.GetSessionAsync(sessionId))!.ClientId);
+    }
+
+    [Fact]
     public async Task Reusing_a_rotated_refresh_token_revokes_the_session() {
         using var store = CreateStore();
         var first = await store.CreateSessionAsync("halo_access", "halo_refresh", InOneHour);

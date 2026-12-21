@@ -224,6 +224,46 @@
     }
    }
   },
+  "/Actions/{id}": {
+   "get": {
+    "tags": [
+     "Actions"
+    ],
+    "summary": "Get one Actions",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "format": "int32"
+      }
+     },
+     {
+      "name": "ticket_id",
+      "in": "query",
+      "description": "(int) The ID of the Ticket to get the action for.",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "agentonly",
+      "in": "query",
+      "description": "(bool) Only get actions done by Agents.",
+      "schema": {
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
   "/Asset": {
    "get": {
     "tags": [

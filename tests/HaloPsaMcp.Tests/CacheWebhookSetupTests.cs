@@ -8,6 +8,7 @@ using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.Mcp;
 using HaloPsaMcp.Tests.TestDoubles;
+using Microsoft.AspNetCore.DataProtection;
 using Xunit;
 
 namespace HaloPsaMcp.Tests;
@@ -20,6 +21,8 @@ public sealed class CacheWebhookSetupTests : IAsyncLifetime {
     private readonly AppConfig _config = new() { AuthBaseUrl = PublicUrl, PublicBaseUrl = PublicUrl };
     private HaloPsaTestHelpers.Fixture _fixture = null!;
     private Func<HttpRequestMessage, HttpResponseMessage> _halo = _ => Json("[]");
+    private readonly ApiConfirmationTokens _tokens = new(
+        DataProtectionProvider.Create("HaloPsaMcp.Tests.Webhook"), new MemoryApiConfirmationReplayStore(TimeProvider.System), TimeProvider.System);
     private McpHostMode _priorMode;
 
     public async Task InitializeAsync() {
@@ -103,36 +106,77 @@ public sealed class CacheWebhookSetupTests : IAsyncLifetime {
 
         await using (var decliner = await ElicitingMcpClient.StartAsync(false)) {
             var declined = await decliner.RunAsync((server, ct) => HaloPsaMcpTools.HalopsaSetupCacheWebhook(
-                _fixture.Factory, _fixture.ContextAccessor, _config, policy, confirm: true, server, ct));
+                _fixture.Factory, _fixture.ContextAccessor, _config, policy, _tokens, confirm: true, server: server, cancellationToken: ct));
 
             Assert.Single(decliner.Prompts);
             Assert.Contains("The user declined", declined, StringComparison.Ordinal);
+            Assert.DoesNotContain("confirmation_token", declined, StringComparison.Ordinal);
             Assert.DoesNotContain(_requests, r => r.Method == HttpMethod.Post);
         }
 
         await using var approver = await ElicitingMcpClient.StartAsync(true);
         var applied = await approver.RunAsync((server, ct) => HaloPsaMcpTools.HalopsaSetupCacheWebhook(
-            _fixture.Factory, _fixture.ContextAccessor, _config, policy, confirm: false, server, ct));
+            _fixture.Factory, _fixture.ContextAccessor, _config, policy, _tokens, server: server, cancellationToken: ct));
 
         Assert.Contains("\"created\"", applied, StringComparison.Ordinal);
         Assert.Single(_requests, r => r.Path == "/api/Webhook" && r.Method == HttpMethod.Post);
     }
 
     [Fact]
-    public async Task The_setup_tool_applies_on_confirm_without_elicitation_unless_a_person_is_required() {
+    public async Task Required_human_confirmation_refuses_the_setup_tool_without_elicitation_and_returns_no_token() {
         _fixture.ContextAccessor.HttpContext = await _fixture.SignInAsync("halo-access");
         _halo = new FakeHaloWebhooks().Respond;
+        var policy = new ApiPolicy(new ApiPolicyOptions { RequireHumanConfirmation = true });
 
-        var refused = await HaloPsaMcpTools.HalopsaSetupCacheWebhook(_fixture.Factory, _fixture.ContextAccessor, _config,
-            new ApiPolicy(new ApiPolicyOptions { RequireHumanConfirmation = true }), confirm: true);
+        var preview = await HaloPsaMcpTools.HalopsaSetupCacheWebhook(_fixture.Factory, _fixture.ContextAccessor, _config, policy, _tokens);
+        var refused = await HaloPsaMcpTools.HalopsaSetupCacheWebhook(_fixture.Factory, _fixture.ContextAccessor, _config, policy, _tokens, confirm: true);
 
+        Assert.DoesNotContain("confirmation_token", preview, StringComparison.Ordinal);
+        Assert.DoesNotContain("confirmation_token", refused, StringComparison.Ordinal);
         Assert.Contains("requires a person to confirm", refused, StringComparison.Ordinal);
         Assert.DoesNotContain(_requests, r => r.Method == HttpMethod.Post);
+    }
 
-        var applied = await HaloPsaMcpTools.HalopsaSetupCacheWebhook(_fixture.Factory, _fixture.ContextAccessor, _config,
-            new ApiPolicy(new ApiPolicyOptions()), confirm: true);
+    [Fact]
+    public async Task Without_elicitation_the_setup_tool_applies_only_with_its_single_use_token() {
+        _fixture.ContextAccessor.HttpContext = await _fixture.SignInAsync("halo-access");
+        _halo = r => r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath == "/api/Webhook" ? Json("""{"id":"new-id"}""") : Json("[]");
+        var policy = new ApiPolicy(new ApiPolicyOptions());
+        Task<string> CallAsync(bool confirm = false, string? token = null) =>
+            HaloPsaMcpTools.HalopsaSetupCacheWebhook(_fixture.Factory, _fixture.ContextAccessor, _config, policy, _tokens, confirm, token);
+        int Posts() => _requests.Count(r => r.Path == "/api/Webhook" && r.Method == HttpMethod.Post);
 
+        var preview = JsonNode.Parse(await CallAsync())!;
+        var token = (string)preview["confirmation_token"]!;
+        var confirmAlone = JsonNode.Parse(await CallAsync(confirm: true))!;
+        var forged = await Assert.ThrowsAsync<ToolInputException>(() => CallAsync(confirm: true, token: "not-a-token"));
+        Assert.Equal(0, Posts());
+
+        var applied = await CallAsync(confirm: true, token: token);
+        var replay = await Assert.ThrowsAsync<ToolInputException>(() => CallAsync(confirm: true, token: token));
+
+        Assert.NotNull(preview["expires_at"]);
+        Assert.NotNull(confirmAlone["confirmation_token"]);
+        Assert.Contains("invalid", forged.Message, StringComparison.Ordinal);
         Assert.Contains("\"created\"", applied, StringComparison.Ordinal);
+        Assert.Contains("already been used", replay.Message, StringComparison.Ordinal);
+        Assert.Equal(1, Posts());
+    }
+
+    [Fact]
+    public async Task A_setup_tool_token_is_bound_to_the_session() {
+        _halo = new FakeHaloWebhooks().Respond;
+        var policy = new ApiPolicy(new ApiPolicyOptions());
+        _fixture.ContextAccessor.HttpContext = await _fixture.SignInAsync("halo-access");
+        var token = (string)JsonNode.Parse(await HaloPsaMcpTools.HalopsaSetupCacheWebhook(
+            _fixture.Factory, _fixture.ContextAccessor, _config, policy, _tokens))!["confirmation_token"]!;
+
+        _fixture.ContextAccessor.HttpContext = await _fixture.SignInAsync("halo-access-other");
+        var other = await Assert.ThrowsAsync<ToolInputException>(() => HaloPsaMcpTools.HalopsaSetupCacheWebhook(
+            _fixture.Factory, _fixture.ContextAccessor, _config, policy, _tokens, confirm: true, confirmation_token: token));
+
+        Assert.Contains("different request or session", other.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(_requests, r => r.Method == HttpMethod.Post);
     }
 
     [Fact]

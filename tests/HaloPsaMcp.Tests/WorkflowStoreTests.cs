@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.Mcp;
 using HaloPsaMcp.Modules.Workflow;
 using HaloPsaMcp.Tests.TestDoubles;
@@ -180,6 +181,7 @@ public sealed class RedisWorkflowStoreTests : IAsyncLifetime {
 }
 
 public sealed class WorkflowMcpToolTests {
+    private static readonly ApiPolicy AnyPolicy = new(new ApiPolicyOptions());
     [Fact]
     public async Task Tools_report_not_configured_when_the_worker_is_off() {
         var hub = new WorkflowHub(WorkflowOptions.Disabled, null, null, null);
@@ -197,9 +199,9 @@ public sealed class WorkflowMcpToolTests {
         var hub = new WorkflowHub(kit.Options, kit.Store, kit.Executor, kit.HaloClient);
 
         using var listed = JsonDocument.Parse(await HaloPsaMcpTools.HalopsaWorkflowProposalsList(hub));
-        var approved = await HaloPsaMcpTools.HalopsaWorkflowProposalApprove(hub, null!, null, first.Code.ToLowerInvariant(), first.ContentHash);
+        var approved = await HaloPsaMcpTools.HalopsaWorkflowProposalApprove(hub, null!, null, AnyPolicy, first.Code.ToLowerInvariant(), first.ContentHash);
         var rejected = await HaloPsaMcpTools.HalopsaWorkflowProposalReject(hub, null!, null, second.Id, "not needed");
-        var again = await HaloPsaMcpTools.HalopsaWorkflowProposalApprove(hub, null!, null, second.Id);
+        var again = await HaloPsaMcpTools.HalopsaWorkflowProposalApprove(hub, null!, null, AnyPolicy, second.Id);
 
         Assert.Equal(2, listed.RootElement.GetProperty("count").GetInt32());
         Assert.Contains(listed.RootElement.GetProperty("proposals").EnumerateArray(),
@@ -209,6 +211,61 @@ public sealed class WorkflowMcpToolTests {
         Assert.Contains("\"result\": \"done\"", rejected, StringComparison.Ordinal);
         Assert.Contains("\"result\": \"already_decided\"", again, StringComparison.Ordinal);
         await Assert.ThrowsAsync<HaloPsaMcp.Modules.HaloPsa.Services.ToolInputException>(() =>
-            HaloPsaMcpTools.HalopsaWorkflowProposalApprove(hub, null!, null, "not-an-id"));
+            HaloPsaMcpTools.HalopsaWorkflowProposalApprove(hub, null!, null, AnyPolicy, "not-an-id"));
+    }
+
+    [Fact]
+    public async Task Approving_asks_the_user_with_the_proposal_and_applies_only_on_confirm() {
+        using var kit = WorkflowKit.Create();
+        var proposal = await kit.ProposeAsync(42, reply: "DRAFT REPLY");
+        var hub = new WorkflowHub(kit.Options, kit.Store, kit.Executor, kit.HaloClient);
+        await using var user = await ElicitingMcpClient.StartAsync(false, true);
+
+        var declined = await user.RunAsync((server, ct) =>
+            HaloPsaMcpTools.HalopsaWorkflowProposalApprove(hub, null!, null, AnyPolicy, proposal.Code, proposal.ContentHash, server, ct));
+        var stillPending = await kit.Store.GetAsync(WorkflowKit.Tenant, proposal.Id, CancellationToken.None);
+        var approved = await user.RunAsync((server, ct) =>
+            HaloPsaMcpTools.HalopsaWorkflowProposalApprove(hub, null!, null, AnyPolicy, proposal.Id, null, server, ct));
+
+        Assert.Contains("\"result\": \"declined\"", declined, StringComparison.Ordinal);
+        Assert.Equal(ProposalStatus.Pending, stillPending!.Status);
+        Assert.Contains("\"result\": \"done\"", approved, StringComparison.Ordinal);
+        var prompt = user.Prompts.First();
+        Assert.Contains(proposal.Code, prompt, StringComparison.Ordinal);
+        Assert.Contains("ticket 42", prompt, StringComparison.Ordinal);
+        Assert.Contains("DRAFT REPLY", prompt, StringComparison.Ordinal);
+        Assert.Equal(2, user.Prompts.Count);
+    }
+
+    [Fact]
+    public async Task A_cancelled_prompt_or_a_stale_hash_approves_nothing() {
+        using var kit = WorkflowKit.Create();
+        var proposal = await kit.ProposeAsync(42);
+        var hub = new WorkflowHub(kit.Options, kit.Store, kit.Executor, kit.HaloClient);
+        await using var user = await ElicitingMcpClient.StartAsync();
+
+        var cancelled = await user.RunAsync((server, ct) =>
+            HaloPsaMcpTools.HalopsaWorkflowProposalApprove(hub, null!, null, AnyPolicy, proposal.Id, null, server, ct));
+        var stale = await user.RunAsync((server, ct) =>
+            HaloPsaMcpTools.HalopsaWorkflowProposalApprove(hub, null!, null, AnyPolicy, proposal.Id, new string('0', 64), server, ct));
+
+        Assert.Contains("\"result\": \"declined\"", cancelled, StringComparison.Ordinal);
+        Assert.Contains("\"result\": \"content_hash_mismatch\"", stale, StringComparison.Ordinal);
+        Assert.Single(user.Prompts);
+        Assert.Equal(ProposalStatus.Pending, (await kit.Store.GetAsync(WorkflowKit.Tenant, proposal.Id, CancellationToken.None))!.Status);
+    }
+
+    [Fact]
+    public async Task Required_human_confirmation_refuses_approval_when_the_client_cannot_ask() {
+        using var kit = WorkflowKit.Create();
+        var proposal = await kit.ProposeAsync(42);
+        var hub = new WorkflowHub(kit.Options, kit.Store, kit.Executor, kit.HaloClient);
+        var policy = new ApiPolicy(new ApiPolicyOptions { RequireHumanConfirmation = true });
+
+        var refused = await HaloPsaMcpTools.HalopsaWorkflowProposalApprove(hub, null!, null, policy, proposal.Id, proposal.ContentHash);
+
+        Assert.Contains("\"result\": \"confirmation_required\"", refused, StringComparison.Ordinal);
+        Assert.Contains("requires a person to confirm", refused, StringComparison.Ordinal);
+        Assert.Equal(ProposalStatus.Pending, (await kit.Store.GetAsync(WorkflowKit.Tenant, proposal.Id, CancellationToken.None))!.Status);
     }
 }

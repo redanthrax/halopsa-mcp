@@ -79,7 +79,7 @@ internal static class CacheWebhookSetup {
         var match = Find(list, url);
         if (match is null) {
             return new("missing", "The cache webhook isn't set up, so changes made in HaloPSA wait for cache TTLs.",
-                $"Call {SetupToolName} to preview it, then with confirm=true to create it.");
+                $"Call {SetupToolName} to preview it and, once the user approves, create it.");
         }
 
         var id = match.Value.GetProperty("id").GetString();
@@ -88,7 +88,7 @@ internal static class CacheWebhookSetup {
         return problems.Count == 0
             ? new("active", "The cache webhook is set up; changes made in HaloPSA evict cached reads.", WebhookId: id)
             : new("needs_update", "The cache webhook exists but doesn't match this server's settings.",
-                $"Call {SetupToolName} with confirm=true to repair it.", id, problems);
+                $"Call {SetupToolName} to preview the repair and, once the user approves, apply it.", id, problems);
     }
 
     internal static async Task<object> SetupAsync(HaloPsaClient client, AppConfig config, bool confirm, CancellationToken cancellationToken) {
@@ -107,7 +107,7 @@ internal static class CacheWebhookSetup {
             return new {
                 state = status.State,
                 action = status.WebhookId is null ? "create" : "update",
-                message = $"Preview only; nothing was changed. Call {SetupToolName} with confirm=true to apply.",
+                message = "Preview only; nothing was changed.",
                 problems = status.Problems,
                 webhook = Preview(body),
                 events_to_add = missingEvents.Select(e => e.Name)

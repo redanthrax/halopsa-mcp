@@ -158,16 +158,21 @@ internal interface IApiWriteConfirmer {
 
 /// <summary>Two-step confirmation: the first call gets a dry run and a token, the repeated call with the token runs.</summary>
 internal sealed class TokenApiWriteConfirmer(ApiConfirmationTokens tokens) : IApiWriteConfirmer {
-    public async Task<ApiConfirmationOutcome> ConfirmAsync(ApiPendingWrite write, CancellationToken cancellationToken) {
+    public Task<ApiConfirmationOutcome> ConfirmAsync(ApiPendingWrite write, CancellationToken cancellationToken) {
         ArgumentNullException.ThrowIfNull(write);
-        if (write.Confirm == false || string.IsNullOrWhiteSpace(write.ConfirmationToken)) {
-            var (token, expiresAt) = tokens.Issue(write.Binding);
+        return ConfirmAsync(write.Binding, write.Confirm, write.ConfirmationToken, cancellationToken);
+    }
+
+    internal async Task<ApiConfirmationOutcome> ConfirmAsync(
+        ApiConfirmationBinding binding, bool? confirm, string? confirmationToken, CancellationToken cancellationToken) {
+        if (confirm == false || string.IsNullOrWhiteSpace(confirmationToken)) {
+            var (token, expiresAt) = tokens.Issue(binding);
             return new(ApiConfirmationState.Pending, token, expiresAt);
         }
-        if (write.Confirm != true) {
+        if (confirm != true) {
             return new(ApiConfirmationState.Rejected, Reason: "confirmation_token was given without confirm=true; set confirm=true to execute");
         }
-        return await tokens.RedeemAsync(write.ConfirmationToken, write.Binding, cancellationToken).ConfigureAwait(false) switch {
+        return await tokens.RedeemAsync(confirmationToken, binding, cancellationToken).ConfigureAwait(false) switch {
             ApiConfirmationResult.Valid => new(ApiConfirmationState.Approved),
             ApiConfirmationResult.Expired => Rejected("the confirmation token has expired"),
             ApiConfirmationResult.Mismatch => Rejected(

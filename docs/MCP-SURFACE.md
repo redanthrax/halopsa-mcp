@@ -64,7 +64,7 @@ The ticket tools build in how HaloPSA really behaves:
 | `halopsa_auth_status` | R I O | Authentication status, the signed-in agent, this server's login URL and the cache webhook's state. Call first. |
 | `halopsa_whoami` | R I O | The access token's identity claims and scopes; `probe_permissions=true` also probes endpoints (including sales, quotes, projects, timesheets and feedback) and reports allow/deny per capability. |
 | `halopsa_clear_cache` | I | Clear the caller's cached reads. Not listed when `HALOPSA_CACHE=off`. |
-| `halopsa_setup_cache_webhook` | W I O | Check, create or repair the HaloPSA webhook that evicts the read cache. Previews, then asks the user to apply it when the client supports elicitation; otherwise applies with `confirm=true` (refused when `HALOPSA_REQUIRE_HUMAN_CONFIRMATION=true`). |
+| `halopsa_setup_cache_webhook` | W I O | Check, create or repair the HaloPSA webhook that evicts the read cache. Previews, then asks the user to apply it when the client supports elicitation. Otherwise the preview returns a single-use `confirmation_token` (bound to the previewed change and the session, valid 5 minutes), and a repeat call with `confirm=true` and the token applies it; `HALOPSA_REQUIRE_HUMAN_CONFIRMATION=true` refuses it instead. |
 
 ### api
 
@@ -196,7 +196,7 @@ On by default when `HALOPSA_WORKFLOW_ENABLED=true` or `HALOPSA_PROPOSALS_ENABLED
 |------|-------------|-------------|
 | `halopsa_workflow_proposals_list` | R I | Proposals, newest first: `status` (`pending`, the default, `executing`, `executed`, `rejected`, `expired`, `failed` or `all`), `ticket_id`, `limit` (1-100, default 25). Each has its changes, private note, draft reply (never sent), reasoning and `content_hash`. |
 | `halopsa_workflow_proposal_create` | W I O | Submit a proposal for a ticket from any external runner or MCP client: validates `category_1..4` and `team` against HaloPSA, stores the pending proposal, and posts a private non-emailing `WF-XXXXXX` approval note (`event_id` for idempotency). |
-| `halopsa_workflow_proposal_approve` | W I O | Apply a pending proposal (`id` or code, optional `content_hash`) once, as the service agent, through the write policy; never emails. |
+| `halopsa_workflow_proposal_approve` | W I O | Apply a pending proposal (`id` or code, optional `content_hash`) once, as the service agent, through the write policy; never emails. When the client supports elicitation, the user sees the proposal (code, ticket, changes, note, draft reply, reasoning) and it applies only if they confirm; `HALOPSA_REQUIRE_HUMAN_CONFIRMATION=true` refuses it on clients that can't ask. |
 | `halopsa_workflow_proposal_reject` | I | Reject a pending proposal (`id` or code, optional `reason` up to 300 characters). Changes only the proposal record. |
 
 ### triggers (default when `HALOPSA_TRIGGERS_FILE` is set)
@@ -322,7 +322,7 @@ Beyond tools and prompts, the server exposes standard MCP capabilities gated by 
   All entity responses are secret-redacted and size-capped.
 - **Argument completions (`completion/complete`):** autocomplete for `halopsa://lookups/{kind}`, `halopsa://schema/erd/{domain}`, `triage_inbox.type`, and `draft_reply.tone`.
 - **Resource subscriptions (`resources/subscribe`):** stateful sessions subscribed to `halopsa://events/inbox`, `halopsa://workflow/proposals`, `halopsa://playbooks/catalog`, or `halopsa://tickets/{id}` / `clients/{id}` / `assets/{id}` receive `notifications/resources/updated` whenever HaloPSA webhooks, workflow proposals, or Ticket Playbooks update them.
-- **Progress & form elicitation:** multi-step tools (`halopsa_whoami probe_permissions=true`, `halopsa_get_contract_utilisation`, `halopsa_query`, `halopsa_run_report`) emit `notifications/progress` when a `progressToken` is supplied. When a client advertises `elicitation.form`, `halopsa_api_invoke` confirmations and `halopsa_setup_cache_webhook` always ask the user through a native confirmation prompt, whatever `confirm` the model sends; clients without elicitation fall back to dry-run tokens and previews, unless `HALOPSA_REQUIRE_HUMAN_CONFIRMATION=true` refuses them.
+- **Progress & form elicitation:** multi-step tools (`halopsa_whoami probe_permissions=true`, `halopsa_get_contract_utilisation`, `halopsa_query`, `halopsa_run_report`) emit `notifications/progress` when a `progressToken` is supplied. When a client advertises `elicitation.form`, `halopsa_api_invoke` confirmations, `halopsa_setup_cache_webhook` and `halopsa_workflow_proposal_approve` always ask the user through a native confirmation prompt, whatever `confirm` the model sends; clients without elicitation fall back to dry-run tokens and previews, unless `HALOPSA_REQUIRE_HUMAN_CONFIRMATION=true` refuses them.
 
 ---
 

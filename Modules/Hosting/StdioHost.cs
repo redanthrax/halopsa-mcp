@@ -39,6 +39,8 @@ internal static class StdioHost {
 
         var app = builder.Build();
         app.UseMiddleware<SecurityHeadersMiddleware>();
+        // DNS rebinding lets a web page reach this listener under its own host name.
+        app.Use((context, next) => StdioHostFilter.InvokeAsync(context, next, appConfig));
         app.MapHaloPsaMcpCommon(startedAt, McpHostMode.DesktopStdio);
 
         var loginUrl = HaloPsaMcpConstants.GetLoginUrl(appConfig);

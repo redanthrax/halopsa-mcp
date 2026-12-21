@@ -141,7 +141,10 @@ internal sealed class WorkflowExecutor(
     internal static string Status(WorkflowProposal proposal) => proposal.Status.ToString().ToLowerInvariant();
 }
 
-internal sealed record ApprovalReply(int ActionId, int AgentId, bool Approve, string Code, string? Reason);
+internal sealed record ApprovalReply(int ActionId, int AgentId, bool Approve, string Code, string? Reason) {
+    /// <summary>Set when the note was written through an API application that doesn't count as a person.</summary>
+    public string? Application { get; init; }
+}
 
 internal sealed partial class WorkflowApprovals(
     IWorkflowStore store, WorkflowHalo halo, WorkflowExecutor executor, WorkflowOptions options, ILogger<WorkflowApprovals> logger) {
@@ -156,11 +159,15 @@ internal sealed partial class WorkflowApprovals(
             return 0;
         }
         var actions = await WorkflowNotes.ActionsAsync(halo, ticketId, cancellationToken).ConfigureAwait(false);
-        var replies = actions
+        var all = actions
             .Select(a => Reply(a, serviceAgent))
             .OfType<ApprovalReply>()
             .OrderBy(r => r.ActionId)
             .ToList();
+        foreach (var ignored in all.Where(r => r.Application is not null && pending.Any(p => p.Code == r.Code))) {
+            logger.WorkflowApprovalNoteIgnored(ignored.Code, ignored.ActionId, LogNames.Approver(ignored.Application!));
+        }
+        var replies = all.Where(r => r.Application is null).ToList();
         var answered = pending
             .Select(p => (Proposal: p, Reply: replies.FirstOrDefault(r => r.Code == p.Code && p.NoteActionId is { } note && r.ActionId > note)))
             .Where(x => x.Reply is not null)
@@ -184,7 +191,7 @@ internal sealed partial class WorkflowApprovals(
         if (!byAnotherAgent || !privateNote || !Approves(agent!.Value)) {
             return null;
         }
-        return WorkflowNotes.Text(action).Split('\n')
+        var reply = WorkflowNotes.Text(action).Split('\n')
             .Select(line => CommandPattern().Match(line.Trim()))
             .Where(m => m.Success)
             .Select(m => new ApprovalReply(id!.Value, agent!.Value,
@@ -192,6 +199,10 @@ internal sealed partial class WorkflowApprovals(
                 m.Groups["code"].Value.ToUpperInvariant(),
                 m.Groups["reason"].Success && m.Groups["reason"].Value.Trim().Length > 0 ? m.Groups["reason"].Value.Trim() : null))
             .FirstOrDefault();
+        return reply is { Approve: true } && HaloPsaJson.String(action, "actionby_application_id") is { Length: > 0 } application
+            && !options.ApprovalApplications.Contains(application)
+            ? reply with { Application = application }
+            : reply;
     }
 
     private bool Approves(int agent) => options.Approvers.Count == 0 || options.Approvers.Contains(agent);

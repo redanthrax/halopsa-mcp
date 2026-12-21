@@ -297,6 +297,42 @@ public sealed class WorkflowApprovalTests {
     }
 
     [Fact]
+    public async Task An_approval_note_written_through_an_api_application_is_ignored_and_a_persons_note_still_applies() {
+        using var kit = WorkflowKit.Create();
+        var proposal = await kit.ProposeAsync(42);
+        kit.Halo.AddAction(42, 12, "approve " + proposal.Code, application: "Example MCP Server");
+
+        await kit.Approvals.HandleTicketAsync(42, CancellationToken.None);
+
+        Assert.Equal(ProposalStatus.Pending, (await kit.Store.GetAsync(WorkflowKit.Tenant, proposal.Id, CancellationToken.None))!.Status);
+        Assert.Contains(kit.Logs.Entries, e => e.Level == LogLevel.Warning
+            && e.Message.Contains("approval note ignored", StringComparison.Ordinal) && e.Message.Contains(proposal.Code, StringComparison.Ordinal));
+
+        kit.Halo.AddAction(42, 12, "approve " + proposal.Code, application: WorkflowOptions.AgentWebApplication);
+        await kit.Approvals.HandleTicketAsync(42, CancellationToken.None);
+
+        Assert.Equal(ProposalStatus.Executed, (await kit.Store.GetAsync(WorkflowKit.Tenant, proposal.Id, CancellationToken.None))!.Status);
+    }
+
+    [Fact]
+    public async Task Configured_applications_count_as_a_person_and_the_approver_allowlist_still_applies() {
+        using var kit = WorkflowKit.Create(WorkflowKit.DefaultOptions(WorkflowKit.Rule()) with {
+            Approvers = new HashSet<int> { 12 },
+            ApprovalApplications = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Example Mobile App" }
+        });
+        var proposal = await kit.ProposeAsync(42);
+        kit.Halo.AddAction(42, 13, "approve " + proposal.Code, application: "example mobile app");
+        kit.Halo.AddAction(42, 12, "approve " + proposal.Code, application: WorkflowOptions.AgentWebApplication);
+        await kit.Approvals.HandleTicketAsync(42, CancellationToken.None);
+        Assert.Equal(ProposalStatus.Pending, (await kit.Store.GetAsync(WorkflowKit.Tenant, proposal.Id, CancellationToken.None))!.Status);
+
+        kit.Halo.AddAction(42, 12, "approve " + proposal.Code, application: "Example Mobile App");
+        await kit.Approvals.HandleTicketAsync(42, CancellationToken.None);
+
+        Assert.Equal(ProposalStatus.Executed, (await kit.Store.GetAsync(WorkflowKit.Tenant, proposal.Id, CancellationToken.None))!.Status);
+    }
+
+    [Fact]
     public async Task A_reject_note_rejects_without_touching_the_ticket() {
         using var kit = WorkflowKit.Create();
         var proposal = await kit.ProposeAsync(42);

@@ -27,6 +27,8 @@ internal sealed partial record WorkflowOptions {
     internal const string EffortEnv = "HALOPSA_WORKFLOW_EFFORT";
     internal const string ApproversEnv = "HALOPSA_WORKFLOW_APPROVERS";
     internal const string AgentIdEnv = "HALOPSA_WORKFLOW_AGENT_ID";
+    internal const string ApprovalApplicationsEnv = "HALOPSA_WORKFLOW_APPROVAL_APPLICATIONS";
+    internal const string AgentWebApplication = "nethelpdesk-agent-web-application";
     internal const string ProposalTtlEnv = "HALOPSA_WORKFLOW_PROPOSAL_TTL_HOURS";
     internal const string MaxRunsPerDayEnv = "HALOPSA_WORKFLOW_MAX_RUNS_PER_DAY";
     internal const string ConcurrencyEnv = "HALOPSA_WORKFLOW_CONCURRENCY";
@@ -69,6 +71,9 @@ internal sealed partial record WorkflowOptions {
     public string Model { get; init; } = DefaultModel;
     public string Effort { get; init; } = DefaultEffort;
     public IReadOnlySet<int> Approvers { get; init; } = new HashSet<int>();
+
+    /// <summary>HaloPSA applications (an action's <c>actionby_application_id</c>) whose approval notes count as a person's.</summary>
+    public IReadOnlySet<string> ApprovalApplications { get; init; } = DefaultApprovalApplications();
     public int? AgentId { get; init; }
     public TimeSpan ProposalTtl { get; init; } = TimeSpan.FromHours(72);
     public int MaxRunsPerDay { get; init; } = 100;
@@ -128,6 +133,7 @@ internal sealed partial record WorkflowOptions {
                 ClientSecret = clientSecret,
                 NoteOutcomeId = noteOutcome ?? 0,
                 Approvers = ParseApprovers(configuration[ApproversEnv], problems),
+                ApprovalApplications = ParseApprovalApplications(configuration[ApprovalApplicationsEnv]),
                 AgentId = ReadInt(configuration, AgentIdEnv, null, 1, int.MaxValue, problems),
                 ProposalTtl = TimeSpan.FromHours(ReadInt(configuration, ProposalTtlEnv, 72, 1, 24 * 30, problems) ?? 72),
                 Concurrency = ReadInt(configuration, ConcurrencyEnv, 2, 1, 16, problems) ?? 2,
@@ -167,6 +173,7 @@ internal sealed partial record WorkflowOptions {
             Model = model,
             Effort = effort,
             Approvers = ParseApprovers(configuration[ApproversEnv], problems),
+            ApprovalApplications = ParseApprovalApplications(configuration[ApprovalApplicationsEnv]),
             AgentId = ReadInt(configuration, AgentIdEnv, null, 1, int.MaxValue, problems),
             ProposalTtl = TimeSpan.FromHours(ReadInt(configuration, ProposalTtlEnv, 72, 1, 24 * 30, problems) ?? 72),
             MaxRunsPerDay = ReadInt(configuration, MaxRunsPerDayEnv, 100, 1, 100_000, problems) ?? 100,
@@ -285,6 +292,13 @@ internal sealed partial record WorkflowOptions {
         var (rules, errors) = WorkflowRules.Parse(text);
         problems.AddRange(errors.Select(e => $"{RulesFileEnv}: {e}"));
         return rules;
+    }
+
+    private static HashSet<string> DefaultApprovalApplications() => new(StringComparer.OrdinalIgnoreCase) { AgentWebApplication };
+
+    private static HashSet<string> ParseApprovalApplications(string? raw) {
+        var names = (raw ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return names.Length == 0 ? DefaultApprovalApplications() : new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
     }
 
     private static HashSet<int> ParseApprovers(string? raw, List<string> problems) {

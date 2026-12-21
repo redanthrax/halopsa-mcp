@@ -93,6 +93,22 @@ public sealed class PsaTypedToolsTests {
     }
 
     [Fact]
+    public async Task A_saved_appointment_shows_its_linked_ticket_as_a_reference() {
+        var (fixture, _) = await CreateFixtureAsync((_, _) => Json("""
+            [{"id":55,"subject":"Onsite visit","contact_address":{"id":3,"line1":"1 Main St"},
+              "ticket":{"id":42,"summary":"Printer down","details":"long text","priority":{"id":4,"name":"Low"}}}]
+            """));
+        await using var _ = fixture;
+
+        var created = JsonNode.Parse(await HaloPsaMcpTools.HalopsaCreateAppointment(
+            fixture.Factory, null, AppCfg, "Onsite visit", "2026-12-14T16:00:00Z", "2026-12-14T17:00:00Z", ticket_id: 42, agent_id: 7))!["appointment"]!;
+
+        Assert.Equal("""{"id":42,"summary":"Printer down"}""", created["ticket"]!.ToJsonString());
+        Assert.Equal("1 Main St", created["contact_address"]!["line1"]!.GetValue<string>());
+        Assert.Equal("Onsite visit", created["subject"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Kb_article_create_and_update_validate_and_post() {
         var (fixture, requests) = await CreateFixtureAsync((_, _) => Json("""[{"id":301,"name":"VPN Guide"}]"""));
         await using var _ = fixture;

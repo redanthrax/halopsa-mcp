@@ -27,6 +27,12 @@ updates:
     directory: "/tests/HaloPsaMcp.Tests"
     schedule:
       interval: weekly
+    # The ProjectReference exposes the server's packages here too; the "/" entry already updates those.
+    allow:
+      - dependency-name: "coverlet.collector"
+      - dependency-name: "Microsoft.AspNetCore.TestHost"
+      - dependency-name: "Microsoft.NET.Test.Sdk"
+      - dependency-name: "xunit*"
     groups:
       test:
         patterns: ["*"]

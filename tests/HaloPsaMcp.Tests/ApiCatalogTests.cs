@@ -30,7 +30,7 @@ public sealed class ApiCatalogTests {
 
     [Fact]
     public void Builds_one_operation_per_method_and_path() {
-        Assert.Equal(21, _catalog.Operations.Count);
+        Assert.Equal(22, _catalog.Operations.Count);
         Assert.DoesNotContain(_catalog.Operations, o => o.OffSpec);
         Assert.Contains(_catalog.Operations, o => o.Id == "GET /Tickets/{id}");
         Assert.Contains(_catalog.Operations, o => o.Id == "DELETE /TicketApproval/{id}&{seq}");

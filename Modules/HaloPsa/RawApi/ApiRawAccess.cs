@@ -284,7 +284,7 @@ internal sealed class ApiRawAccess {
         }
         try {
             var record = JsonSerializer.SerializeToNode(
-                await client.GetAsync<JsonElement>(target.Path, null, cancellationToken).ConfigureAwait(false));
+                await client.GetAsync<JsonElement>(target.Path, TargetQuery(target.Match.Operation, body), cancellationToken).ConfigureAwait(false));
             ApiRedactor.Redact(record);
             var rendered = ApiOutputLimiter.Render(new JsonObject { ["endpoint"] = target.Path, ["record"] = record }, "record", TargetMaxChars);
             return JsonNode.Parse(rendered)!.AsObject();
@@ -529,6 +529,18 @@ internal sealed class ApiRawAccess {
         var text = v.ToJsonString().Trim('"');
         var notPositive = long.TryParse(text, out var n) && n <= 0;
         return text.Length == 0 || notPositive ? null : text;
+    }
+
+    private static Dictionary<string, string>? TargetQuery(ApiOperation read, JsonNode? body) {
+        if (Items(body).ToList() is not [var item]) {
+            return null;
+        }
+        var query = read.Parameters
+            .Where(p => p.In == "query" && p.Name.EndsWith("_id", StringComparison.OrdinalIgnoreCase))
+            .Select(p => (p.Name, Value: IdText(item[p.Name])))
+            .Where(p => p.Value is not null)
+            .ToDictionary(p => p.Name, p => p.Value!, StringComparer.OrdinalIgnoreCase);
+        return query.Count > 0 ? query : null;
     }
 
     private static string? SingleBodyId(JsonNode? body) {

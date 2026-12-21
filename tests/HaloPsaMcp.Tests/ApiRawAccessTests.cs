@@ -719,6 +719,20 @@ public sealed class ApiConfirmationTests {
         Assert.Equal(0, h.Halo.Count("POST", "/api/Tickets"));
     }
 
+    [Fact]
+    public async Task A_dry_run_reads_an_action_with_the_ticket_id_from_the_body() {
+        await using var h = await RawApiHarness.CreateAsync();
+        h.Halo.Responses["GET /api/Actions/56"] = """{"id":56,"ticket_id":24,"note":"Old note"}""";
+
+        var preview = await h.InvokeAsync("/api/Actions", body: """{"id":56,"ticket_id":24,"note":"New"}""", confirm: false);
+
+        var target = preview.GetProperty("target");
+        Assert.Equal("Old note", target.GetProperty("record").GetProperty("note").GetString());
+        var read = Assert.Single(h.Halo.Calls, c => c is { Method: "GET", Path: "/api/Actions/56" });
+        Assert.Equal("24", read.Query["ticket_id"]);
+        Assert.Equal(0, h.Halo.Count("POST", "/api/Actions"));
+    }
+
     [RedisFact]
     public async Task Tokens_verify_on_any_replica_and_run_once_across_replicas() {
         using var redis = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(RedisTokenStoreTests.ConnectionString!);

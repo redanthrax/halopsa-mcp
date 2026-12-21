@@ -383,8 +383,8 @@ helm upgrade --install halopsa-mcp helm/halopsa-mcp/ \
 | `halopsa.workflow.apiKey` / `anthropicApiKey` / `clientSecret` | `""` | Stored in the chart's Secret. Or use `halopsa.workflow.existingSecret` with keys `workflow_api_key` (or `anthropic_api_key`, overridable via `apiKeySecretKey`) and `halopsa_workflow_client_secret`. |
 | `halopsa.workflow.clientId`, `noteOutcomeId` | `""` | The worker's HaloPSA API application and private-note outcome. |
 | `halopsa.workflow.rules` / `existingRulesConfigMap` | `""` | Rules JSON rendered to a ConfigMap at `/app/workflow/rules.json`, or an existing ConfigMap (`rules.json`). |
-| `halopsa.workflow.model`, `effort`, `approvers`, `agentId`, `proposalTtlHours`, `maxRunsPerDay`, `concurrency`, `runTokenBudget`, `runTimeoutSeconds` | see `values.yaml` | Map to the `HALOPSA_WORKFLOW_*` settings. |
-| `halopsa.proposals.enabled`, `clientId`, `clientSecret`, `existingSecret`, `noteOutcomeId`, `approvers`, `agentId`, `proposalTtlHours` | `false` | Standalone human-in-the-loop proposal engine (`HALOPSA_PROPOSALS_ENABLED=true`). |
+| `halopsa.workflow.model`, `effort`, `approvers`, `approvalApplications`, `agentId`, `proposalTtlHours`, `maxRunsPerDay`, `concurrency`, `runTokenBudget`, `runTimeoutSeconds` | see `values.yaml` | Map to the `HALOPSA_WORKFLOW_*` settings. |
+| `halopsa.proposals.enabled`, `clientId`, `clientSecret`, `existingSecret`, `noteOutcomeId`, `approvers`, `approvalApplications`, `agentId`, `proposalTtlHours` | `false` | Standalone human-in-the-loop proposal engine (`HALOPSA_PROPOSALS_ENABLED=true`). |
 | `halopsa.triggers.enabled`, `config`, `existingConfigMap`, `timeoutSeconds`, `maxRetries` | `false` | Event, 5-field cron, and `on_demand` CloudEvents trigger router (`/app/triggers/triggers.json`). |
 | `halopsa.clientCredentials.enabled`, `serviceClientId`, `serviceClientSecret`, `haloClientId`, `haloClientSecret`, `haloScopes`, `existingSecret` | `false` | Headless OAuth 2.1 `client_credentials` on `/token` for external runners. |
 | `halopsa.postgres.connection`, `existingSecret`, `existingSecretKey` | `""` | PostgreSQL connection string for Ticket Playbooks (`halopsa_postgres_connection` key by default). |
@@ -505,6 +505,7 @@ Every setting is an environment variable (a `.env` file in the working directory
 | `HALOPSA_WORKFLOW_MODEL` | _(per provider)_ | Default model (`claude-opus-5-5` for `anthropic`, `gpt-5` for `openai`, `openai/gpt-5` for `github-models`, `gemini-2.5-pro` for `gemini`; required for `azure-openai` and `openai-compatible`); rules can override it |
 | `HALOPSA_WORKFLOW_EFFORT` | `medium` (`anthropic`), `none` (others) | Default effort: `none`, `low`, `medium`, `high`, `xhigh` or `max`; rules can override it |
 | `HALOPSA_WORKFLOW_APPROVERS` | _(any agent)_ | Comma-separated agent ids whose approval notes count |
+| `HALOPSA_WORKFLOW_APPROVAL_APPLICATIONS` | `nethelpdesk-agent-web-application` | Comma-separated HaloPSA applications (an action's `actionby_application_id`) whose `approve` notes count as a person's. Approval notes written through any other API application, including this server's own (so a model can't approve by adding a note), are ignored with a Warning. Notes without the field still count. Add your mobile app or another person-facing client here if agents approve from it |
 | `HALOPSA_WORKFLOW_AGENT_ID` | _(from `/Agent/me`)_ | The service agent's id, if `/Agent/me` doesn't return it. Without either, note approvals are refused |
 | `HALOPSA_WORKFLOW_PROPOSAL_TTL_HOURS` | `72` | How long a proposal can be approved (1-720) |
 | `HALOPSA_WORKFLOW_MAX_RUNS_PER_DAY` | `100` | Model runs per UTC day, per tenant, across replicas (1-100000) |

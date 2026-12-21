@@ -259,6 +259,17 @@ public sealed class WorkflowOptionsTests : IDisposable {
     }
 
     [Fact]
+    public void Approval_applications_default_to_the_agent_web_app_and_can_be_listed() {
+        var defaults = Load(Configure(ValidRules));
+        var values = Configure(ValidRules);
+        values[WorkflowOptions.ApprovalApplicationsEnv] = " Example Mobile App , nethelpdesk-agent-web-application ";
+        var listed = Load(values);
+
+        Assert.Equal([WorkflowOptions.AgentWebApplication], defaults.ApprovalApplications);
+        Assert.True(listed.ApprovalApplications.SetEquals(["example mobile app", WorkflowOptions.AgentWebApplication]));
+    }
+
+    [Fact]
     public void Invalid_rules_fail_startup_with_each_problem() {
         var ex = Assert.Throws<InvalidOperationException>(() => Load(Configure("""
             {

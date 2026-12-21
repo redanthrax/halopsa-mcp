@@ -266,4 +266,8 @@ internal static partial class WorkflowLog {
 
     [LoggerMessage(EventId = 1716, Level = LogLevel.Warning, Message = "Workflow service agent lookup (/Agent/me) failed | status={Status}")]
     public static partial void WorkflowAgentLookupFailed(this ILogger logger, int status);
+
+    [LoggerMessage(EventId = 1717, Level = LogLevel.Warning,
+        Message = "Workflow approval note ignored: it was written through an API application, not by a person in HaloPSA | code={Code} action={ActionId} application={Application}")]
+    public static partial void WorkflowApprovalNoteIgnored(this ILogger logger, string code, int actionId, string application);
 }

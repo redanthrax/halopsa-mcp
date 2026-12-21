@@ -209,6 +209,10 @@ spec:
         - name: HALOPSA_WORKFLOW_APPROVERS
           value: {{ . | toString | quote }}
         {{- end }}
+        {{- with .approvalApplications }}
+        - name: HALOPSA_WORKFLOW_APPROVAL_APPLICATIONS
+          value: {{ . | quote }}
+        {{- end }}
         {{- with .agentId }}
         - name: HALOPSA_WORKFLOW_AGENT_ID
           value: {{ . | toString | quote }}
@@ -237,6 +241,10 @@ spec:
         {{- with .approvers }}
         - name: HALOPSA_WORKFLOW_APPROVERS
           value: {{ . | toString | quote }}
+        {{- end }}
+        {{- with .approvalApplications }}
+        - name: HALOPSA_WORKFLOW_APPROVAL_APPLICATIONS
+          value: {{ . | quote }}
         {{- end }}
         {{- with .agentId }}
         - name: HALOPSA_WORKFLOW_AGENT_ID

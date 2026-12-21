@@ -199,6 +199,7 @@ halopsa:
     model: ""
     effort: ""
     approvers: ""
+    approvalApplications: ""
     agentId: ""
     proposalTtlHours: 72
     maxRunsPerDay: 100
@@ -214,6 +215,7 @@ halopsa:
     existingSecret: ""
     noteOutcomeId: ""
     approvers: ""
+    approvalApplications: ""
     agentId: ""
     proposalTtlHours: 72
   # Open event & 5-field cron trigger router (signed CloudEvents 1.0 webhooks); see docs/INTEROP-SPEC.md.

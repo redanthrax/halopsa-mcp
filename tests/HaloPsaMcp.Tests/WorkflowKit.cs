@@ -55,11 +55,14 @@ internal sealed class FakeHalo : HttpMessageHandler {
         return ticket;
     }
 
-    public JsonObject AddAction(int ticketId, int agentId, string note, bool hidden = true) {
+    public JsonObject AddAction(int ticketId, int agentId, string note, bool hidden = true, string? application = null) {
         lock (_gate) {
             var action = new JsonObject {
                 ["id"] = ++_nextAction, ["ticket_id"] = ticketId, ["who_agentid"] = agentId, ["note"] = note, ["hiddenfromuser"] = hidden
             };
+            if (application is not null) {
+                action["actionby_application_id"] = application;
+            }
             Actions.Add(action);
             return action;
         }

@@ -5,7 +5,7 @@
 replicaCount: 1  # Increase when tokenStore.backend=redis
 
 image:
-  repository: redanthrax/halopsa-mcp
+  repository: ghcr.io/redanthrax/halopsa-mcp
   pullPolicy: IfNotPresent
   # Tag when image.digest is empty (defaults to Chart.AppVersion).
   tag: ""

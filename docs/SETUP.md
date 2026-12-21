@@ -156,7 +156,7 @@ docker run -d \
   -e AUTH_BASE_URL=https://mcp.example.com \
   -e HALOPSA_DPKEY_DIR=/app/data/dp-keys \
   -e MCP_DCR_INITIAL_ACCESS_TOKEN="$(openssl rand -hex 32)" \
-  redanthrax/halopsa-mcp:<version>
+  ghcr.io/redanthrax/halopsa-mcp:<version>
 ```
 
 > Pin to a specific semver tag from [GitHub Releases](https://github.com/redanthrax/halopsa-mcp/releases) or use a digest (`@sha256:...`). There is no `latest` tag.
@@ -180,7 +180,7 @@ services:
     image: redis:7-alpine
 
   halopsa-mcp:
-    image: redanthrax/halopsa-mcp:<version>
+    image: ghcr.io/redanthrax/halopsa-mcp:<version>
     user: "1001:1001"
     read_only: true
     tmpfs: ["/tmp"]

@@ -123,8 +123,8 @@ internal partial class HaloPsaMcpTools {
     [McpServerTool(Name = CacheWebhookSetup.SetupToolName, ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = true)]
     [Description("Check, create or repair the HaloPSA webhook that evicts this server's read cache when data changes in HaloPSA " +
                  "and fills the event inbox (halopsa_events_list). " +
-                 "It previews what it would create or change, then asks the user to apply it when the client can; " +
-                 "otherwise confirm=true applies it. " +
+                 "It previews what it would create or change, then asks the user to apply it when the client can; otherwise the " +
+                 "preview returns a confirmation_token: show it to the user, then repeat the call with confirm=true and the token. " +
                  "Needs the admin:webhooks permission on the server's HaloPSA API application and an agent allowed to manage webhooks; " +
                  "if either is missing it says so instead.")]
     public static async Task<string> HalopsaSetupCacheWebhook(
@@ -132,7 +132,9 @@ internal partial class HaloPsaMcpTools {
         IHttpContextAccessor? httpContextAccessor,
         AppConfig appConfig,
         ApiPolicy policy,
-        [Description("Apply the change. Omit or false to preview only.")] bool confirm = false,
+        ApiConfirmationTokens confirmationTokens,
+        [Description("true to apply with confirmation_token; omit or false to preview only")] bool confirm = false,
+        [Description("Token from a previous preview, when the client can't ask the user")] string? confirmation_token = null,
         McpServer? server = null,
         CancellationToken cancellationToken = default) {
         if (confirm && policy.Options.ReadOnly) {
@@ -142,24 +144,46 @@ internal partial class HaloPsaMcpTools {
         if (client == null) {
             return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
         }
-        var canAsk = McpInteractions.CanAsk(server);
-        var applyNow = confirm && !canAsk && !policy.Options.RequireHumanConfirmation;
-        var preview = await CacheWebhookSetup.SetupAsync(client, appConfig, applyNow, cancellationToken).ConfigureAwait(false);
+        var preview = await CacheWebhookSetup.SetupAsync(client, appConfig, confirm: false, cancellationToken).ConfigureAwait(false);
         var previewJson = JsonSerializer.Serialize(preview, IndentedJsonOptions);
-        if (applyNow || policy.Options.ReadOnly || !TryDescribeWebhookAction(previewJson, out var promptMessage)) {
+        if (policy.Options.ReadOnly || !TryDescribeWebhookAction(previewJson, out var promptMessage)) {
             return previewJson;
         }
-        if (!canAsk) {
+        if (McpInteractions.CanAsk(server)) {
+            var outcome = await McpInteractions.TryConfirmAsync(server, promptMessage, cancellationToken).ConfigureAwait(false);
+            if (outcome == ElicitationOutcome.Confirmed) {
+                return await ApplyWebhookAsync(client, appConfig, cancellationToken).ConfigureAwait(false);
+            }
+            return WithWebhookMessage(previewJson, outcome == ElicitationOutcome.Declined
+                ? "The user declined. Nothing was changed."
+                : "Nothing was changed. The confirmation prompt couldn't be shown to the user; try again.");
+        }
+        if (policy.Options.RequireHumanConfirmation) {
             return confirm ? WithWebhookMessage(previewJson, NoHumanConfirmation) : previewJson;
         }
-        var outcome = await McpInteractions.TryConfirmAsync(server, promptMessage, cancellationToken).ConfigureAwait(false);
-        if (outcome == ElicitationOutcome.Confirmed) {
-            var applied = await CacheWebhookSetup.SetupAsync(client, appConfig, confirm: true, cancellationToken).ConfigureAwait(false);
-            return JsonSerializer.Serialize(applied, IndentedJsonOptions);
+
+        var bound = JsonNode.Parse(previewJson)!.AsObject();
+        bound.Remove("message");
+        var binding = ApiConfirmationBinding.For("POST", "/api/Webhook", bound, client.SessionId);
+        var decision = await new TokenApiWriteConfirmer(confirmationTokens)
+            .ConfirmAsync(binding, confirm, confirmation_token, cancellationToken).ConfigureAwait(false);
+        switch (decision.State) {
+            case ApiConfirmationState.Approved:
+                return await ApplyWebhookAsync(client, appConfig, cancellationToken).ConfigureAwait(false);
+            case ApiConfirmationState.Rejected:
+                throw new ToolInputException(decision.Reason ?? "confirmation rejected");
         }
-        return WithWebhookMessage(previewJson, outcome == ElicitationOutcome.Declined
-            ? "The user declined. Nothing was changed."
-            : "Nothing was changed. The confirmation prompt couldn't be shown to the user; try again.");
+        var pending = JsonNode.Parse(previewJson)!.AsObject();
+        pending["message"] = "Preview only; nothing was changed. Show it to the user; if they approve, call " + CacheWebhookSetup.SetupToolName +
+                             " again with confirm=true and this confirmation_token. The token works once, for this change and session only.";
+        pending["confirmation_token"] = decision.Token;
+        pending["expires_at"] = decision.ExpiresAt?.ToString("O", CultureInfo.InvariantCulture);
+        return pending.ToJsonString(IndentedJsonOptions);
+    }
+
+    private static async Task<string> ApplyWebhookAsync(HaloPsaClient client, AppConfig appConfig, CancellationToken cancellationToken) {
+        var applied = await CacheWebhookSetup.SetupAsync(client, appConfig, confirm: true, cancellationToken).ConfigureAwait(false);
+        return JsonSerializer.Serialize(applied, IndentedJsonOptions);
     }
 
     private static string WithWebhookMessage(string previewJson, string message) {

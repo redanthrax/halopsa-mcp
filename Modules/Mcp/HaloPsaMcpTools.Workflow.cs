@@ -1,7 +1,10 @@
 using System.ComponentModel;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Security;
+using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.HaloPsa.Typed;
 using HaloPsaMcp.Modules.Workflow;
@@ -55,23 +58,67 @@ internal partial class HaloPsaMcpTools {
 
     [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = true)]
     [Description("Approve a workflow proposal: the server applies it to the HaloPSA ticket as the workflow's service agent, once, through " +
-                 "the write policy. It never emails anyone. Pass content_hash from halopsa_workflow_proposals_list so only the content you " +
+                 "the write policy. It never emails anyone. When the client can ask the user, the server shows them the proposal and applies " +
+                 "it only if they confirm. Pass content_hash from halopsa_workflow_proposals_list so only the content you " +
                  "reviewed can run. A proposal runs at most once, and not after it expires.")]
     public static async Task<string> HalopsaWorkflowProposalApprove(
         WorkflowHub workflow,
         ITokenStore tokenStore,
         IHttpContextAccessor? httpContextAccessor,
+        ApiPolicy policy,
         [Description("Proposal id (wp_...) or code (WF-...)")] string id,
         [Description("The proposal's content_hash, as listed")] string? content_hash = null,
+        McpServer? server = null,
         CancellationToken cancellationToken = default) {
         if (WorkflowUnavailable(workflow) is { } unavailable) {
             return unavailable;
         }
         var approver = "mcp:" + (ToolAuditHelper.ResolveUserHint(httpContextAccessor?.HttpContext, tokenStore) ?? "anonymous");
         var hash = string.IsNullOrWhiteSpace(content_hash) ? null : content_hash.Trim().ToLowerInvariant();
-        var result = await workflow.Executor!.ApproveAsync(CheckProposalId(id), approver, hash, cancellationToken).ConfigureAwait(false);
-        return WorkflowResult(result);
+        var proposalId = CheckProposalId(id);
+        if (!McpInteractions.CanAsk(server)) {
+            return policy.Options.RequireHumanConfirmation
+                ? NotApproved("confirmation_required", NoHumanConfirmation, null)
+                : WorkflowResult(await workflow.Executor!.ApproveAsync(proposalId, approver, hash, cancellationToken).ConfigureAwait(false));
+        }
+
+        var proposal = await workflow.Store!.GetAsync(workflow.Halo!.Tenant, proposalId, cancellationToken).ConfigureAwait(false);
+        if (proposal is not { Status: ProposalStatus.Pending } || (hash is not null && hash != proposal.ContentHash)) {
+            // Nothing can be applied here: the executor reports not found, already decided, expired or a hash mismatch.
+            return WorkflowResult(await workflow.Executor!.ApproveAsync(proposalId, approver, hash, cancellationToken).ConfigureAwait(false));
+        }
+        var outcome = await McpInteractions.TryConfirmAsync(server, ApprovalPrompt(proposal), cancellationToken).ConfigureAwait(false);
+        return outcome switch {
+            ElicitationOutcome.Confirmed => WorkflowResult(await workflow.Executor!
+                .ApproveAsync(proposal.Id, approver, proposal.ContentHash, cancellationToken).ConfigureAwait(false)),
+            ElicitationOutcome.Declined => NotApproved("declined", "The user declined. Nothing was applied.", proposal),
+            _ => NotApproved("not_confirmed", "Nothing was applied. The confirmation prompt couldn't be shown to the user; try again.", proposal)
+        };
     }
+
+    private static string ApprovalPrompt(WorkflowProposal p) {
+        var changes = JsonSerializer.SerializeToNode(p.Changes, EventJsonOptions);
+        ApiRedactor.Redact(changes);
+        var text = new StringBuilder(string.Create(CultureInfo.InvariantCulture,
+            $"Approve workflow proposal {p.Code} for HaloPSA ticket {p.TicketId} (rule: {p.Rule})? It is applied as the workflow's service agent."));
+        text.Append("\nChanges: ").Append(McpInteractions.Clip(changes?.ToJsonString() ?? "{}"));
+        if (p.PrivateNote is { } note) {
+            text.Append("\nPrivate note: ").Append(McpInteractions.Clip(note));
+        }
+        if (p.DraftReply is { } draft) {
+            text.Append("\nDraft reply (never sent): ").Append(McpInteractions.Clip(draft));
+        }
+        text.Append("\nReasoning: ").Append(McpInteractions.Clip(p.Reasoning));
+        return text.ToString();
+    }
+
+    private static string NotApproved(string result, string message, WorkflowProposal? proposal) =>
+        JsonSerializer.Serialize(new {
+            untrusted_data_notice = WorkflowUntrustedNotice,
+            result,
+            message,
+            proposal = proposal is null ? null : ProposalView(proposal)
+        }, EventJsonOptions);
 
     [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Reject a pending workflow proposal so it can't be applied. Changes only this server's proposal record, not HaloPSA.")]

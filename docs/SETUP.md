@@ -477,7 +477,7 @@ Every setting is an environment variable (a `.env` file in the working directory
 | `HALOPSA_API_ALLOW_DELETE` | `false` | `true` lets `halopsa_api_invoke` run DELETEs (with confirmation unless `HALOPSA_API_MAX_TIER` is `destructive`) |
 | `HALOPSA_API_ALLOW` | _(unset)_ | Comma-separated path globs (`/Tickets*`, `POST /Actions`); when set, only matching operations are reachable. A pattern whose first segment has no `*` also unblocks `blocked` operations it matches |
 | `HALOPSA_API_DENY` | _(unset)_ | Comma-separated path globs refused outright; deny wins over allow |
-| `HALOPSA_REQUIRE_HUMAN_CONFIRMATION` | `false` | `true` refuses writes that need confirmation (through `halopsa_api_invoke`, and applying `halopsa_setup_cache_webhook`) when the MCP client can't ask the user, and withholds the confirmation token. Clients that can ask (form elicitation) always do, whatever `confirm` the model sends |
+| `HALOPSA_REQUIRE_HUMAN_CONFIRMATION` | `false` | `true` refuses writes that need confirmation (through `halopsa_api_invoke`, applying `halopsa_setup_cache_webhook`, and `halopsa_workflow_proposal_approve`) when the MCP client can't ask the user, and withholds the confirmation token. Clients that can ask (form elicitation) always do, whatever `confirm` the model sends |
 | **Read cache** | | |
 | `HALOPSA_CACHE` | `memory` | `off` (every read goes to HaloPSA), `memory` (in process) or `redis` (in process plus Redis, shared by replicas). See [Caching](../README.md#caching) |
 | `HALOPSA_CACHE_TIERS` | `reference` | Cached tiers, comma-separated: `reference`, `entity`, `list`, `sql` (or `none`) |

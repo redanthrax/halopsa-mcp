@@ -76,7 +76,7 @@ internal static class McpInteractions {
 
     private const int PromptDetailChars = 600;
 
-    private static string Clip(string text) => text.Length <= PromptDetailChars ? text : text[..PromptDetailChars] + "…";
+    internal static string Clip(string text) => text.Length <= PromptDetailChars ? text : text[..PromptDetailChars] + "…";
 
     private static string? Text(JsonElement root, string name) =>
         root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

@@ -224,6 +224,7 @@ volumes:
 ### HTTP security & connector notes
 
 - HTTP mode **refuses to start with open client registration**: set `MCP_DCR_INITIAL_ACCESS_TOKEN` (clients then need it to register) or `MCP_DCR_ALLOWED_REDIRECT_URIS`.
+- HTTP mode **refuses to start when `HALOPSA_URL`, `AUTH_BASE_URL` or `HALOPSA_PUBLIC_URL` is an `http://` URL to anything but localhost**. Use `https://`, or set `MCP_ALLOW_HTTP_URLS=1` for local testing.
 - Point MCP clients at `${AUTH_BASE_URL}/mcp`; they discover OAuth endpoints automatically from `/.well-known/oauth-protected-resource`.
 - Add `${AUTH_BASE_URL}/callback` to the HaloPSA API application's login redirect URLs.
 - Front public deployments with a TLS-terminating reverse proxy (Caddy, Traefik, nginx).
@@ -392,6 +393,7 @@ Every setting is an environment variable (a `.env` file in the working directory
 | `HTTP_PORT` | `3000` | Listener port (HTTP mode) and sign-in page port (desktop stdio) |
 | `AUTH_BASE_URL` | `http://localhost:3000` | Base URL MCP clients and browsers use for OAuth: the authorization server (issuer, `/authorize`, `/token`, `/register`), the `/.well-known/oauth-*` metadata, `WWW-Authenticate`, and the protected resource `${AUTH_BASE_URL}/mcp`. The HaloPSA redirect URI is always `${AUTH_BASE_URL}/callback` |
 | `HALOPSA_PUBLIC_URL` | `${AUTH_BASE_URL}` | Base URL for user-facing links (`/login` sign-in links, the status page) and the webhook target `halopsa_setup_cache_webhook` registers (`${HALOPSA_PUBLIC_URL}/webhooks/halopsa`). When it differs from `AUTH_BASE_URL`, `${HALOPSA_PUBLIC_URL}/mcp` is also accepted as the OAuth resource; it never changes the HaloPSA redirect URI. `PUBLIC_BASE_URL` is accepted as an alias |
+| `MCP_ALLOW_HTTP_URLS` | _(unset)_ | `1` lets HTTP mode start when `HALOPSA_URL`, `AUTH_BASE_URL` or `HALOPSA_PUBLIC_URL` is `http://` to a host other than localhost (cleartext sign-ins and tokens). Local testing only |
 | `HTTP_BIND_ALL` | _(unset)_ | `1` binds the desktop stdio sign-in listener (and the channel's sign-in redirect) to every interface instead of localhost |
 | `HALOPSA_AUTO_OPEN_LOGIN` | `1` | Desktop stdio and channel: open the sign-in page in a browser when not signed in. `0` disables |
 | `TRUSTED_PROXY_CIDRS` | RFC 1918 private ranges | Comma-separated CIDRs trusted for `X-Forwarded-*`; `none` disables |

@@ -38,6 +38,7 @@ internal static class StdioHost {
         });
 
         var app = builder.Build();
+        app.UseMiddleware<SecurityHeadersMiddleware>();
         app.MapHaloPsaMcpCommon(startedAt, McpHostMode.DesktopStdio);
 
         var loginUrl = HaloPsaMcpConstants.GetLoginUrl(appConfig);

@@ -60,6 +60,7 @@ internal static class HttpHost {
 
         app.UseForwardedHeaders();
         app.UseHsts();
+        app.UseMiddleware<SecurityHeadersMiddleware>();
         app.UseCors(McpCorsConfiguration.PolicyName);
         app.MapHaloPsaMcpCommon(startedAt, McpHostMode.Http);
         app.MapHaloPsaWebhook();

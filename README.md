@@ -345,6 +345,7 @@ Filtered-out events are skipped for good, not held back. The first run starts on
 - SQL allowlist (`SqlGuard`) on `halopsa_query`: only `SELECT`/`WITH … SELECT`, no comments/`;`/DDL/DML/EXEC, 8000-char cap
 - HSTS + ForwardedHeaders enabled in HTTP mode
 - Every response forbids framing and MIME sniffing and sends no referrer; sign-in and OAuth responses are never cached
+- HTTP mode refuses `http://` HaloPSA, auth and public URLs to anything but localhost unless `MCP_ALLOW_HTTP_URLS=1` (local testing only)
 - Tokens + DCR registrations encrypted at rest via ASP.NET DataProtection
 - Cached HaloPSA reads are keyed per tenant and sign-in session; in Redis, keys are hashed and values encrypted
 - OAuth/DCR state shared across replicas via Redis (or file + watcher for best-effort HA)

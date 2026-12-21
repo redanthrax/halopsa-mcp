@@ -32,6 +32,10 @@ internal static class HttpHost {
         string[] args, AppConfig appConfig, DateTime startedAt, string logFormat,
         Action<WebApplicationBuilder>? configure = null) {
         HttpStartupGuards.EnsureHttpModeSecurity();
+        HttpStartupGuards.EnsureUrlsUseTls(
+            ("HALOPSA_URL", appConfig.HaloPsa.Url),
+            ("AUTH_BASE_URL", appConfig.AuthBaseUrl),
+            ("HALOPSA_PUBLIC_URL", appConfig.PublicBaseUrl));
 
         var builder = WebApplication.CreateBuilder(args);
 

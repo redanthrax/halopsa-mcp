@@ -27,6 +27,21 @@ internal static class HttpStartupGuards {
             $"MCP_ALLOW_OPEN_DCR=1. {AllowAnyRedirectEnv}=1 skips this check (local testing only).");
     }
 
+    internal const string AllowHttpUrlsEnv = "MCP_ALLOW_HTTP_URLS";
+
+    internal static void EnsureUrlsUseTls(params (string Setting, string? Url)[] urls) {
+        if (IsTruthy(Environment.GetEnvironmentVariable(AllowHttpUrlsEnv))) {
+            return;
+        }
+        foreach (var (setting, url) in urls) {
+            if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttp && !uri.IsLoopback) {
+                throw new InvalidOperationException(
+                    $"{setting} is {uri.GetLeftPart(UriPartial.Authority)}: use https for anything that isn't localhost. " +
+                    $"{AllowHttpUrlsEnv}=1 skips this check (local testing only).");
+            }
+        }
+    }
+
     internal static bool StdioOAuthBindAllInterfaces() =>
         IsTruthy(Environment.GetEnvironmentVariable("HTTP_BIND_ALL"));
 

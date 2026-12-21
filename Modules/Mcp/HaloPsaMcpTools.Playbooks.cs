@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.HaloPsa.Typed;
 using HaloPsaMcp.Modules.Patterns;
@@ -78,7 +80,7 @@ internal partial class HaloPsaMcpTools {
     }
 
     [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = true)]
-    [Description("Create, customize, pin, or disable a Ticket Playbook of any kind (solution, procedure, investigation, dispatch, scheduling, or custom). Use this when a tech or manager wants future matching tickets (e.g. quarantine release investigations, adding a user to a shared mailbox, recurring fixes) to automatically receive a private guidance note (private_note), create a WF-XXXXXX proposal (proposal), or invoke an external skill runner (trigger).")]
+    [Description("Create, customize, pin, or disable a Ticket Playbook of any kind (solution, procedure, investigation, dispatch, scheduling, or custom). Use this when a tech or manager wants future matching tickets (e.g. quarantine release investigations, adding a user to a shared mailbox, recurring fixes) to automatically receive a private guidance note (private_note), create a WF-XXXXXX proposal (proposal), or invoke an external skill runner (trigger). Turning on automation (active or pinned with private_note, proposal or trigger) asks the user first when the client can.")]
     public static async Task<string> HalopsaPlaybookUpsert(
         PatternHub playbooks,
         IMcpResourceNotifier? notifier,
@@ -99,6 +101,8 @@ internal partial class HaloPsaMcpTools {
         [Description("Action mode once active/pinned: private_note (default), proposal, trigger, or suggest_only")] string? action_mode = null,
         [Description("Trigger name from halopsa_triggers_list when action_mode=trigger")] string? trigger_name = null,
         [Description("Playbook status: active (auto-applies once match_count >= min_count), pinned (applies immediately on the next ticket), or disabled")] string? status = null,
+        ApiPolicy? policy = null,
+        McpServer? server = null,
         CancellationToken cancellationToken = default) {
         if (PlaybooksUnavailable(playbooks) is { } unavailable) {
             return unavailable;
@@ -181,6 +185,24 @@ internal partial class HaloPsaMcpTools {
             SampleTicketIds = existing?.SampleTicketIds ?? []
         };
 
+        if (ActivatesAutomation(record, existing)) {
+            var canAsk = McpInteractions.CanAsk(server);
+            if (canAsk || policy?.Options.RequireHumanConfirmation == true) {
+                var outcome = await McpInteractions.TryConfirmAsync(server, ActivationPrompt(record,
+                    playbooks.Options.Kinds.FirstOrDefault(k => k.Name == cleanKind)?.MinCount ?? playbooks.Options.DefaultMinCountThreshold), cancellationToken).ConfigureAwait(false);
+                if (outcome != ElicitationOutcome.Confirmed) {
+                    return JsonSerializer.Serialize(new {
+                        saved = false,
+                        message = outcome switch {
+                            ElicitationOutcome.Declined => "The user declined. Nothing was saved.",
+                            _ when !canAsk => NoHumanConfirmation + " Save it with status=disabled or action_mode=suggest_only instead.",
+                            _ => "Nothing was saved. The confirmation prompt couldn't be shown to the user; try again."
+                        }
+                    }, EventJsonOptions);
+                }
+            }
+        }
+
         var saved = await playbooks.Store!.UpsertAsync(playbooks.Halo.Tenant, record, cancellationToken).ConfigureAwait(false);
         if (notifier is not null) {
             await notifier.NotifyUpdatedAsync([HaloPsaMcpResources.PlaybooksCatalogUri], cancellationToken).ConfigureAwait(false);
@@ -200,6 +222,43 @@ internal partial class HaloPsaMcpTools {
             warning,
             playbook = PlaybookView(saved, playbooks.Options.DefaultMinCountThreshold)
         }, EventJsonOptions);
+    }
+
+    private static bool Automates(PatternRecord p) =>
+        p.Status != PatternStatus.Disabled && p.ActionMode != PatternActionMode.SuggestOnly;
+
+    private static bool ActivatesAutomation(PatternRecord record, PatternRecord? existing) =>
+        Automates(record)
+        && (existing is null || !Automates(existing) || existing.Status != record.Status || existing.ActionMode != record.ActionMode
+            || !string.Equals(existing.TriggerName, record.TriggerName, StringComparison.Ordinal));
+
+    private static string ActivationPrompt(PatternRecord p, int defaultMinCount) {
+        var text = new StringBuilder(string.Create(CultureInfo.InvariantCulture,
+            $"Turn on Ticket Playbook '{p.Title}' (kind: {p.Kind})? Status: {PatternIds.FormatStatus(p.Status)}; " +
+            $"action: {PatternIds.FormatActionMode(p.ActionMode)}"));
+        if (p.TriggerName is { } trigger && p.ActionMode == PatternActionMode.Trigger) {
+            text.Append(" (trigger ").Append(trigger).Append(')');
+        }
+        text.Append(p.Status == PatternStatus.Pinned
+            ? "; applies on the next matching ticket."
+            : string.Create(CultureInfo.InvariantCulture, $"; applies once it has matched {p.MinCount ?? defaultMinCount} tickets."));
+        var criteria = new List<string>();
+        if (p.Category1 is { } category) {
+            criteria.Add("category " + category);
+        }
+        if (p.TicketTypeId is { } type) {
+            criteria.Add(string.Create(CultureInfo.InvariantCulture, $"ticket type {type}"));
+        }
+        if (p.Team is { } team) {
+            criteria.Add("team " + team);
+        }
+        criteria.Add(p.ClientId is { } client ? string.Create(CultureInfo.InvariantCulture, $"client {client}") : "all clients");
+        if (p.Tags.Count > 0) {
+            criteria.Add("tags " + string.Join(", ", p.Tags));
+        }
+        text.Append("\nMatches: ").Append(McpInteractions.Clip(string.Join("; ", criteria) + ". " + p.ProblemSummary));
+        text.Append("\nGuidance: ").Append(McpInteractions.Clip(p.Guidance));
+        return text.ToString();
     }
 
     [McpServerTool(ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = true)]

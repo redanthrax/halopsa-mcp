@@ -14,7 +14,7 @@ Please read our [Code of Conduct](CODE_OF_CONDUCT.md) before participating.
 ### Build and test
 
 ```bash
-git clone https://github.com/redanthrax/halopsa-mcp.git
+git clone https://github.com/Sumerian-Software/halopsa-mcp.git
 cd halopsa-mcp
 cp .env.example .env   # fill in HALOPSA_URL and HALOPSA_CLIENT_ID
 dotnet restore HaloPsaMcp.csproj --locked-mode
@@ -128,7 +128,7 @@ See [SECURITY.md](SECURITY.md) for vulnerability reporting. Do not open public i
 
 ## Questions
 
-Open a [GitHub Discussion](https://github.com/redanthrax/halopsa-mcp/discussions) or issue for questions that are not security-sensitive.
+Open a [GitHub Discussion](https://github.com/Sumerian-Software/halopsa-mcp/discussions) or issue for questions that are not security-sensitive.
 
 ## Releases
 

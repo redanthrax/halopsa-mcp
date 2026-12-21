@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes are applied to the latest release on the `master` branch and published as a new container image tag (`ghcr.io/redanthrax/halopsa-mcp`).
+Security fixes are applied to the latest release on the `master` branch and published as a new container image tag (`ghcr.io/sumerian-software/halopsa-mcp`).
 
 | Version | Supported |
 | ------- | --------- |
@@ -13,9 +13,9 @@ Security fixes are applied to the latest release on the `master` branch and publ
 
 **Please do not open a public GitHub issue for security vulnerabilities.**
 
-Report security issues privately via [GitHub Security Advisories](https://github.com/redanthrax/halopsa-mcp/security/advisories/new) on this repository.
+Report security issues privately via [GitHub Security Advisories](https://github.com/Sumerian-Software/halopsa-mcp/security/advisories/new) on this repository.
 
-If you cannot use that form, email the maintainers through the contact method on the [redanthrax](https://github.com/redanthrax) GitHub profile.
+If you cannot use that form, email the maintainers through the contact method on the [Sumerian Software](https://github.com/Sumerian-Software) GitHub organization.
 
 Include as much detail as possible:
 

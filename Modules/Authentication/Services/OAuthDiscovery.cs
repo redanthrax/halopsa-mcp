@@ -57,7 +57,7 @@ internal static class OAuthDiscovery {
             bearer_methods_supported = new[] { "header" },
             resource_name = "HaloPSA MCP",
             scopes_supported = new[] { "all" },
-            resource_documentation = "https://github.com/redanthrax/halopsa-mcp",
+            resource_documentation = "https://github.com/Sumerian-Software/halopsa-mcp",
             resource_signing_alg_values_supported = Array.Empty<string>()
         };
     }

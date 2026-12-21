@@ -173,7 +173,7 @@ public class TicketWriteSemanticsTests {
         var (_, posted) = await AddAsync(halo, new AddActionCommand(TicketId: 11, OutcomeId: 16,
             Note: "PROBLEM\r\nTransfer fails & retries\n\n- Port 449 open\n- Use <user> profile"));
 
-        Assert.Equal("PROBLEM<br>Transfer fails &amp; retries<br><br>- Port 449 open<br>- Use &lt;user&gt; profile",
+        Assert.Equal("PROBLEM<br>\nTransfer fails &amp; retries<br>\n<br>\n- Port 449 open<br>\n- Use &lt;user&gt; profile",
             posted.GetProperty("note_html").GetString());
     }
 

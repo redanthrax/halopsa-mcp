@@ -22,14 +22,8 @@ internal class AuthenticationModuleRegistrar : IModuleRegistrar {
         var keyDir = Environment.GetEnvironmentVariable("HALOPSA_DPKEY_DIR") ?? "./data/dp-keys";
         Directory.CreateDirectory(keyDir);
         UnixFilePermissions.TrySetDirectoryUserOnly(keyDir);
-        var keyCertificate = DataProtectionKeyRing.LoadCertificate();
-        services.AddDataProtection()
-            .PersistKeysToFileSystem(new DirectoryInfo(keyDir))
-            .ProtectKeys(keyCertificate);
-        if (keyCertificate is null) {
-            Serilog.Log.Information("DataProtection keys in {KeyDir} are not encrypted at rest; set {Env} to protect them with a certificate",
-                keyDir, DataProtectionKeyRing.CertFileEnv);
-        }
+        var protection = DataProtectionKeyRing.ProtectKeys(services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keyDir)));
+        services.AddSingleton(new KeyRingProtectionStatus(protection, keyDir));
 
         services.AddTokenStore();
         services.AddOAuthFlowStore();

@@ -22,6 +22,8 @@ services:
       HALOPSA_CLIENT_SECRET: ${HALOPSA_CLIENT_SECRET:-}
       HALOPSA_TOKEN_STORE: /app/data/tokens.json
       HALOPSA_DPKEY_DIR: /app/data/dp-keys
+      # Encrypts the key ring in ./data; startup fails without it (openssl rand -hex 32). Keep it out of ./data.
+      HALOPSA_DPKEY_SECRET: ${HALOPSA_DPKEY_SECRET:?set HALOPSA_DPKEY_SECRET to a random value of at least 32 characters}
       HTTP_PORT: "3000"
       AUTH_BASE_URL: ${AUTH_BASE_URL:-http://localhost:3000}
       HALOPSA_PUBLIC_URL: ${HALOPSA_PUBLIC_URL:-}

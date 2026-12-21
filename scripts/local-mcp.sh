@@ -37,6 +37,7 @@ exec docker run -i --rm --init \
   -e AUTH_BASE_URL="http://localhost:${port}" \
   -e HALOPSA_TOKEN_STORE=/app/data/tokens.json \
   -e HALOPSA_DPKEY_DIR=/app/data/dp-keys \
+  -e HALOPSA_DPKEY_SECRET \
   -e HTTP_BIND_ALL=1 \
   -e HALOPSA_AUTO_OPEN_LOGIN=0 \
   -e HALOPSA_LOG_UPSTREAM_ERRORS="${HALOPSA_LOG_UPSTREAM_ERRORS:-0}" \

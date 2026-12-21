@@ -18,6 +18,7 @@ One binary/container image runs in all three deployment modes; only environment 
 - [1. Create a HaloPSA API application](#1-create-a-halopsa-api-application)
 - [2. Local (stdio)](#local-stdio)
 - [3. Docker (HTTP)](#docker-http)
+  - [Key ring encryption](#key-ring-encryption)
 - [4. Kubernetes (Helm)](#kubernetes-helm)
   - [Base installation](#base-installation)
   - [Multi-replica HA with Redis](#multi-replica-ha-with-redis)
@@ -137,9 +138,11 @@ Best for self-hosted team servers, remote MCP connectors (Claude.ai, ChatGPT, Co
 The shipped `docker-compose.yml` runs the image with hardened defaults: non-root UID 1001, `read_only: true`, `cap_drop: ALL`, `no-new-privileges`, tmpfs `/tmp`, and a single `./data` bind mount for tokens + DataProtection keys.
 
 ```bash
-cp .env.example .env   # fill in HALOPSA_URL, HALOPSA_CLIENT_ID, and DCR guard
+cp .env.example .env   # fill in HALOPSA_URL, HALOPSA_CLIENT_ID, HALOPSA_DPKEY_SECRET, and DCR guard
 docker compose up -d
 ```
+
+`HALOPSA_DPKEY_SECRET` encrypts the DataProtection key ring in `./data`, and HTTP mode won't start without it (or `HALOPSA_DPKEY_CERT_FILE`). Generate it once with `openssl rand -hex 32` and keep it outside `./data` and its backups. Don't change it once users have signed in: the server can't read the key ring without the secret it was written with, so every session would be lost.
 
 ### Standalone `docker run`
 
@@ -155,9 +158,12 @@ docker run -d \
   -e HALOPSA_CLIENT_ID=your-client-id \
   -e AUTH_BASE_URL=https://mcp.example.com \
   -e HALOPSA_DPKEY_DIR=/app/data/dp-keys \
+  -e HALOPSA_DPKEY_SECRET \
   -e MCP_DCR_INITIAL_ACCESS_TOKEN="$(openssl rand -hex 32)" \
   ghcr.io/sumerian-software/halopsa-mcp:<version>
 ```
+
+`-e HALOPSA_DPKEY_SECRET` passes the secret from your shell; set it once with `openssl rand -hex 32` and keep it (see [Key ring encryption](#key-ring-encryption)).
 
 > Pin to a specific semver tag from [GitHub Releases](https://github.com/Sumerian-Software/halopsa-mcp/releases) or use a digest (`@sha256:...`). There is no `latest` tag.
 
@@ -196,6 +202,7 @@ services:
       HALOPSA_URL: https://yourcompany.halopsa.com
       HALOPSA_CLIENT_ID: ${HALOPSA_CLIENT_ID}
       AUTH_BASE_URL: https://mcp.example.com
+      HALOPSA_DPKEY_SECRET: ${HALOPSA_DPKEY_SECRET:?set HALOPSA_DPKEY_SECRET}
       MCP_DCR_INITIAL_ACCESS_TOKEN: ${MCP_DCR_INITIAL_ACCESS_TOKEN}
       HALOPSA_TOKEN_STORE_BACKEND: redis
       HALOPSA_CACHE: redis
@@ -225,11 +232,28 @@ volumes:
 
 - HTTP mode **refuses to start with open client registration**: set `MCP_DCR_INITIAL_ACCESS_TOKEN` (clients then need it to register) or `MCP_DCR_ALLOWED_REDIRECT_URIS`.
 - HTTP mode **refuses to start when `HALOPSA_URL`, `AUTH_BASE_URL` or `HALOPSA_PUBLIC_URL` is an `http://` URL to anything but localhost**. Use `https://`, or set `MCP_ALLOW_HTTP_URLS=1` for local testing.
+- HTTP mode **refuses to start with an unencrypted key ring**: set `HALOPSA_DPKEY_SECRET` (or `HALOPSA_DPKEY_SECRET_FILE`) or `HALOPSA_DPKEY_CERT_FILE`. See [Key ring encryption](#key-ring-encryption).
 - Point MCP clients at `${AUTH_BASE_URL}/mcp`; they discover OAuth endpoints automatically from `/.well-known/oauth-protected-resource`.
 - Add `${AUTH_BASE_URL}/callback` to the HaloPSA API application's login redirect URLs.
 - Front public deployments with a TLS-terminating reverse proxy (Caddy, Traefik, nginx).
 - If the reverse proxy reaches the container from another address (a separate container, or the Docker bridge), set `TRUSTED_PROXY_CIDRS` to that address or range, e.g. `172.16.0.0/12`. Only loopback is trusted by default, so otherwise every request appears to come from the proxy.
 - For **Claude.ai org connectors**, leave `MCP_DCR_INITIAL_ACCESS_TOKEN` unset (or set `MCP_ALLOW_OPEN_DCR=1`), set `MCP_DCR_ALLOWED_REDIRECT_URIS` to the Claude callbacks, and configure `MCP_CORS_ALLOWED_ORIGINS` — see `helm/halopsa-mcp/values-claude-connector.example.yaml`.
+
+### Key ring encryption
+
+Sessions, client registrations, confirmation tokens and Redis cache entries are encrypted with ASP.NET DataProtection keys stored in `HALOPSA_DPKEY_DIR`. Those keys are themselves encrypted with the first of:
+
+1. a certificate: `HALOPSA_DPKEY_CERT_FILE` (PFX) and `HALOPSA_DPKEY_CERT_PASSWORD`;
+2. a secret: `HALOPSA_DPKEY_SECRET` or `HALOPSA_DPKEY_SECRET_FILE`, at least 32 characters;
+3. DPAPI, on Windows.
+
+HTTP mode refuses to start when none applies (`HALOPSA_DPKEY_UNENCRYPTED=1` overrides this, for local testing only). Desktop stdio starts anyway and logs a warning.
+
+- **Keep the secret apart from the data.** Store it outside the data volume and its backups, so a copy of the volume alone can't decrypt anything.
+- **Never change or lose it once users have signed in.** Keys written with one secret can't be read with another: every session and client registration would be lost.
+- **Replicas share it**, as they share `HALOPSA_DPKEY_DIR`.
+
+**Upgrading a deployment that ran without a secret or certificate.** Set the secret before you upgrade, or the new version won't start. Keys already in `HALOPSA_DPKEY_DIR` stay unencrypted: only keys created from then on are encrypted, and DataProtection creates a new key every 90 days, after which the old ones are only used to read data written earlier. To retire the unencrypted keys at once, stop the server, delete the `key-*.xml` files in `HALOPSA_DPKEY_DIR` along with `tokens.json`, `clients.json` and `oauth-flow.json` beside the token store (with the Redis backend, the sessions there just become unreadable), and start it again: every user signs in again and MCP clients register again. Delete old copies of the volume, which still hold the unencrypted keys.
 
 ---
 
@@ -246,9 +270,17 @@ cd halopsa-mcp
 
 ### Base installation
 
+The chart won't render until the DataProtection key ring has a secret (or a certificate). Create it once, outside the chart, and keep it out of the PVC's backups:
+
+```bash
+kubectl create namespace halopsa-mcp
+kubectl -n halopsa-mcp create secret generic halopsa-mcp-dpkey --from-literal=dpkey_secret="$(openssl rand -hex 32)"
+```
+
 ```bash
 helm upgrade --install halopsa-mcp helm/halopsa-mcp/ \
   --namespace halopsa-mcp --create-namespace \
+  --set halopsa.dataProtection.secret.existingSecret=halopsa-mcp-dpkey \
   --set halopsa.url=https://yourcompany.halopsa.com \
   --set halopsa.clientId=your-client-id \
   --set halopsa.authBaseUrl=https://mcp.example.com \
@@ -311,7 +343,7 @@ helm upgrade --install halopsa-mcp helm/halopsa-mcp/ \
 - [ ] Claude connector: open DCR + CORS + redirect allowlist (`helm/halopsa-mcp/values-claude-connector.example.yaml`)
 - [ ] `image.digest` set to `sha256:...` (preferred) or `image.tag` pinned to a SemVer — never `latest`
 - [ ] Image mirrored to and pulled from your own registry
-- [ ] DataProtection key ring protected at rest (`HALOPSA_DPKEY_CERT_FILE`) and backed up (see [Limitations](../README.md#limitations))
+- [ ] DataProtection key ring encrypted (`halopsa.dataProtection.secret` or `.certificate`) and backed up, with the secret kept apart from the PVC's backups (see [Limitations](../README.md#limitations))
 - [ ] `halopsa.publicBaseUrl` set to the externally reachable URL (e.g. `https://mcp.example.com`)
 
 ### Helm values reference
@@ -358,6 +390,9 @@ helm upgrade --install halopsa-mcp helm/halopsa-mcp/ \
 | `halopsa.postgres.connection`, `existingSecret`, `existingSecretKey` | `""` | PostgreSQL connection string for Ticket Playbooks (`halopsa_postgres_connection` key by default). |
 | `halopsa.playbooks.enabled`, `minCount`, `noteOutcomeId`, `maxRunsPerDay`, `concurrency`, `model`, `config`, `existingConfigMap` | `false` | **Ticket Playbooks** (`HALOPSA_PLAYBOOKS_ENABLED=true`), optional custom kinds ConfigMap at `/app/playbooks/playbooks.json`. |
 | `halopsa.dpKeyDir` | `/app/data/dp-keys` | DataProtection keys directory. |
+| `halopsa.dataProtection.secret.existingSecret`, `existingSecretKey` | `""`, `dpkey_secret` | Existing Secret holding the key-ring secret (at least 32 characters), mounted as a file and passed as `HALOPSA_DPKEY_SECRET_FILE`. This or `certificate.existingSecret` is required: the chart fails to render without one. |
+| `halopsa.dataProtection.certificate.existingSecret`, `certKey`, `passwordKey` | `""`, `dpkey.pfx`, `""` | Existing Secret holding a PFX that encrypts the key ring instead (`HALOPSA_DPKEY_CERT_FILE`), and optionally its password (`HALOPSA_DPKEY_CERT_PASSWORD_FILE`). Takes precedence over the secret. |
+| `halopsa.dataProtection.unencrypted` | `false` | `HALOPSA_DPKEY_UNENCRYPTED=1`: run with the key ring unencrypted. Testing only. |
 | `logFormat` | `json` | Use `text` only for debugging. |
 | `readyVerbose` | `false` | Set `true` for trusted in-cluster scrapers only. |
 | `halopsa.toolsets`, `halopsa.enabledTools` | `""` | `MCP_TOOLSETS` and `MCP_ENABLED_TOOLS`. Empty keeps the server's defaults. |
@@ -409,8 +444,10 @@ Every setting is an environment variable (a `.env` file in the working directory
 | `HALOPSA_TOKEN_STORE` | `./data/tokens.json` | Encrypted token store path (file backend). The built API catalog is cached in an `api-catalog` folder beside it when there's no Redis |
 | `HALOPSA_REDIS_CONNECTION` | _(unset)_ | *(secret)* StackExchange.Redis connection string, used when the token store backend or `HALOPSA_CACHE` is `redis`; with it, the event inbox, workflow proposals, confirmation tokens and API catalog are shared through Redis too |
 | `HALOPSA_DPKEY_DIR` | `./data/dp-keys` | DataProtection key ring. Replicas must share it |
-| `HALOPSA_DPKEY_CERT_FILE` | _(unset)_ | PFX certificate that encrypts the key ring at rest. Without it, anyone who can read `HALOPSA_DPKEY_DIR` can decrypt stored tokens |
+| `HALOPSA_DPKEY_SECRET` | _(unset)_ | *(secret)* Encrypts the key ring at rest (AES-256-GCM); at least 32 characters, e.g. `openssl rand -hex 32`. HTTP mode refuses to start without this or `HALOPSA_DPKEY_CERT_FILE`; desktop stdio uses DPAPI on Windows and otherwise runs unencrypted with a warning. Keep it outside the data volume and never change it once users have signed in. See [Key ring encryption](#key-ring-encryption) |
+| `HALOPSA_DPKEY_CERT_FILE` | _(unset)_ | PFX certificate that encrypts the key ring at rest. Takes precedence over `HALOPSA_DPKEY_SECRET` |
 | `HALOPSA_DPKEY_CERT_PASSWORD` | _(unset)_ | *(secret)* Password of that certificate |
+| `HALOPSA_DPKEY_UNENCRYPTED` | _(unset)_ | `1` lets HTTP mode start with the key ring unencrypted. Local testing only |
 | `MCP_ACCESS_TOKEN_TTL_SECONDS` | `3600` | Lifetime of an MCP bearer token (300-86400). Clients renew it with their refresh token |
 | `MCP_SESSION_MAX_AGE_DAYS` | `30` | Absolute session lifetime from sign-in (1-365); after it, refresh fails and the user signs in again (desktop stdio included) |
 | **MCP transport** | | |
@@ -518,7 +555,7 @@ Every setting is an environment variable (a `.env` file in the working directory
 3. Remote HTTP clients: reconnect the integration or start a new session. Sessions end after `MCP_SESSION_MAX_AGE_DAYS`.
 
 **The server stops at startup**
-The log names the setting. Common causes after an upgrade: `MCP_ENABLED_TOOLS` names a removed tool or one whose toolset isn't in `MCP_TOOLSETS`; `HALOPSA_WORKFLOW_ENABLED=true` or `HALOPSA_PLAYBOOKS_ENABLED=true` is missing a required credential/connection string; an out-of-range number; or HTTP mode with open client registration and no `MCP_DCR_ALLOWED_REDIRECT_URIS`. See the [migration guide](MIGRATION-2.0.md).
+The log names the setting. Common causes after an upgrade: `MCP_ENABLED_TOOLS` names a removed tool or one whose toolset isn't in `MCP_TOOLSETS`; `HALOPSA_WORKFLOW_ENABLED=true` or `HALOPSA_PLAYBOOKS_ENABLED=true` is missing a required credential/connection string; an out-of-range number; HTTP mode with open client registration and no `MCP_DCR_ALLOWED_REDIRECT_URIS`; or HTTP mode with no `HALOPSA_DPKEY_SECRET` or `HALOPSA_DPKEY_CERT_FILE` (see [Key ring encryption](#key-ring-encryption)). See the [migration guide](MIGRATION-2.0.md).
 
 **"Tool '…' is not enabled on this deployment"**
 The tool's toolset isn't enabled or `MCP_ENABLED_TOOLS` leaves it out. See [Tools and toolsets](MCP-SURFACE.md#tools-and-toolsets).

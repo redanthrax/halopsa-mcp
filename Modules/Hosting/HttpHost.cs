@@ -36,6 +36,7 @@ internal static class HttpHost {
             ("HALOPSA_URL", appConfig.HaloPsa.Url),
             ("AUTH_BASE_URL", appConfig.AuthBaseUrl),
             ("HALOPSA_PUBLIC_URL", appConfig.PublicBaseUrl));
+        DataProtectionKeyRing.EnsureProtectedForServer();
 
         var builder = WebApplication.CreateBuilder(args);
 

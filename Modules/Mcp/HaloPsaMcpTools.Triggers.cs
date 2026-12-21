@@ -1,10 +1,12 @@
 using System.ComponentModel;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.Common.Security;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Events;
 using HaloPsaMcp.Modules.HaloPsa.Models;
+using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.Triggers;
 using ModelContextProtocol.Server;
@@ -67,7 +69,8 @@ internal partial class HaloPsaMcpTools {
     }
 
     [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
-    [Description("Manually test or fire a configured outbound trigger. Defaults to dry_run=true (returns the CloudEvent payload and signature preview without sending HTTP). Set dry_run=false to dispatch the webhook immediately.")]
+    [Description("Manually test or fire a configured outbound trigger. Defaults to dry_run=true (returns the CloudEvent payload and signature preview without sending HTTP). " +
+                 "dry_run=false dispatches the webhook after the user confirms, where the client can ask them.")]
     public static async Task<string> HalopsaTriggerFire(
         AppConfig appConfig,
         HaloPsaConfig haloConfig,
@@ -79,6 +82,8 @@ internal partial class HaloPsaMcpTools {
         [Description("Optional HaloPSA event name for event triggers (default: Manual Trigger)")] string? event_name = null,
         [Description("When true (default), previews the CloudEvent without making an outbound HTTP request")] bool dry_run = true,
         TimeProvider? clock = null,
+        ApiPolicy? policy = null,
+        McpServer? server = null,
         CancellationToken cancellationToken = default) {
         if (!options.Enabled) {
             return JsonSerializer.Serialize(new {
@@ -144,6 +149,21 @@ internal partial class HaloPsaMcpTools {
             }, EventJsonOptions);
         }
 
+        if (McpInteractions.CanAsk(server) || policy?.Options.RequireHumanConfirmation == true) {
+            var outcome = await McpInteractions.TryConfirmAsync(server, FirePrompt(trigger, cloudeventPreview), cancellationToken).ConfigureAwait(false);
+            if (outcome != ElicitationOutcome.Confirmed) {
+                return JsonSerializer.Serialize(new {
+                    dry_run = true,
+                    trigger = trigger.Name,
+                    next_step = outcome switch {
+                        ElicitationOutcome.Declined => "The user declined. Nothing was sent.",
+                        _ when !McpInteractions.CanAsk(server) => NoHumanConfirmation,
+                        _ => "Nothing was sent. The confirmation prompt couldn't be shown to the user; try again."
+                    }
+                }, EventJsonOptions);
+            }
+        }
+
         var deliveryResult = await dispatcher.DeliverAsync(new TriggerDispatchJob(trigger, cloudEventId, jsonBody), cancellationToken)
             .ConfigureAwait(false);
 
@@ -157,5 +177,12 @@ internal partial class HaloPsaMcpTools {
             error = deliveryResult.Error,
             cloudevent = cloudeventPreview
         }, EventJsonOptions);
+    }
+
+    private static string FirePrompt(TriggerDefinition trigger, JsonElement cloudEvent) {
+        var payload = JsonNode.Parse(cloudEvent.GetRawText());
+        ApiRedactor.Redact(payload);
+        return $"Send HaloPSA MCP trigger '{trigger.Name}' to {trigger.TargetUrl.Authority}?\nPayload: " +
+               McpInteractions.Clip(payload?.ToJsonString() ?? "{}");
     }
 }

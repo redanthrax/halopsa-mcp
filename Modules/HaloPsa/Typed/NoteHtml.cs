@@ -12,6 +12,7 @@ internal static partial class NoteHtml {
     internal static string? From(string? note) =>
         string.IsNullOrEmpty(note) || Markup().IsMatch(note) ? note : Lines(note);
 
+    // HaloPSA rebuilds the plain note by stripping tags, so the newline after <br> keeps its line breaks.
     internal static string Lines(string text) =>
-        string.Join("<br>", text.Split('\n').Select(l => WebUtility.HtmlEncode(l.TrimEnd('\r'))));
+        string.Join("<br>\n", text.Split('\n').Select(l => WebUtility.HtmlEncode(l.TrimEnd('\r'))));
 }

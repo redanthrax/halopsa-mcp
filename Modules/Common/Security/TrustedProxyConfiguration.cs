@@ -3,12 +3,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 namespace HaloPsaMcp.Modules.Common.Security;
 
 internal static class TrustedProxyConfiguration {
-    // Private RFC1918 ranges — typical in-cluster ingress → pod traffic.
-    private static readonly string[] DefaultTrustedCidrs = [
-        "10.0.0.0/8",
-        "172.16.0.0/12",
-        "192.168.0.0/16"
-    ];
+    private static readonly string[] DefaultTrustedCidrs = ["127.0.0.0/8", "::1/128"];
 
     internal static void Configure(IServiceCollection services) {
         services.Configure<ForwardedHeadersOptions>(options => {

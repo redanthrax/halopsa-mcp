@@ -299,6 +299,12 @@ mcp:
   # Longest a tool call may run, 1-230 seconds. Empty = the server's default (200).
   toolTimeoutSeconds: ""
 
+# TRUSTED_PROXY_CIDRS: comma-separated CIDRs whose X-Forwarded-* headers are trusted, or "none".
+# Empty trusts loopback only, so behind an in-cluster ingress every request appears to come from
+# the ingress pod. Set it to the range your ingress controller's pods run in (the pod CIDR), e.g.:
+# trustedProxyCidrs: "10.244.0.0/16"
+trustedProxyCidrs: ""
+
 # CORS for browser MCP clients (Claude.ai org connectors). Comma-separated origins.
 cors:
   allowedOrigins: "https://claude.ai"

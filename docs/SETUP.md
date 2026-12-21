@@ -228,6 +228,7 @@ volumes:
 - Point MCP clients at `${AUTH_BASE_URL}/mcp`; they discover OAuth endpoints automatically from `/.well-known/oauth-protected-resource`.
 - Add `${AUTH_BASE_URL}/callback` to the HaloPSA API application's login redirect URLs.
 - Front public deployments with a TLS-terminating reverse proxy (Caddy, Traefik, nginx).
+- If the reverse proxy reaches the container from another address (a separate container, or the Docker bridge), set `TRUSTED_PROXY_CIDRS` to that address or range, e.g. `172.16.0.0/12`. Only loopback is trusted by default, so otherwise every request appears to come from the proxy.
 - For **Claude.ai org connectors**, leave `MCP_DCR_INITIAL_ACCESS_TOKEN` unset (or set `MCP_ALLOW_OPEN_DCR=1`), set `MCP_DCR_ALLOWED_REDIRECT_URIS` to the Claude callbacks, and configure `MCP_CORS_ALLOWED_ORIGINS` — see `helm/halopsa-mcp/values-claude-connector.example.yaml`.
 
 ---
@@ -255,8 +256,11 @@ helm upgrade --install halopsa-mcp helm/halopsa-mcp/ \
   --set ingress.enabled=true \
   --set 'ingress.hosts[0].host=mcp.example.com' \
   --set networkPolicy.enabled=true \
+  --set trustedProxyCidrs=10.244.0.0/16 \
   --set dcrInitialAccessToken="$(openssl rand -hex 32)"
 ```
+
+Set `trustedProxyCidrs` to the range your ingress controller's pods run in (`10.244.0.0/16` is a common pod CIDR; check yours). The server trusts `X-Forwarded-*` from loopback only by default, so without it every request appears to come from the ingress pod's IP, and rate limiting and logs see that address instead of the client's.
 
 For a confidential client (Client ID + Secret method), supply the secret from a file without committing it:
 
@@ -299,6 +303,7 @@ helm upgrade --install halopsa-mcp helm/halopsa-mcp/ \
 ### Production checklist
 
 - [ ] TLS terminated by ingress (for example with cert-manager)
+- [ ] `trustedProxyCidrs` set to the ingress controller's pod range
 - [ ] `networkPolicy.enabled=true` (adjust ingress namespace if not using ingress-nginx, and allow egress to Redis / PostgreSQL / outbound trigger endpoints as needed)
 - [ ] `AUTH_BASE_URL` / `halopsa.authBaseUrl` matches the public connector URL
 - [ ] HaloPSA Login Redirect URL includes `https://<host>/callback`
@@ -328,6 +333,7 @@ helm upgrade --install halopsa-mcp helm/halopsa-mcp/ \
 | `dcrAllowedRedirectUris` | Claude.ai callbacks | DCR redirect URI allowlist (comma-separated absolute URIs). |
 | `dcrAllowOpen` | `false` | `MCP_ALLOW_OPEN_DCR=1`: unauthenticated DCR even with `dcrInitialAccessToken` set. |
 | `dcrAllowAnyRedirect` | `false` | `MCP_DCR_ALLOW_ANY_REDIRECT=1`. Local testing only. |
+| `trustedProxyCidrs` | `""` (loopback only) | `TRUSTED_PROXY_CIDRS`: CIDRs trusted for `X-Forwarded-*`, or `none`. Set it to the ingress controller's pod range. |
 | `cors.allowedOrigins` | `https://claude.ai` | `MCP_CORS_ALLOWED_ORIGINS`. |
 | `mcp.httpStateless` | `""` (`auto`) | `MCP_HTTP_STATELESS`: `"1"` stateless, `"0"` sessions (needs affinity). |
 | `halopsa.url`, `clientId`, `authBaseUrl`, `publicBaseUrl`, `timezone` | | `HALOPSA_URL`, `HALOPSA_CLIENT_ID`, `AUTH_BASE_URL`, `HALOPSA_PUBLIC_URL`, `HALOPSA_TIMEZONE`. |
@@ -396,7 +402,7 @@ Every setting is an environment variable (a `.env` file in the working directory
 | `MCP_ALLOW_HTTP_URLS` | _(unset)_ | `1` lets HTTP mode start when `HALOPSA_URL`, `AUTH_BASE_URL` or `HALOPSA_PUBLIC_URL` is `http://` to a host other than localhost (cleartext sign-ins and tokens). Local testing only |
 | `HTTP_BIND_ALL` | _(unset)_ | `1` binds the desktop stdio sign-in listener (and the channel's sign-in redirect) to every interface instead of localhost |
 | `HALOPSA_AUTO_OPEN_LOGIN` | `1` | Desktop stdio and channel: open the sign-in page in a browser when not signed in. `0` disables |
-| `TRUSTED_PROXY_CIDRS` | RFC 1918 private ranges | Comma-separated CIDRs trusted for `X-Forwarded-*`; `none` disables |
+| `TRUSTED_PROXY_CIDRS` | `127.0.0.0/8,::1/128` | Comma-separated CIDRs trusted for `X-Forwarded-*`; `none` disables. Behind an ingress or reverse proxy that isn't on localhost, set it to the proxy's range (in Kubernetes, the ingress controller's pod CIDR), or every request appears to come from the proxy |
 | `LOG_FORMAT` | `text` (`json` in the Docker image) | `json` for structured logs, `text` for human-readable console output |
 | **Sessions and token storage** | | |
 | `HALOPSA_TOKEN_STORE_BACKEND` | `file` | `file`, or `redis` for multi-replica HTTP |

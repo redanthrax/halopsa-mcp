@@ -1,3 +1,4 @@
+{{- include "halopsa-mcp.dataProtectionCheck" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -98,6 +99,24 @@ spec:
           value: {{ .Values.halopsa.events.claimTimeoutMinutes | int | quote }}
         - name: HALOPSA_DPKEY_DIR
           value: {{ .Values.halopsa.dpKeyDir | quote }}
+        {{- with .Values.halopsa.dataProtection }}
+        {{- if .secret.existingSecret }}
+        - name: HALOPSA_DPKEY_SECRET_FILE
+          value: /run/secrets/dpkey/secret
+        {{- end }}
+        {{- if .certificate.existingSecret }}
+        - name: HALOPSA_DPKEY_CERT_FILE
+          value: /run/secrets/dpkey/cert.pfx
+        {{- if .certificate.passwordKey }}
+        - name: HALOPSA_DPKEY_CERT_PASSWORD_FILE
+          value: /run/secrets/dpkey/cert-password
+        {{- end }}
+        {{- end }}
+        {{- if .unencrypted }}
+        - name: HALOPSA_DPKEY_UNENCRYPTED
+          value: "1"
+        {{- end }}
+        {{- end }}
         - name: LOG_FORMAT
           value: {{ .Values.logFormat | quote }}
         - name: MCP_READY_VERBOSE
@@ -367,6 +386,11 @@ spec:
           mountPath: /app/data
         - name: tmp
           mountPath: /tmp
+        {{- if or .Values.halopsa.dataProtection.secret.existingSecret .Values.halopsa.dataProtection.certificate.existingSecret }}
+        - name: dpkey
+          mountPath: /run/secrets/dpkey
+          readOnly: true
+        {{- end }}
         {{- if .Values.halopsa.workflow.enabled }}
         - name: workflow-rules
           mountPath: /app/workflow
@@ -398,6 +422,34 @@ spec:
         {{- end }}
       - name: tmp
         emptyDir: {}
+      {{- with .Values.halopsa.dataProtection }}
+      {{- if or .secret.existingSecret .certificate.existingSecret }}
+      - name: dpkey
+        projected:
+          defaultMode: 0440
+          sources:
+          {{- if .secret.existingSecret }}
+          - secret:
+              name: {{ .secret.existingSecret | quote }}
+              items:
+              - key: {{ .secret.existingSecretKey | quote }}
+                path: secret
+          {{- end }}
+          {{- with .certificate }}
+          {{- if .existingSecret }}
+          - secret:
+              name: {{ .existingSecret | quote }}
+              items:
+              - key: {{ .certKey | quote }}
+                path: cert.pfx
+              {{- if .passwordKey }}
+              - key: {{ .passwordKey | quote }}
+                path: cert-password
+              {{- end }}
+          {{- end }}
+          {{- end }}
+      {{- end }}
+      {{- end }}
       {{- if .Values.halopsa.workflow.enabled }}
       - name: workflow-rules
         configMap:

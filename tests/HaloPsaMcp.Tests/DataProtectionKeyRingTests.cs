@@ -24,10 +24,9 @@ public sealed class DataProtectionKeyRingTests : IDisposable {
         Environment.SetEnvironmentVariable(DataProtectionKeyRing.CertPasswordEnv, "pw");
         try {
             var keys = Path.Combine(_dir, "keys");
-            using var services = new ServiceCollection().AddDataProtection()
-                .PersistKeysToFileSystem(new DirectoryInfo(keys))
-                .ProtectKeys(DataProtectionKeyRing.LoadCertificate())
-                .Services.BuildServiceProvider();
+            var builder = new ServiceCollection().AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keys));
+            Assert.Equal(DataProtectionKeyRing.Protection.Certificate, DataProtectionKeyRing.ProtectKeys(builder));
+            using var services = builder.Services.BuildServiceProvider();
             var protector = services.GetRequiredService<IDataProtectionProvider>().CreateProtector("t");
 
             Assert.Equal("secret", protector.Unprotect(protector.Protect("secret")));

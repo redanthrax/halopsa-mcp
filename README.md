@@ -346,7 +346,7 @@ Filtered-out events are skipped for good, not held back. The first run starts on
 - HSTS + ForwardedHeaders enabled in HTTP mode; `X-Forwarded-*` is trusted from loopback only unless `TRUSTED_PROXY_CIDRS` names the proxy's range
 - Every response forbids framing and MIME sniffing and sends no referrer; sign-in and OAuth responses are never cached
 - HTTP mode refuses `http://` HaloPSA, auth and public URLs to anything but localhost unless `MCP_ALLOW_HTTP_URLS=1` (local testing only)
-- Tokens + DCR registrations encrypted at rest via ASP.NET DataProtection
+- Tokens + DCR registrations encrypted at rest via ASP.NET DataProtection, with the key ring encrypted by `HALOPSA_DPKEY_SECRET` or a certificate; HTTP mode won't start without one
 - Cached HaloPSA reads are keyed per tenant and sign-in session; in Redis, keys are hashed and values encrypted
 - OAuth/DCR state shared across replicas via Redis (or file + watcher for best-effort HA)
 - Structured `tool_audit` log line per MCP tool call (`user`, `tool`, `args_hash`, `traceId`, `status`)
@@ -381,7 +381,7 @@ This server is designed for **operator-controlled deployments** where the organi
 
 - **File backend is best-effort multi-replica.** Default `HALOPSA_TOKEN_STORE_BACKEND=file` uses a local encrypted JSON file + RWO PVC with FileSystemWatcher reload. OAuth flow state and DCR registrations follow the same pattern. For `replicaCount > 1`, set `halopsa.tokenStore.backend=redis` and provide `HALOPSA_REDIS_CONNECTION` (or `HALOPSA_REDIS_CONNECTION_FILE`) so sessions, OAuth state, and DCR are atomically shared.
 - **MCP sessions for initialize-handshake clients are process-local in the SDK** unless you enable stateless mode. Clients on the 2026-07-28 protocol revision or later are always served statelessly. With `replicaCount > 1`, set `MCP_HTTP_STATELESS=1` (auto when `backend=redis`) so each `POST /mcp` is handled independently — this matches how Claude.ai's connector backend calls tools without cookie affinity. Otherwise, route by `Mcp-Session-Id` (nginx `upstream-hash-by: $http_mcp_session_id`) or scale to one replica.
-- **DataProtection keys on the volume.** Surviving a cluster rebuild requires backing up the key ring; protect it at rest with `HALOPSA_DPKEY_CERT_FILE`.
+- **DataProtection keys on the volume.** Surviving a cluster rebuild requires backing up the key ring and keeping `HALOPSA_DPKEY_SECRET` (or the certificate), stored apart from those backups. See [Key ring encryption](docs/SETUP.md#key-ring-encryption).
 - **Single HaloPSA tenant per deployment.**
 
 ### Supply chain

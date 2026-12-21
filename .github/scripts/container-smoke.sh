@@ -12,7 +12,14 @@ fi
 grep -q "Refusing to start in HTTP mode" <<<"$refused" || fail "HTTP mode exited without the DCR startup guard's message"
 echo "DCR startup guard ok"
 
-cid=$(docker run -d -p "${port}:3000" "${env_args[@]}" -e MCP_DCR_ALLOWED_REDIRECT_URIS=https://claude.ai/api/mcp/auth_callback "$image")
+allowlist=(-e MCP_DCR_ALLOWED_REDIRECT_URIS=https://claude.ai/api/mcp/auth_callback)
+if refused=$(timeout 60 docker run --rm "${env_args[@]}" "${allowlist[@]}" "$image" 2>&1); then
+  fail "HTTP mode started with an unencrypted key ring"
+fi
+grep -q "DataProtection key ring unencrypted" <<<"$refused" || fail "HTTP mode exited without the key-ring startup guard's message"
+echo "Key-ring startup guard ok"
+
+cid=$(docker run -d -p "${port}:3000" "${env_args[@]}" "${allowlist[@]}" -e HALOPSA_DPKEY_SECRET="$(openssl rand -hex 32)" "$image")
 trap 'docker logs "$cid" > container.log 2>&1 || true; docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
 
 for _ in $(seq 1 30); do

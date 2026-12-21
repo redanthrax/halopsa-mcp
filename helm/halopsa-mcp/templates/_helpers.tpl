@@ -70,3 +70,19 @@ Create the name of the service account to use
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/*
+Fails the render when nothing would encrypt the DataProtection key ring, since the server refuses to start then.
+*/}}
+{{- define "halopsa-mcp.dataProtectionCheck" -}}
+{{- $dp := .Values.halopsa.dataProtection }}
+{{- $viaEnv := false }}
+{{- range .Values.extraEnv }}
+{{- if has .name (list "HALOPSA_DPKEY_SECRET" "HALOPSA_DPKEY_SECRET_FILE" "HALOPSA_DPKEY_CERT_FILE") }}
+{{- $viaEnv = true }}
+{{- end }}
+{{- end }}
+{{- if not (or $dp.secret.existingSecret $dp.certificate.existingSecret $dp.unencrypted $viaEnv) }}
+{{- fail "halopsa.dataProtection.secret.existingSecret (or halopsa.dataProtection.certificate.existingSecret) is required: the server refuses to start with an unencrypted key ring" }}
+{{- end }}
+{{- end }}

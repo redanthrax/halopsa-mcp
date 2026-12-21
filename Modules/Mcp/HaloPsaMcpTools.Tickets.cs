@@ -163,7 +163,7 @@ internal partial class HaloPsaMcpTools {
         PatternHub playbooks,
         [Description("Ticket ID")] int ticket_id,
         [Description("Outcome ID (halopsa_list_lookups kind=outcome; halopsa_get_outcome shows its fields)")] int outcome_id,
-        [Description("Note (plain text or HTML)")] string? note = null,
+        [Description("Note as HTML, or plain text whose line breaks are kept")] string? note = null,
         [Description("Time taken in hours, e.g. 0.5")] double? time_taken = null,
         [Description("Status to move the ticket to; omit to keep the current status (an outcome's default status is not applied)")] int? new_status_id = null,
         [Description("Hide the action from the end user (default true)")] bool hidden_from_user = true,

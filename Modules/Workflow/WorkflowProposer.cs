@@ -171,13 +171,13 @@ internal static partial class WorkflowNotes {
             html.Append("<p>Proposed changes:</p>").Append(List(changes));
         }
         if (p.PrivateNote is { } note) {
-            html.Append("<p>Private note to add:</p><blockquote>").Append(Paragraphs(note)).Append("</blockquote>");
+            html.Append("<p>Private note to add:</p><blockquote>").Append(NoteHtml.Lines(note)).Append("</blockquote>");
         }
         if (p.DraftReply is { } reply) {
             html.Append("<p>Draft reply (a draft only: it has not been sent and approving does not send it):</p><blockquote>")
-                .Append(Paragraphs(reply)).Append("</blockquote>");
+                .Append(NoteHtml.Lines(reply)).Append("</blockquote>");
         }
-        html.Append("<p>Reasoning: ").Append(Paragraphs(p.Reasoning)).Append("</p>");
+        html.Append("<p>Reasoning: ").Append(NoteHtml.Lines(p.Reasoning)).Append("</p>");
         html.Append("<p>To apply it, add a private note whose only text is: approve ").Append(p.Code)
             .Append("<br>To reject it, add a private note: reject ").Append(p.Code)
             .Append("<br>It expires ").Append(p.ExpiresAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture))
@@ -193,7 +193,7 @@ internal static partial class WorkflowNotes {
             html.Append(List(changes));
         }
         if (p.PrivateNote is { } note) {
-            html.Append("<p>").Append(Paragraphs(note)).Append("</p>");
+            html.Append("<p>").Append(NoteHtml.Lines(note)).Append("</p>");
         }
         return html.ToString();
     }
@@ -211,8 +211,6 @@ internal static partial class WorkflowNotes {
     private static string List(IEnumerable<string> items) => "<ul>" + string.Concat(items.Select(i => "<li>" + Encode(i) + "</li>")) + "</ul>";
 
     /// <summary>Model text is encoded, so it can't add links, images or markup to a note.</summary>
-    private static string Paragraphs(string text) => string.Join("<br>", text.Split('\n').Select(l => Encode(l.TrimEnd('\r'))));
-
     private static string Encode(string text) => WebUtility.HtmlEncode(text);
 
     internal static async Task<IReadOnlyList<JsonElement>> ActionsAsync(WorkflowHalo halo, int ticketId, CancellationToken cancellationToken) {

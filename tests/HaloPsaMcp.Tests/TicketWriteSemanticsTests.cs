@@ -165,4 +165,28 @@ public class TicketWriteSemanticsTests {
 
         Assert.Contains("halopsa_get_ticket_type", ex.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_plain_text_note_keeps_its_line_breaks() {
+        var halo = new FakeTicket(status: 2);
+
+        var (_, posted) = await AddAsync(halo, new AddActionCommand(TicketId: 11, OutcomeId: 16,
+            Note: "PROBLEM\r\nTransfer fails & retries\n\n- Port 449 open\n- Use <user> profile"));
+
+        Assert.Equal("PROBLEM<br>Transfer fails &amp; retries<br><br>- Port 449 open<br>- Use &lt;user&gt; profile",
+            posted.GetProperty("note_html").GetString());
+    }
+
+    [Theory]
+    [InlineData("<p>Checked</p>\n<p>logs</p>")]
+    [InlineData("Line one<br>line two")]
+    [InlineData("Fish &amp; chips\nnext")]
+    [InlineData("Checked logs")]
+    public async Task An_html_or_single_line_note_is_sent_unchanged(string note) {
+        var halo = new FakeTicket(status: 2);
+
+        var (_, posted) = await AddAsync(halo, new AddActionCommand(TicketId: 11, OutcomeId: 16, Note: note));
+
+        Assert.Equal(note, posted.GetProperty("note_html").GetString());
+    }
 }

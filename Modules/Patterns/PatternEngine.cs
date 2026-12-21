@@ -627,7 +627,7 @@ internal static class PatternNotes {
         var html = new StringBuilder(512);
         html.Append("<p><strong>").Append(WebUtility.HtmlEncode(heading)).Append(": ")
             .Append(WebUtility.HtmlEncode(pattern.Title)).Append("</strong></p>");
-        html.Append("<p>").Append(EncodeParagraphs(pattern.Guidance)).Append("</p>");
+        html.Append("<p>").Append(NoteHtml.Lines(pattern.Guidance)).Append("</p>");
         if (!string.IsNullOrWhiteSpace(reason)) {
             html.Append("<p><em>Match rationale (").Append(WebUtility.HtmlEncode(confidence)).Append(" confidence): ")
                 .Append(WebUtility.HtmlEncode(reason)).Append("</em></p>");
@@ -643,7 +643,4 @@ internal static class PatternNotes {
         html.Append(" &middot; Internal note only (never emailed).</small></p>");
         return html.ToString();
     }
-
-    private static string EncodeParagraphs(string text) =>
-        string.Join("<br>", text.Split('\n').Select(l => WebUtility.HtmlEncode(l.TrimEnd('\r'))));
 }

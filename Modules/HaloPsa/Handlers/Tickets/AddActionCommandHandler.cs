@@ -39,7 +39,7 @@ public static class AddActionCommandHandler
                 NewStatus: target,
                 SendEmail: sendEmail,
                 HiddenFromUser: query.HiddenFromUser,
-                Note: query.Note,
+                Note: NoteHtml.From(query.Note),
                 TimeTaken: query.TimeTaken,
                 EmailTo: emailTo,
                 Attachments: query.Attachments is { Count: > 0 } files ? files : null) { Fields = fields }

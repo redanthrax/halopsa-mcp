@@ -124,23 +124,6 @@ jobs:
           echo "::error::Trivy found CRITICAL or HIGH vulnerabilities (see job summary)"
           exit 1
 
-      # Before the registry login: this installs and runs a third-party tool.
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '11.0.x'
-
-      - name: Generate CycloneDX SBOM
-        run: |
-          dotnet tool install --global CycloneDX --version 6.2.0
-          dotnet-CycloneDX ./HaloPsaMcp.csproj -o sbom -F Json -fn cyclonedx.json
-
-      - name: Upload CycloneDX SBOM
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: cyclonedx-sbom-${{ github.ref_name }}
-          path: sbom/cyclonedx.json
-          if-no-files-found: error
-
       - name: Login to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -177,6 +160,31 @@ jobs:
           provenance: mode=max
           sbom: true
 
+      # The push rebuilds the runtime stage, so the published digest differs from the scanned local images.
+      - name: Trivy scan of the pushed image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.76.1
+          image-ref: ghcr.io/sumerian-software/halopsa-mcp@${{ steps.build.outputs.digest }}
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          vuln-type: 'os,library'
+
+      - name: Trivy scan of the pushed image (arm64)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: linux/arm64
+        with:
+          version: v0.76.1
+          image-ref: ghcr.io/sumerian-software/halopsa-mcp@${{ steps.build.outputs.digest }}
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          vuln-type: 'os,library'
+
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
@@ -198,8 +206,47 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
+  sbom:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # checkout
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Generate CycloneDX SBOM
+        env:
+          CYCLONEDX_VERSION: 6.2.0
+          # NuGet's published packageHash (SHA-512) for this version: https://api.nuget.org/v3/registration5-semver1/cyclonedx/6.2.0.json
+          CYCLONEDX_SHA512: 8fe9ee7b93f60855e5fc17cfe469826152e778b3baa3169c54b2faf618955b29c68383165867c60baa6515021a5079539cfff972e38eea2b5924bfc9c0164ef7
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cyclonedx"
+          cd "$RUNNER_TEMP/cyclonedx"
+          curl -sSfL -o "cyclonedx.${CYCLONEDX_VERSION}.nupkg" \
+            "https://api.nuget.org/v3-flatcontainer/cyclonedx/${CYCLONEDX_VERSION}/cyclonedx.${CYCLONEDX_VERSION}.nupkg"
+          echo "${CYCLONEDX_SHA512}  cyclonedx.${CYCLONEDX_VERSION}.nupkg" | sha512sum -c -
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<configuration><packageSources><clear /><add key="verified" value="./" /></packageSources></configuration>\n' > nuget.config
+          dotnet tool install CycloneDX --version "${CYCLONEDX_VERSION}" --tool-path ./tool --configfile nuget.config
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/cyclonedx/tool/dotnet-CycloneDX" ./HaloPsaMcp.csproj -o sbom -F Json -fn cyclonedx.json
+
+      - name: Upload CycloneDX SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cyclonedx-sbom-${{ github.ref_name }}
+          path: sbom/cyclonedx.json
+          if-no-files-found: error
+
   github-release:
-    needs: build
+    needs: [build, sbom]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:

@@ -1,13 +1,13 @@
 # HaloPSA MCP Server
 
-[![CI](https://github.com/redanthrax/halopsa-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/redanthrax/halopsa-mcp/actions/workflows/ci.yml)
+[![CI](https://github.com/Sumerian-Software/halopsa-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Sumerian-Software/halopsa-mcp/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 
 An open-ended, AI-provider-agnostic [MCP](https://modelcontextprotocol.io/) server and automation backbone for [HaloPSA](https://halopsa.com/). Connect **Claude**, **ChatGPT**, **GitHub Copilot**, **Microsoft 365 Copilot**, **Gemini**, or any MCP client or external skill runner to read and operate HaloPSA as the signed-in agent, capture recurring ticket knowledge into **Ticket Playbooks**, and trigger external skills or human-approved workflows across your entire MSP stack.
 
 > **Disclaimer:** This is an independent open-source project. It is not affiliated with, endorsed by, or supported by HaloPSA or NinjaOne.
 
-Upgrading from 1.x? Read the [2.0 migration guide](docs/MIGRATION-2.0.md). Release history is in [GitHub Releases](https://github.com/redanthrax/halopsa-mcp/releases). Container images are published as semver tags on [GitHub Container Registry](https://github.com/redanthrax/halopsa-mcp/pkgs/container/halopsa-mcp) (`ghcr.io/redanthrax/halopsa-mcp:<version>`; there's no `latest` tag). Releases up to 2.3.0 are also on Docker Hub as `redanthrax/halopsa-mcp:<version>`; later ones are on GHCR only.
+Upgrading from 1.x? Read the [2.0 migration guide](docs/MIGRATION-2.0.md). Release history is in [GitHub Releases](https://github.com/Sumerian-Software/halopsa-mcp/releases). Container images are published as semver tags on [GitHub Container Registry](https://github.com/orgs/Sumerian-Software/packages/container/package/halopsa-mcp) (`ghcr.io/sumerian-software/halopsa-mcp:<version>`; there's no `latest` tag). Releases up to 2.3.0 are also on Docker Hub as `redanthrax/halopsa-mcp:<version>`; later ones are on GHCR only.
 
 ## Hero capabilities
 
@@ -301,7 +301,7 @@ Claude Code [channels](https://code.claude.com/docs/en/channels) are a research 
 - An interactive session. Events arrive only while it's open, and Claude Code ignores the development flag below with `-p` or the Agent SDK.
 
 **Setup.**
-1. Build the binary (`dotnet build -c Release`), or use `scripts/local-channel.sh`, which runs it in Docker (it builds the working tree, or runs the image in `HALOPSA_MCP_IMAGE`, such as `ghcr.io/redanthrax/halopsa-mcp:<version>`).
+1. Build the binary (`dotnet build -c Release`), or use `scripts/local-channel.sh`, which runs it in Docker (it builds the working tree, or runs the image in `HALOPSA_MCP_IMAGE`, such as `ghcr.io/sumerian-software/halopsa-mcp:<version>`).
 2. Register it as a stdio MCP server, with your deployment's MCP endpoint:
    ```bash
    claude mcp add --scope user --transport stdio \
@@ -394,7 +394,7 @@ Release tags (`v*`) trigger `.github/workflows/docker-build.yml`, which:
 Verify at deploy time:
 
 ```bash
-cosign verify ghcr.io/redanthrax/halopsa-mcp:<version> --certificate-identity-regexp='.*' --certificate-oidc-issuer-regexp='.*'
+cosign verify ghcr.io/sumerian-software/halopsa-mcp:<version> --certificate-identity-regexp='.*' --certificate-oidc-issuer-regexp='.*'
 ```
 
 ## Metrics

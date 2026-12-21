@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting a bug. For **security vulnerabilities**, see [SECURITY.md](https://github.com/redanthrax/halopsa-mcp/blob/master/SECURITY.md) — do not file a public issue.
+        Thanks for reporting a bug. For **security vulnerabilities**, see [SECURITY.md](https://github.com/Sumerian-Software/halopsa-mcp/blob/master/SECURITY.md) — do not file a public issue.
 
   - type: dropdown
     id: deployment

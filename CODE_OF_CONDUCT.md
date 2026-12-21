@@ -50,8 +50,8 @@ an individual is officially representing the community in public spaces.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the project maintainers via [GitHub Security Advisories](https://github.com/redanthrax/halopsa-mcp/security/advisories/new)
-(for sensitive reports) or [GitHub Discussions](https://github.com/redanthrax/halopsa-mcp/discussions).
+reported to the project maintainers via [GitHub Security Advisories](https://github.com/Sumerian-Software/halopsa-mcp/security/advisories/new)
+(for sensitive reports) or [GitHub Discussions](https://github.com/Sumerian-Software/halopsa-mcp/discussions).
 
 All complaints will be reviewed and investigated promptly and fairly.
 

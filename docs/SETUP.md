@@ -156,10 +156,10 @@ docker run -d \
   -e AUTH_BASE_URL=https://mcp.example.com \
   -e HALOPSA_DPKEY_DIR=/app/data/dp-keys \
   -e MCP_DCR_INITIAL_ACCESS_TOKEN="$(openssl rand -hex 32)" \
-  ghcr.io/redanthrax/halopsa-mcp:<version>
+  ghcr.io/sumerian-software/halopsa-mcp:<version>
 ```
 
-> Pin to a specific semver tag from [GitHub Releases](https://github.com/redanthrax/halopsa-mcp/releases) or use a digest (`@sha256:...`). There is no `latest` tag.
+> Pin to a specific semver tag from [GitHub Releases](https://github.com/Sumerian-Software/halopsa-mcp/releases) or use a digest (`@sha256:...`). There is no `latest` tag.
 
 ### Docker Compose with PostgreSQL + Redis (Ticket Playbooks & Open Backbone)
 
@@ -180,7 +180,7 @@ services:
     image: redis:7-alpine
 
   halopsa-mcp:
-    image: ghcr.io/redanthrax/halopsa-mcp:<version>
+    image: ghcr.io/sumerian-software/halopsa-mcp:<version>
     user: "1001:1001"
     read_only: true
     tmpfs: ["/tmp"]
@@ -235,10 +235,10 @@ volumes:
 
 The Helm chart at [`helm/halopsa-mcp/`](../helm/halopsa-mcp/) ships with hardened production defaults: read-only root filesystem, `seccompProfile: RuntimeDefault`, no auto-mounted service account token, **NetworkPolicy enabled by default**, optional PodDisruptionBudget, and Secret management for credentials.
 
-The chart isn't published to a chart repository; install it from a checkout of the [release](https://github.com/redanthrax/halopsa-mcp/releases) tag you deploy so `Chart.appVersion` matches the container image tag:
+The chart isn't published to a chart repository; install it from a checkout of the [release](https://github.com/Sumerian-Software/halopsa-mcp/releases) tag you deploy so `Chart.appVersion` matches the container image tag:
 
 ```bash
-git clone --depth 1 --branch vX.Y.Z https://github.com/redanthrax/halopsa-mcp.git
+git clone --depth 1 --branch vX.Y.Z https://github.com/Sumerian-Software/halopsa-mcp.git
 cd halopsa-mcp
 ```
 

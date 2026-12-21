@@ -54,6 +54,9 @@ dcrAllowOpen: true
 # Restrict DCR redirect URIs to known Claude callbacks (operators can override).
 dcrAllowedRedirectUris: "https://claude.ai/api/mcp/auth_callback,https://www.claude.ai/api/mcp/auth_callback"
 
+# Pod CIDR of the ingress controller, so client IPs come from X-Forwarded-For.
+trustedProxyCidrs: "10.244.0.0/16"
+
 networkPolicy:
   enabled: true
 

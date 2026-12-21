@@ -343,7 +343,7 @@ Filtered-out events are skipped for good, not held back. The first run starts on
 - Short-lived bearer tokens (`mcp_*`, 1 hour by default) and one-time rotating refresh tokens (`mcr_*`); replaying a rotated refresh token revokes the session, and sessions end after 30 days
 - Dynamic Client Registration optionally gated by Initial Access Token
 - SQL allowlist (`SqlGuard`) on `halopsa_query`: only `SELECT`/`WITH … SELECT`, no comments/`;`/DDL/DML/EXEC, 8000-char cap
-- HSTS + ForwardedHeaders enabled in HTTP mode
+- HSTS + ForwardedHeaders enabled in HTTP mode; `X-Forwarded-*` is trusted from loopback only unless `TRUSTED_PROXY_CIDRS` names the proxy's range
 - Every response forbids framing and MIME sniffing and sends no referrer; sign-in and OAuth responses are never cached
 - HTTP mode refuses `http://` HaloPSA, auth and public URLs to anything but localhost unless `MCP_ALLOW_HTTP_URLS=1` (local testing only)
 - Tokens + DCR registrations encrypted at rest via ASP.NET DataProtection

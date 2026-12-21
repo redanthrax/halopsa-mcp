@@ -47,7 +47,7 @@ internal static class HttpHost {
         builder.AddHaloPsaMcpCore(appConfig, McpHostMode.Http)
             .WithHttpTransport(McpHttpTransportConfiguration.Configure);
 
-        // Trust X-Forwarded-* only from TRUSTED_PROXY_CIDRS (private ranges by default).
+        // Trust X-Forwarded-* only from TRUSTED_PROXY_CIDRS (loopback by default).
         TrustedProxyConfiguration.Configure(builder.Services);
         builder.Services.AddHsts(o => {
             o.Preload = true;

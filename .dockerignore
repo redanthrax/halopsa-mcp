@@ -34,7 +34,6 @@ data/
 README.md
 CONTRIBUTING.md
 LICENSE
-CHANGELOG.md
 
 # Development files
 node_modules/

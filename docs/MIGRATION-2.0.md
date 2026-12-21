@@ -2,7 +2,7 @@
 
 2.0 reworks the tool surface, makes ticket writes follow how HaloPSA really behaves, and adds a raw API catalog with a write policy, a read cache, a webhook receiver with an event inbox, an optional workflow worker and an optional Claude Code channel. Most deployments upgrade by changing the image tag, but prompts, scheduled tasks, scripts and `MCP_ENABLED_TOOLS` lists that name tools or parameters need updating first.
 
-Read this with the [CHANGELOG](../CHANGELOG.md) and the [README](../README.md). The checklist at the end is the short version.
+Read this with the [release notes](https://github.com/redanthrax/halopsa-mcp/releases) and the [README](../README.md). The checklist at the end is the short version.
 
 - [Tools removed, merged or renamed](#tools-removed-merged-or-renamed)
 - [Parameter changes](#parameter-changes)

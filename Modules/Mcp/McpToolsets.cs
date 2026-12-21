@@ -100,7 +100,7 @@ internal sealed class McpToolsets {
             if (!Tools.TryGetValue(name, out var info)) {
                 throw new InvalidOperationException(
                     $"{EnabledToolsEnv} names '{name}', which isn't a tool on this server. " +
-                    "See the CHANGELOG for renamed and removed tools.");
+                    "See docs/MIGRATION-2.0.md for renamed and removed tools.");
             }
             if (!info.Toolsets.Any(toolsets.Contains)) {
                 throw new InvalidOperationException(

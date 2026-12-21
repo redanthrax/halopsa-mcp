@@ -109,7 +109,7 @@ Tests that change environment variables or other process-wide state belong to th
 5. **Zero warnings.** The build runs with `AnalysisMode=All` and `TreatWarningsAsErrors`. Fix warnings rather than suppressing them; if a rule truly doesn't fit, scope the suppression as narrowly as possible and give the reason.
 6. **Keep CodeQL clean.** CodeQL runs the `security-and-quality` queries on every PR. Patterns it flags here: `foreach` loops that only filter or map (use LINQ), catch-all `catch (Exception)` outside true boundaries (catch specific exceptions, or filter with `when`), empty catch blocks, overly complex boolean expressions, float equality, `Path.Combine` (use `Path.Join`), and undisposed locals.
 7. **Add tests** for security-sensitive or non-trivial logic (`SqlGuard`, auth, the write policy, SQL builders, handlers, anything a tool returns).
-8. **Update the docs.** README.md for new tools, env vars or deployment changes (the tool tables list each tool's annotations, and every env var the code reads belongs in the configuration reference); `.env.example` for new env vars; and a line under `## [Unreleased]` in `CHANGELOG.md` for anything a user or operator would notice.
+8. **Update the docs.** README.md for new tools, env vars or deployment changes (the tool tables list each tool's annotations, and every env var the code reads belongs in the configuration reference); and `.env.example` for new env vars. Describe anything a user or operator would notice in the PR title and description: the release notes are generated from merged PRs.
 9. **Keep tenant details out.** The repository is public: no company names, tenant URLs, client, site, ticket or agent ids from a real instance in code, tests, docs, commit messages or PR text. Use placeholders such as `https://yourcompany.halopsa.com` and `https://mcp.example.com`.
 10. **Run the build and tests** (above) before opening a PR.
 
@@ -132,6 +132,6 @@ Open a [GitHub Discussion](https://github.com/redanthrax/halopsa-mcp/discussions
 
 ## Releases
 
-1. In a PR, move the `## [Unreleased]` entries in `CHANGELOG.md` under a new `## [x.y.z] - YYYY-MM-DD` heading, and set `version` and `appVersion` in `helm/halopsa-mcp/Chart.yaml` to `x.y.z`. CI fails if these three disagree.
+1. In a PR, set `version` and `appVersion` in `helm/halopsa-mcp/Chart.yaml` to `x.y.z`. CI fails if they disagree.
 2. After merge, tag master: `git tag -a vx.y.z -m "..." && git push origin vx.y.z`.
-3. Approve the `release` environment deployment. The workflow checks the tag against the CHANGELOG and chart, publishes the signed image, and creates the GitHub release from the CHANGELOG section.
+3. Approve the `release` environment deployment. The workflow checks the tag against the chart, publishes the signed image, and creates the GitHub release with notes generated from the PRs merged since the previous tag.

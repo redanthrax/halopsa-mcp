@@ -7,7 +7,7 @@ An open-ended, AI-provider-agnostic [MCP](https://modelcontextprotocol.io/) serv
 
 > **Disclaimer:** This is an independent open-source project. It is not affiliated with, endorsed by, or supported by HaloPSA or NinjaOne.
 
-Upgrading from 1.x? Read the [2.0 migration guide](docs/MIGRATION-2.0.md). Release history is in [CHANGELOG.md](CHANGELOG.md). Docker images are published as semver tags on [Docker Hub](https://hub.docker.com/r/redanthrax/halopsa-mcp) (`redanthrax/halopsa-mcp:<version>`; there's no `latest` tag).
+Upgrading from 1.x? Read the [2.0 migration guide](docs/MIGRATION-2.0.md). Release history is in [GitHub Releases](https://github.com/redanthrax/halopsa-mcp/releases). Docker images are published as semver tags on [Docker Hub](https://hub.docker.com/r/redanthrax/halopsa-mcp) (`redanthrax/halopsa-mcp:<version>`; there's no `latest` tag).
 
 ## Hero capabilities
 

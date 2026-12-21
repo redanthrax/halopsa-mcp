@@ -68,8 +68,8 @@ internal sealed class FileTokenStore : ITokenStore {
 
     private long NowMs => _time.GetUtcNow().ToUnixTimeMilliseconds();
 
-    public async Task<IssuedTokens> CreateSessionAsync(string haloPsaAccess, string? haloPsaRefresh, long expiresAt) {
-        var entry = SessionTokens.NewSession(haloPsaAccess, haloPsaRefresh, expiresAt, NowMs, out var issued);
+    public async Task<IssuedTokens> CreateSessionAsync(string haloPsaAccess, string? haloPsaRefresh, long expiresAt, string? clientId = null) {
+        var entry = SessionTokens.NewSession(haloPsaAccess, haloPsaRefresh, expiresAt, NowMs, out var issued) with { ClientId = clientId };
         await _fileLock.WaitAsync().ConfigureAwait(false);
         try {
             EnforceCap();

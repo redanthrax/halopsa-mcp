@@ -200,8 +200,11 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
     private async Task<string> SignInAsync() =>
         (await SignInForTokensAsync()).GetProperty("access_token").GetString()!;
 
+    private string _signedInClientId = "";
+
     private async Task<JsonElement> SignInForTokensAsync() {
         var clientId = await RegisterClientAsync();
+        _signedInClientId = clientId;
         var (verifier, challenge) = Pkce();
         var code = await AuthorizeAndCallbackAsync(clientId, challenge);
         using var tokenResponse = await ExchangeCodeAsync(clientId, code, verifier);
@@ -209,11 +212,13 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         return await tokenResponse.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    private Task<HttpResponseMessage> RefreshAsync(string refreshToken) =>
-        _client.PostAsync("/token", new FormUrlEncodedContent(new Dictionary<string, string> {
-            ["grant_type"] = "refresh_token",
-            ["refresh_token"] = refreshToken
-        }));
+    private Task<HttpResponseMessage> RefreshAsync(string refreshToken, string? clientId) {
+        var form = new Dictionary<string, string> { ["grant_type"] = "refresh_token", ["refresh_token"] = refreshToken };
+        if (clientId is not null) {
+            form["client_id"] = clientId;
+        }
+        return _client.PostAsync("/token", new FormUrlEncodedContent(form));
+    }
 
     private static async Task AssertInvalidGrantAsync(HttpResponseMessage response) {
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -269,18 +274,12 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         var statusCall = Assert.Single(_haloRequests, r => r.RequestUri!.AbsolutePath == "/api/Status");
         Assert.Equal("halo_access_1", statusCall.Headers.Authorization!.Parameter);
 
-        using var refreshed = await _client.PostAsync("/token", new FormUrlEncodedContent(new Dictionary<string, string> {
-            ["grant_type"] = "refresh_token",
-            ["refresh_token"] = refreshToken
-        }));
+        using var refreshed = await RefreshAsync(refreshToken, clientId);
         Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
         var rotated = await refreshed.Content.ReadFromJsonAsync<JsonElement>();
         Assert.NotEqual(refreshToken, rotated.GetProperty("refresh_token").GetString());
 
-        using var reuse = await _client.PostAsync("/token", new FormUrlEncodedContent(new Dictionary<string, string> {
-            ["grant_type"] = "refresh_token",
-            ["refresh_token"] = refreshToken
-        }));
+        using var reuse = await RefreshAsync(refreshToken, clientId);
         Assert.Equal(HttpStatusCode.BadRequest, reuse.StatusCode);
     }
 
@@ -346,7 +345,7 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         var oldAccess = tokens.GetProperty("access_token").GetString()!;
         var oldRefresh = tokens.GetProperty("refresh_token").GetString()!;
 
-        using var refreshed = await RefreshAsync(oldRefresh);
+        using var refreshed = await RefreshAsync(oldRefresh, _signedInClientId);
         Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
         var rotated = await refreshed.Content.ReadFromJsonAsync<JsonElement>();
         var newAccess = rotated.GetProperty("access_token").GetString()!;
@@ -361,7 +360,7 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
             Assert.Equal(HttpStatusCode.OK, current.StatusCode);
         }
 
-        using var replay = await RefreshAsync(oldRefresh);
+        using var replay = await RefreshAsync(oldRefresh, _signedInClientId);
         await AssertInvalidGrantAsync(replay);
         using var afterRevoke = await CallToolAsync(newAccess, "halopsa_list_lookups", new { kind = "status" });
         AssertInvalidToken(afterRevoke);
@@ -373,11 +372,36 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         var refreshToken = tokens.GetProperty("refresh_token").GetString()!;
 
         _clock.Advance(TimeSpan.FromDays(31));
-        using var response = await RefreshAsync(refreshToken);
+        using var response = await RefreshAsync(refreshToken, _signedInClientId);
 
         await AssertInvalidGrantAsync(response);
-        using var again = await RefreshAsync(refreshToken);
+        using var again = await RefreshAsync(refreshToken, _signedInClientId);
         await AssertInvalidGrantAsync(again);
+    }
+
+    [Theory]
+    [InlineData("other-client")]
+    [InlineData(null)]
+    public async Task A_refresh_token_presented_by_another_client_or_none_revokes_the_session(string? presentedBy) {
+        var tokens = await SignInForTokensAsync();
+        var bearer = tokens.GetProperty("access_token").GetString()!;
+
+        using var stolen = await RefreshAsync(tokens.GetProperty("refresh_token").GetString()!, presentedBy);
+
+        await AssertInvalidGrantAsync(stolen);
+        Assert.Null(await _app!.Services.GetRequiredService<ITokenStore>().GetTokenAsync(bearer));
+        using var owner = await RefreshAsync(tokens.GetProperty("refresh_token").GetString()!, _signedInClientId);
+        await AssertInvalidGrantAsync(owner);
+    }
+
+    [Fact]
+    public async Task A_session_issued_without_a_client_keeps_refreshing_without_client_id() {
+        var issued = await _app!.Services.GetRequiredService<ITokenStore>().CreateSessionAsync(
+            "halo_access_unbound", "halo_refresh_unbound", _clock.GetUtcNow().AddHours(1).ToUnixTimeMilliseconds());
+
+        using var refreshed = await RefreshAsync(issued.RefreshToken, null);
+
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
     }
 
     [Theory]

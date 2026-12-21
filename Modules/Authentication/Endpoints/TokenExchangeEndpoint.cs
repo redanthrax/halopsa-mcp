@@ -49,7 +49,7 @@ internal static class TokenExchangeEndpoint {
                 config, tokenStorage, flowStore, logger, code, code_verifier, client_id, redirect_uri, resource)
                 .ConfigureAwait(false),
             "refresh_token" => await HandleRefreshToken(
-                config, tokenStorage, tokenRefresher, logger, refresh_token, resource)
+                config, tokenStorage, tokenRefresher, logger, refresh_token, client_id, resource)
                 .ConfigureAwait(false),
             "client_credentials" => await HandleClientCredentials(
                 http, config, haloConfig, tokenStorage, httpClientFactory, clientCredentials, logger,
@@ -137,7 +137,7 @@ internal static class TokenExchangeEndpoint {
 
         var expiresAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + (completed.ExpiresIn - 60) * 1000;
         var issued = await tokenStorage.CreateSessionAsync(
-            completed.AccessToken, completed.RefreshToken, expiresAt).ConfigureAwait(false);
+            completed.AccessToken, completed.RefreshToken, expiresAt, completed.ClientId).ConfigureAwait(false);
 
         return Results.Ok(new {
             access_token = issued.AccessToken,
@@ -154,6 +154,7 @@ internal static class TokenExchangeEndpoint {
         HaloPsaTokenRefresher tokenRefresher,
         ILogger logger,
         string? refresh_token,
+        string? client_id,
         string? resource) {
         if (string.IsNullOrEmpty(refresh_token)) {
             return Results.BadRequest(new {
@@ -186,6 +187,14 @@ internal static class TokenExchangeEndpoint {
                         SecretRedactor.Hint(refresh_token));
                     return InvalidGrant("Unknown or already-rotated refresh token");
             }
+        }
+
+        // Public clients must send client_id when refreshing (RFC 6749 3.2.1).
+        if (session.ClientId is { } issuedTo && !string.Equals(client_id, issuedTo, StringComparison.Ordinal)) {
+            await tokenStorage.InvalidateSessionAsync(session.SessionId).ConfigureAwait(false);
+            logger.LogWarning("Refresh token presented by another client; session revoked | mcr={Hint}",
+                SecretRedactor.Hint(refresh_token));
+            return InvalidGrant("The refresh token was issued to a different client; sign in again");
         }
 
         if (!SessionValidity.IsUsable(session) || string.IsNullOrWhiteSpace(session.RefreshToken)) {

@@ -10,7 +10,7 @@ public interface ITokenStore : IDisposable {
     /// <summary>Human-readable backend id for logs and health checks (e.g. "file", "redis").</summary>
     string Backend { get; }
 
-    Task<IssuedTokens> CreateSessionAsync(string haloPsaAccess, string? haloPsaRefresh, long expiresAt);
+    Task<IssuedTokens> CreateSessionAsync(string haloPsaAccess, string? haloPsaRefresh, long expiresAt, string? clientId = null);
 
     /// <summary>Resolves an MCP bearer token; null when it is unknown, rotated away or past its lifetime.</summary>
     Task<UserTokenEntry?> GetTokenAsync(string mcpToken, CancellationToken cancellationToken = default);

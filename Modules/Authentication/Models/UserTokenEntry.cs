@@ -37,6 +37,11 @@ public sealed record UserTokenEntry {
     [JsonPropertyName("mcp_refresh_token_hash")]
     public string? McpRefreshTokenHash { get; init; }
 
+    /// <summary>The OAuth client the session was issued to; only that client may redeem its refresh token.</summary>
+    [JsonPropertyName("client_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ClientId { get; init; }
+
     [JsonPropertyName("rotated_refresh_token_hashes")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? RotatedRefreshTokenHashes { get; init; }

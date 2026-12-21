@@ -111,6 +111,18 @@ public sealed class RedisTokenStoreTests : IAsyncLifetime, IDisposable {
     }
 
     [RedisFact]
+    public async Task The_client_id_is_stored_and_survives_rotation() {
+        var first = await Store.CreateSessionAsync("halo_access", "halo_refresh", InOneHour, "client-a");
+        var unbound = await Store.CreateSessionAsync("halo_access", "halo_refresh", InOneHour);
+
+        var redemption = await Store.RedeemRefreshTokenAsync(first.RefreshToken);
+
+        Assert.Equal("client-a", redemption.Session!.ClientId);
+        Assert.Equal("client-a", (await Store.GetSessionAsync(first.SessionId))!.ClientId);
+        Assert.Null((await Store.GetSessionAsync(unbound.SessionId))!.ClientId);
+    }
+
+    [RedisFact]
     public async Task Refresh_is_refused_once_the_session_is_older_than_the_maximum_age() {
         var issued = await Store.CreateSessionAsync("halo_access", "halo_refresh", InOneHour);
 

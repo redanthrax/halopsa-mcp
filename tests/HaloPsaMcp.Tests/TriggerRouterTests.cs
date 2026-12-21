@@ -4,6 +4,7 @@ using System.Text.Json;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Events;
 using HaloPsaMcp.Modules.HaloPsa.Models;
+using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.Mcp;
 using HaloPsaMcp.Modules.Triggers;
 using HaloPsaMcp.Tests.TestDoubles;
@@ -359,5 +360,76 @@ public sealed class TriggerRouterTests : IDisposable {
         Assert.False(liveJson.GetProperty("dry_run").GetBoolean());
         Assert.True(liveJson.GetProperty("delivered").GetBoolean());
         Assert.Equal(1, deliveredCount);
+    }
+
+    private sealed record FireKit(AppConfig App, HaloPsaConfig Halo, TriggerOptions Options, TriggerDispatcher Dispatcher, Func<int> Delivered);
+
+    private static FireKit Fire() {
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 14, 16, 0, 0, TimeSpan.Zero));
+        Assert.True(CronSchedule.TryParse("0 8 * * 1-5", out var parsed, out _));
+        var trigger = new TriggerDefinition {
+            Name = "morning-dispatch",
+            Kind = TriggerKind.Schedule,
+            Schedule = "0 8 * * 1-5",
+            ParsedSchedule = parsed,
+            TimezoneId = "UTC",
+            ResolvedTimeZone = TimeZoneInfo.Utc,
+            TargetUrl = new Uri("https://runner.example.com/cron"),
+            Skill = "morning-dispatch-review"
+        };
+        var options = new TriggerOptions { Enabled = true, Triggers = [trigger] };
+        var delivered = 0;
+        var stub = new StubHttpHandler {
+            Responder = _ => {
+                delivered++;
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            }
+        };
+        var dispatcher = new TriggerDispatcher(options, new SingleHttpClientFactory(new HttpClient(stub)), new TriggerMetrics(), clock,
+            NullLogger<TriggerDispatcher>.Instance);
+        var app = new AppConfig {
+            AuthBaseUrl = "https://mcp.example.com",
+            PublicBaseUrl = "https://mcp.example.com",
+            HaloPsa = new HaloPsaSettings { Url = "https://tenant.halopsa.example", ClientId = "c" }
+        };
+        return new FireKit(app, new HaloPsaConfig { Url = "https://tenant.halopsa.example", ClientId = "c" }, options, dispatcher, () => delivered);
+    }
+
+    [Fact]
+    public async Task Firing_a_trigger_asks_the_user_and_sends_only_on_confirm() {
+        var kit = Fire();
+        using var _ = kit.Dispatcher;
+        await using var user = await ElicitingMcpClient.StartAsync(false, true);
+
+        var declined = JsonElement.Parse(await user.RunAsync((server, ct) => HaloPsaMcpTools.HalopsaTriggerFire(
+            kit.App, kit.Halo, kit.Options, kit.Dispatcher, "morning-dispatch", dry_run: false, server: server, cancellationToken: ct)));
+        Assert.Equal(0, kit.Delivered());
+        var sent = JsonElement.Parse(await user.RunAsync((server, ct) => HaloPsaMcpTools.HalopsaTriggerFire(
+            kit.App, kit.Halo, kit.Options, kit.Dispatcher, "morning-dispatch", dry_run: false, server: server, cancellationToken: ct)));
+
+        Assert.True(declined.GetProperty("dry_run").GetBoolean());
+        Assert.Contains("declined", declined.GetProperty("next_step").GetString(), StringComparison.Ordinal);
+        Assert.True(sent.GetProperty("delivered").GetBoolean());
+        Assert.Equal(1, kit.Delivered());
+        var prompt = user.Prompts.First();
+        Assert.Contains("morning-dispatch", prompt, StringComparison.Ordinal);
+        Assert.Contains("runner.example.com", prompt, StringComparison.Ordinal);
+        Assert.Contains("morning-dispatch-review", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Required_human_confirmation_refuses_to_fire_when_the_client_cannot_ask() {
+        var kit = Fire();
+        using var _ = kit.Dispatcher;
+        var policy = new ApiPolicy(new ApiPolicyOptions { RequireHumanConfirmation = true });
+
+        var refused = JsonElement.Parse(await HaloPsaMcpTools.HalopsaTriggerFire(
+            kit.App, kit.Halo, kit.Options, kit.Dispatcher, "morning-dispatch", dry_run: false, policy: policy));
+        var preview = JsonElement.Parse(await HaloPsaMcpTools.HalopsaTriggerFire(
+            kit.App, kit.Halo, kit.Options, kit.Dispatcher, "morning-dispatch", dry_run: true, policy: policy));
+
+        Assert.Contains("requires a person to confirm", refused.GetProperty("next_step").GetString(), StringComparison.Ordinal);
+        Assert.True(preview.GetProperty("dry_run").GetBoolean());
+        Assert.Equal(0, kit.Delivered());
     }
 }

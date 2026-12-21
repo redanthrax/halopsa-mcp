@@ -206,7 +206,7 @@ On by default when `HALOPSA_TRIGGERS_FILE` is configured in HTTP mode; otherwise
 | Tool | Annotations | Description |
 |------|-------------|-------------|
 | `halopsa_triggers_list` | R I | List configured event, 5-field cron, and `on_demand` triggers (secrets redacted, with next UTC run time for schedules). |
-| `halopsa_trigger_fire` | W O | Preview (`dry_run=true`, default) or manually dispatch (`dry_run=false`) a named trigger's CloudEvents 1.0 webhook. |
+| `halopsa_trigger_fire` | W O | Preview (`dry_run=true`, default) or manually dispatch (`dry_run=false`) a named trigger's CloudEvents 1.0 webhook. With elicitation, `dry_run=false` first shows the user the trigger, target host and redacted payload and sends only if they confirm; without it, `HALOPSA_REQUIRE_HUMAN_CONFIRMATION=true` refuses to send. |
 
 ### playbooks (default when `HALOPSA_PLAYBOOKS_ENABLED=true`)
 
@@ -322,7 +322,7 @@ Beyond tools and prompts, the server exposes standard MCP capabilities gated by 
   All entity responses are secret-redacted and size-capped.
 - **Argument completions (`completion/complete`):** autocomplete for `halopsa://lookups/{kind}`, `halopsa://schema/erd/{domain}`, `triage_inbox.type`, and `draft_reply.tone`.
 - **Resource subscriptions (`resources/subscribe`):** stateful sessions subscribed to `halopsa://events/inbox`, `halopsa://workflow/proposals`, `halopsa://playbooks/catalog`, or `halopsa://tickets/{id}` / `clients/{id}` / `assets/{id}` receive `notifications/resources/updated` whenever HaloPSA webhooks, workflow proposals, or Ticket Playbooks update them.
-- **Progress & form elicitation:** multi-step tools (`halopsa_whoami probe_permissions=true`, `halopsa_get_contract_utilisation`, `halopsa_query`, `halopsa_run_report`) emit `notifications/progress` when a `progressToken` is supplied. When a client advertises `elicitation.form`, `halopsa_api_invoke` confirmations, `halopsa_setup_cache_webhook` and `halopsa_workflow_proposal_approve` always ask the user through a native confirmation prompt, whatever `confirm` the model sends; clients without elicitation fall back to dry-run tokens and previews, unless `HALOPSA_REQUIRE_HUMAN_CONFIRMATION=true` refuses them.
+- **Progress & form elicitation:** multi-step tools (`halopsa_whoami probe_permissions=true`, `halopsa_get_contract_utilisation`, `halopsa_query`, `halopsa_run_report`) emit `notifications/progress` when a `progressToken` is supplied. When a client advertises `elicitation.form`, `halopsa_api_invoke` confirmations, `halopsa_setup_cache_webhook`, `halopsa_workflow_proposal_approve` and `halopsa_trigger_fire` (`dry_run=false`) always ask the user through a native confirmation prompt, whatever `confirm` the model sends; clients without elicitation fall back to dry-run tokens and previews, unless `HALOPSA_REQUIRE_HUMAN_CONFIRMATION=true` refuses them.
 
 ---
 

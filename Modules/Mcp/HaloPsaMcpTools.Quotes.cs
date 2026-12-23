@@ -26,7 +26,7 @@ internal partial class HaloPsaMcpTools {
         [Description("Quote title")] string title,
         [Description("Lines as a JSON array of {name, quantity, price, cost?, item_id?, description?, note?}; price and cost are per unit, before tax")] JsonElement lines,
         [Description("Site ID")] int? site_id = null,
-        [Description("End user (contact) ID")] int? user_id = null,
+        [Description("End user (contact) ID; HaloPSA can refuse a quote without one")] int? user_id = null,
         [Description("Ticket or opportunity ID to link the quote to")] int? ticket_id = null,
         [Description("Expiry date (ISO 8601 UTC)")] string? expiry_date = null,
         [Description("Note shown on the quote")] string? note = null,
@@ -117,7 +117,7 @@ internal partial class HaloPsaMcpTools {
             body["costprice"] = cost;
         }
         SetIfPositive(body, "item_id", HaloPsaJson.Int(line, "item_id"));
-        SetIfText(body, "description", HaloPsaJson.String(line, "description"));
+        SetIfText(body, "long_description", HaloPsaJson.String(line, "description"));
         SetIfText(body, "note", HaloPsaJson.String(line, "note"));
         return body;
     }

@@ -106,14 +106,23 @@ public sealed class RecordToolsTests : IAsyncDisposable {
         var factory = await FactoryAsync((method, _) => method == "POST"
             ? """[{"id":5}]"""
             : """{"id":5,"client_id":12,"title":"Refresh","lines":[{"name":"Laptop","item_id":3,"quantity":0,"price":1200,"baseprice":1200,"costprice":900}]}""");
-        var lines = JsonElement.Parse("""[{"name":"Laptop","item_id":3,"quantity":2,"price":1200,"cost":900}]""");
+        var lines = JsonElement.Parse("""[{"name":"Laptop","item_id":3,"quantity":2,"price":1200,"cost":900,"description":"16 GB"}]""");
 
         var result = JsonNode.Parse(await HaloPsaMcpTools.HalopsaCreateQuote(factory, null, AppCfg, 12, "Refresh", lines))!;
 
-        Assert.Equal("""{"client_id":12,"title":"Refresh","lines":[{"name":"Laptop","quantity":2,"price":1200,"baseprice":1200,"costprice":900,"item_id":3}]}""",
+        Assert.Equal("""{"client_id":12,"title":"Refresh","lines":[{"name":"Laptop","quantity":2,"price":1200,"baseprice":1200,"costprice":900,"item_id":3,"long_description":"16 GB"}]}""",
             Posted("/api/Quotation").ToJsonString());
         Assert.False(result["success"]!.GetValue<bool>());
         Assert.Equal("lines[0].quantity", Assert.Single(result["read_back"]!["not_applied"]!.AsArray())!["field"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Getting_a_quote_returns_its_contact_and_purchase_order_reference() {
+        var factory = await FactoryAsync((_, _) => """{"id":5,"user_id":8,"user_name":"Pat Example","po_ref":"PO-1","lines":[],"change_seq":2}""");
+
+        var quote = JsonNode.Parse(await HaloPsaMcpTools.HalopsaGetQuote(factory, null, AppCfg, 5))!["data"]!;
+
+        Assert.Equal("""{"id":5,"user_id":8,"user_name":"Pat Example","po_ref":"PO-1","lines":[]}""", quote.ToJsonString());
     }
 
     [Theory]

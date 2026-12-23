@@ -128,7 +128,7 @@ internal partial class HaloPsaMcpTools {
         WithClient(clientFactory, httpContextAccessor, appConfig, async client => {
             var quote = await client.GetCachedAsync<JsonElement>(HaloPsaCacheTier.Entity, $"/api/Quotation/{id}",
                 new Dictionary<string, string> { ["includedetails"] = "true" }, [HaloPsaCacheTags.Entity("Quotation", id)], cancellationToken).ConfigureAwait(false);
-            return RenderData(quote, [.. QuoteSummaryFields, "lines", .. InvoiceLineFields, "note"]);
+            return RenderData(quote, [.. QuoteSummaryFields, "site_id", "site_name", "user_id", "user_name", "po_ref", "lines", .. InvoiceLineFields, "note"]);
         }, cancellationToken);
 
     private static Dictionary<string, string> Filters(params (string Name, int? Value)[] filters) =>

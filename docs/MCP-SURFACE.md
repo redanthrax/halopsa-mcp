@@ -183,8 +183,8 @@ The server ships an offline dump of the reporting database schema in `schema/cat
 | `halopsa_list_projects` | R I O | Projects from the reporting database (`client_id`, `search`, `open_only`, `limit`). |
 | `halopsa_list_opportunities` | R I O | Sales opportunities by `client_id` or `search`; `limit`. `details` is an excerpt. |
 | `halopsa_list_quotes` | R I O | Quotes by `client_id`, `ticket_id`, `open_only` or `search` (also in `billing`). |
-| `halopsa_get_quote` | R I O | One quote with its lines (also in `billing`). |
-| `halopsa_create_quote` | W O | Create a quote with its lines (`name`, `quantity`, `price`, optional `cost`, `item_id`, `description`, `note`). Never sent to the customer. The lines are read back too. |
+| `halopsa_get_quote` | R I O | One quote with its contact, PO reference and lines (also in `billing`). |
+| `halopsa_create_quote` | W O | Create a quote with its lines (`name`, `quantity`, `price`, optional `cost`, `item_id`, `description`, `note`). Pass `user_id` too: HaloPSA can refuse a quote without a contact. Never sent to the customer. The lines are read back too. |
 | `halopsa_update_quote` | W I O | Update a quote's title, contact, ticket, expiry date, customer reference or note. Lines, status and sending are left to HaloPSA. |
 | `halopsa_list_sales_orders` | R I O | Sales orders by `client_id`, `ticket_id`, `open_only`, `needs_ordering`, `needs_invoicing` or `search` (also in `billing`). |
 | `halopsa_get_sales_order` | R I O | One sales order with its lines (also in `billing`). |

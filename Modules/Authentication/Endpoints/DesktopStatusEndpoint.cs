@@ -9,9 +9,9 @@ internal static class DesktopStatusEndpoint {
         app.MapGet("/", DesktopStatus);
     }
 
-    private static async Task<IResult> DesktopStatus(AppConfig config, ITokenStore tokenStore, CancellationToken cancellationToken) {
+    private static async Task<IResult> DesktopStatus(HttpContext context, AppConfig config, ITokenStore tokenStore, CancellationToken cancellationToken) {
         var loginUrl = HaloPsaMcpConstants.GetLoginUrl(config);
         var authenticated = await tokenStore.HasValidTokensAsync(cancellationToken).ConfigureAwait(false);
-        return LoginPages.DesktopStatus(config, authenticated, loginUrl);
+        return LoginPages.DesktopStatus(context, config, authenticated, loginUrl);
     }
 }

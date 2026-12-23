@@ -203,6 +203,7 @@ services:
 - HTTP mode **refuses to start when `HALOPSA_URL`, `AUTH_BASE_URL` or `HALOPSA_PUBLIC_URL` is an `http://` URL to anything but localhost**. Use `https://`, or set `MCP_ALLOW_HTTP_URLS=1` for local testing.
 - HTTP mode **refuses to start with an unencrypted key ring**: set `HALOPSA_DPKEY_SECRET` (or `HALOPSA_DPKEY_SECRET_FILE`) or `HALOPSA_DPKEY_CERT_FILE`. See [Key ring encryption](#key-ring-encryption).
 - Point MCP clients at `${AUTH_BASE_URL}/mcp`; they discover OAuth endpoints automatically from `/.well-known/oauth-protected-resource`.
+- If your reverse proxy only forwards certain paths, include `/assets/`: the sign-in pages load their stylesheet and fonts from there.
 - Add `${AUTH_BASE_URL}/callback` to the HaloPSA API application's login redirect URLs.
 - Front public deployments with a TLS-terminating reverse proxy (Caddy, Traefik, nginx).
 - If the reverse proxy reaches the container from another address (a separate container, or the Docker bridge), set `TRUSTED_PROXY_CIDRS` to that address or range, e.g. `172.16.0.0/12`. Only loopback is trusted by default, so otherwise every request appears to come from the proxy.

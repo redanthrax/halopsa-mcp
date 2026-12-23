@@ -1,0 +1,112 @@
+@font-face { font-family: "HaloPSA MCP Fira Code"; src: url("FiraCode-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "HaloPSA MCP Fira Code"; src: url("FiraCode-Medium.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "HaloPSA MCP Fira Code"; src: url("FiraCode-SemiBold.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+
+:root {
+  --font: "HaloPSA MCP Fira Code", "FiraCode Nerd Font", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius: 2px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+
+  --primary: #1D6A63;
+  --on-primary: #FFFFFF;
+  --tertiary: #3E6D8E;
+  --success: #3F7A4A;
+  --on-success: #FFFFFF;
+  --warning: #A8641C;
+
+  --bg: #F3F4F1;
+  --surface: #FFFFFF;
+  --text: #1F2528;
+  --muted: #5B6469;
+  --line: #D5D9D4;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --primary: #4DB6A9;
+    --on-primary: #10201E;
+    --tertiary: #E3B341;
+    --success: #8DBF5A;
+    --on-success: #14200A;
+    --warning: #E3A33B;
+
+    --bg: #191714;
+    --surface: #221F1B;
+    --text: #E9E2D3;
+    --muted: #A79C8A;
+    --line: #3A352E;
+  }
+}
+
+:root { color-scheme: light dark; }
+
+body {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-height: 100vh;
+  margin: 0;
+  padding: var(--space-xl) 0;
+  font: 0.9rem/1.5 var(--font);
+  background: var(--bg);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.frame { width: min(26rem, 92vw); }
+.brand { margin: 0 0 var(--space-md); font-weight: 600; }
+.brand span { color: var(--tertiary); }
+
+main {
+  padding: var(--space-xl);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+main > :last-child { margin-bottom: 0; }
+h1 { margin: 0 0 var(--space-md); font-size: 1.05rem; font-weight: 600; }
+p { margin: 0 0 var(--space-md); }
+.muted { font-size: 0.82rem; color: var(--muted); }
+.warning { color: var(--warning); }
+
+code {
+  font-family: inherit;
+  color: var(--primary);
+  font-variant-ligatures: none;
+  font-feature-settings: "calt" 0, "liga" 0;
+}
+
+.chip {
+  display: inline-block;
+  padding: 0 var(--space-sm);
+  font-size: 0.72rem;
+  line-height: 24px;
+  border-radius: var(--radius);
+}
+
+.chip.success { background: var(--success); color: var(--on-success); }
+
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin: var(--space-lg) 0; }
+
+.button {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 6px var(--space-lg);
+  font: 500 0.8rem/30px var(--font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--on-primary);
+  background: var(--primary);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.button.secondary { color: var(--text); background: transparent; border-color: var(--line); }
+
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }

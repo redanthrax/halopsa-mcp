@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using HaloPsaMcp.Modules.Authentication.Models;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
@@ -141,7 +142,7 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
             _client, $"/callback?code=halo-code&state={state}", "halopsa-mcp-signin=" + BrowserId);
 
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
-        Assert.Contains("didn't answer", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Contains("didn't answer", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -186,7 +187,7 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         var html = await consent.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, consent.StatusCode);
-        Assert.Contains("<strong>client.example</strong>", html, StringComparison.Ordinal);
+        Assert.Contains("<code>client.example</code>", html, StringComparison.Ordinal);
         Assert.Contains("&lt;b&gt;Evil&lt;/b&gt;name", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<b>Evil", html, StringComparison.Ordinal);
         Assert.Contains("frame-ancestors 'none'", consent.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
@@ -540,6 +541,37 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         Assert.Contains("no-cache", response.Headers.Pragma.ToString(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("/login")]
+    [InlineData("/callback")]
+    public async Task Pages_load_only_their_own_stylesheet_fonts_and_icon(string path) {
+        using var page = await _client.GetAsync(path);
+        var html = await page.Content.ReadAsStringAsync();
+        using var stylesheet = await _client.GetAsync("/assets/pages.css");
+        var css = await stylesheet.Content.ReadAsStringAsync();
+
+        Assert.Equal("text/html", page.Content.Headers.ContentType!.MediaType);
+        Assert.DoesNotContain("<style", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("style=", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("://", css, StringComparison.Ordinal);
+        Assert.Equal("text/css", stylesheet.Content.Headers.ContentType!.MediaType);
+
+        var linked = Regex.Matches(html, "href=\"(assets/[^\"]+)\"").Select(m => "/" + m.Groups[1].Value);
+        var fonts = Regex.Matches(css, "url\\(\"([^\"]+)\"\\)").Select(m => "/assets/" + m.Groups[1].Value).ToList();
+        foreach (var asset in linked.Concat(fonts)) {
+            using var response = await _client.GetAsync(asset);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+        Assert.Equal(3, fonts.Count);
+    }
+
+    [Fact]
+    public async Task Unknown_page_assets_are_not_found() {
+        using var response = await _client.GetAsync("/assets/FiraCode-LICENSE.txt");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
     [Fact]
     public async Task Token_response_is_not_cached() {
         var clientId = await RegisterClientAsync();
@@ -563,7 +595,7 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
     private static void AssertSecurityHeaders(HttpResponseMessage response) {
         Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").Single());
-        Assert.Equal("frame-ancestors 'none'", response.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Contains("frame-ancestors 'none'", response.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
         Assert.Equal("no-referrer", response.Headers.GetValues("Referrer-Policy").Single());
     }
 

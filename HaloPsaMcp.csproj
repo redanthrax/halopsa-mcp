@@ -30,6 +30,8 @@
   <ItemGroup>
     <Content Remove="Modules\HaloPsa\Catalog\api-overlay.json" />
     <EmbeddedResource Include="Modules\HaloPsa\Catalog\api-overlay.json" LogicalName="HaloPsaMcp.Modules.HaloPsa.Catalog.api-overlay.json" />
+    <EmbeddedResource Include="Modules\Common\Pages\assets\*" Exclude="Modules\Common\Pages\assets\*.txt" LogicalName="HaloPsaMcp.Pages.%(Filename)%(Extension)" />
+    <None Update="Modules\Common\Pages\assets\FiraCode-LICENSE.txt" Link="FiraCode-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -2,9 +2,8 @@
 
 This document is the complete reference for every MCP capability exposed by **HaloPSA MCP Server**: all tools and toolsets, HaloPSA write semantics, the instance-derived OpenAPI catalog and risk-tier write policy, MCP prompts, resources & URI templates, completions, subscriptions, progress/elicitation, and protocol limits.
 
-- Looking for hands-on walkthroughs of the hero capabilities? See **[Hero Capabilities Usage Guide](USAGE-GUIDE.md)**.
+- Looking for worked examples? See the **[Usage Guide](USAGE-GUIDE.md)**.
 - Looking for deployment & environment setup? See **[Setup & Deployment Guide](SETUP.md)** (Local, Docker, Kubernetes).
-- Looking for outbound triggers, CloudEvents 1.0, and headless `client_credentials`? See **[Open Interop Spec](INTEROP-SPEC.md)**.
 
 ## Contents
 
@@ -18,12 +17,9 @@ This document is the complete reference for every MCP capability exposed by **Ha
   - [time](#time)
   - [kb](#kb)
   - [reporting](#reporting)
-  - [sales (opt-in)](#sales-opt-in)
-  - [billing (opt-in, read-only)](#billing-opt-in-read-only)
+  - [sales](#sales)
+  - [billing (read-only)](#billing-read-only)
   - [events (default with webhook receiver)](#events-default-with-webhook-receiver)
-  - [workflow (default with workflow worker or standalone proposals)](#workflow-default-with-workflow-worker-or-standalone-proposals)
-  - [triggers (default when `HALOPSA_TRIGGERS_FILE` is set)](#triggers-default-when-halopsa_triggers_file-is-set)
-  - [playbooks (default when `HALOPSA_PLAYBOOKS_ENABLED=true`)](#playbooks-default-when-halopsa_playbooks_enabledtrue)
   - [Reporting table relationships](#reporting-table-relationships)
 - [Raw API catalog and the write policy](#raw-api-catalog-and-the-write-policy)
   - [API operation catalog](#api-operation-catalog)
@@ -36,7 +32,18 @@ This document is the complete reference for every MCP capability exposed by **Ha
 
 ## Tools and toolsets
 
-Tools are grouped into toolsets. `MCP_TOOLSETS` picks the toolsets a deployment offers (default `core,api,tickets,crm,assets,time,kb,reporting`, plus `events` when `HALOPSA_WEBHOOK_SECRET` is set in HTTP mode, `workflow` when the workflow worker or standalone proposal engine runs, `triggers` when `HALOPSA_TRIGGERS_FILE` is set, and `playbooks` when `HALOPSA_PLAYBOOKS_ENABLED=true`); `sales` and `billing` are opt-in, e.g. `MCP_TOOLSETS=default,billing`, or `all`. `MCP_ENABLED_TOOLS` narrows that further to the listed tools. An unknown toolset, an unknown tool name (including a removed one), or a tool whose toolset isn't enabled stops the server at startup. Tools outside the selection aren't listed and refuse calls.
+Tools are grouped into toolsets. `MCP_TOOLSETS` picks the toolsets a deployment offers (by default every one, except that `events` needs `HALOPSA_WEBHOOK_SECRET` in HTTP mode), so set it only to offer less, e.g. `MCP_TOOLSETS=core,tickets,crm`. `MCP_ENABLED_TOOLS` narrows that further to the listed tools. An unknown toolset, an unknown tool name (including a removed one), or a tool whose toolset isn't enabled stops the server at startup. Tools outside the selection aren't listed and refuse calls.
+
+### Tools follow the user's HaloPSA access
+
+Each user sees only the tools for areas HaloPSA lets them read. When a signed-in client lists the tools, the server sends one small read per area (such as suppliers, quotes or the knowledge base). If HaloPSA answers 403, that area's tools are left out, including the ones that write.
+
+- The answer is kept for an hour per sign-in, so a role change shows up within the hour, or at the next sign-in.
+- After a timeout or any other error the tools stay listed, and the server checks again a minute later.
+- HaloPSA has no safe way to check write access in advance. A listed write tool can still be refused, and the result says so.
+- Lookups, ticket types, outcomes, canned texts, SLAs, `halopsa_get_user`, the schema tools and the `core`, `api` and `events` tools are always listed.
+- In desktop mode a client may list the tools before sign-in, when nothing can be checked. After the next tool call once you're signed in, the server tells the client to list them again; one that ignores this shows every tool until it reconnects.
+- This only shapes the list. HaloPSA's permissions still decide every call.
 
 Parameters are `snake_case`. The letters after each tool are its MCP annotations, taken from the code: **R** read-only (`readOnlyHint`), **D** destructive (`destructiveHint`), **I** idempotent (`idempotentHint`), **O** open world (`openWorldHint`: it calls HaloPSA rather than local data). **W** marks tools that change HaloPSA, which `HALOPSA_READ_ONLY=true` refuses. Tools with neither R nor W change only server-side state: the cache, the event inbox, or a workflow proposal.
 
@@ -48,6 +55,7 @@ The ticket tools build in how HaloPSA really behaves:
 - **Tenant rules run.** `dont_do_rules` is never sent, so the tenant's rules apply to every write.
 - **Status is always explicit.** `halopsa_add_action` always sends `new_status`: the ticket's current status unless you pass `new_status_id`. An outcome's default status (such as a waiting status that pauses the SLA and auto-closes the ticket) never applies on its own, and a note on a closed ticket keeps it closed.
 - **Status changes are read back.** Close or reopen with the closing or reopening outcome plus `new_status_id`. HaloPSA silently drops a status the ticket's workflow step doesn't allow, so the ticket is read back and the result reports `status.applied=false` instead of success. `halopsa_update_ticket` reads the ticket back too and lists fields HaloPSA saved differently (`not_applied`); `halopsa_create_ticket` does the same with the saved ticket it returns.
+- **Saved records are read back.** The client, site, user, asset, appointment, KB article and quote tools re-read the record, bypassing the cache. `read_back` lists fields that don't have the value sent (`not_applied`, which makes `success` false), fields HaloPSA doesn't return (`not_reported`), or why the read-back failed.
 - **Attachments are data URIs.** Files go to HaloPSA as `data:<type>;base64,…`; plain base64, which HaloPSA silently drops, is converted first.
 - **Paging and filters.** Every list tool takes `limit` (1-500) and returns `count`, `more_available` (with a `hint`) and the rows under a named key. Lists page with `pageinate=true`, `page_no` and `page_size` (at most 100), stop at the first short page, are cut to `limit` even when HaloPSA ignores the paging, and drop rows that don't match a filter HaloPSA ignored (`dropped_by_recheck`). HaloPSA ignores `user_id` on assets, so `halopsa_list_assets` narrows by the user's name and checks each asset's users.
 - **Bad arguments are named.** A missing required argument or one of the wrong JSON type is refused before anything reaches HaloPSA, as `Invalid request: id is required.` or `Invalid request: limit must be an integer.` (numbers sent as strings are accepted).
@@ -82,11 +90,11 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 | Tool | Annotations | Description |
 |------|-------------|-------------|
 | `halopsa_list_tickets` | R I O | Tickets by `status_id`, `client_id`, `site_id`, `agent_id`, `user_id`, `ticket_type_id`, `open_only` or `search`; `limit` up to 500. `details` is a plain-text excerpt of about 240 characters (`…` when cut); `halopsa_get_ticket` has the full text. |
-| `halopsa_get_ticket` | R I O | One ticket's details. When **Ticket Playbooks** is enabled, also attaches a zero-LLM-token `_playbooks` object with fast PostgreSQL matches or a capture hint (`halopsa_playbook_upsert`). |
+| `halopsa_get_ticket` | R I O | One ticket's details. |
 | `halopsa_create_ticket` | W O | Create a ticket: `summary`, `details`, client/site/user, agent/team, `ticket_type_id`, priority, `category_1`..`category_4` (text), `impact`, `urgency`, `custom_fields`, `attachments`, `send_email`. |
 | `halopsa_update_ticket` | W I O | Change the fields you pass; reads the ticket back. Status changes go through `halopsa_add_action`. |
-| `halopsa_list_actions` | R I O | A ticket's actions, with each one's old and new status; `limit` up to 500 (default 20). Attaches `_playbooks` hints when **Ticket Playbooks** is enabled. |
-| `halopsa_add_action` | W O | Note, time, status change, email or files on a ticket: `ticket_id`, `outcome_id`, `note`, `time_taken`, `new_status_id`, `hidden_from_user`, `send_email`, `email_to`, `attachments`, plus the outcome's fields: `category_1`..`category_4` (`new_category1..4`, text) and `fields` for other action fields (checked against HaloPSA's Actions schema). Only what you pass is sent. Attaches `_playbooks` hints when **Ticket Playbooks** is enabled and a note is posted. A note (or `fields` note) with an `approve WF-…` or `reject WF-…` line is refused unless the user confirms it in the client's prompt. |
+| `halopsa_list_actions` | R I O | A ticket's actions, with each one's old and new status; `limit` up to 500 (default 20). |
+| `halopsa_add_action` | W O | Note, time, status change, email or files on a ticket: `ticket_id`, `outcome_id`, `note`, `time_taken`, `new_status_id`, `hidden_from_user`, `send_email`, `email_to`, `attachments`, plus the outcome's fields: `category_1`..`category_4` (`new_category1..4`, text) and `fields` for other action fields (checked against HaloPSA's Actions schema). Only what you pass is sent. |
 | `halopsa_get_outcome` | R I O | An outcome's default status and email, and its action fields with which its form marks mandatory (`mandatory_on_form`; not always enforced by the API) and the `halopsa_add_action` parameter for each. |
 | `halopsa_list_lookups` | R I O | Values by `kind`: `status` (with auto-close and SLA-hold settings), `ticket_type`/`request_type`, `outcome` (with default status and email), `category` (`list` 1-4), `priority` (per SLA), `impact`, `urgency`, `team`, or `lookup` by `lookup_id`. |
 | `halopsa_get_ticket_type` | R I O | A ticket type's agent form: fields, which the form marks mandatory (`mandatory_on_form`), the `halopsa_create_ticket` parameter for each, choice values, expanded field groups and category restrictions. |
@@ -94,6 +102,9 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 | `halopsa_upload_attachment` | W O | Attach a file (base64 or data URI) to a ticket; hidden from the end user unless `visible_to_user=true`. |
 | `halopsa_download_attachment` | R I O | Download an attachment through HaloPSA's short-lived link (no credentials, HTTPS on the HaloPSA host or `HALOPSA_ATTACHMENT_HOSTS`, no redirects, `HALOPSA_ATTACHMENT_MAX_BYTES`). Images return as images and other files as embedded resources up to the inline limits (`HALOPSA_ATTACHMENT_INLINE_IMAGE_BYTES`, `HALOPSA_ATTACHMENT_INLINE_BYTES`), larger ones as name, type and size only; text returns as text. |
 | `halopsa_link_tickets` | W I O | Link a child/duplicate ticket to a parent ticket (`parent_id`), then read the child ticket back to confirm. |
+| `halopsa_ticket_summary` | R I O | Open tickets counted in one call: total, past their fix-by date, unassigned and stale (`stale_days`, default 7), with the same counts by client, agent, team, priority and status (`top` of each). Optional `client_id`, `agent_id`. Leaves out projects and opportunities. |
+| `halopsa_list_ticket_approvals` | R I O | A ticket's approvals (`ticket_id`), or those waiting for the signed-in agent. |
+| `halopsa_list_canned_texts` | R I O | Saved reply templates you can use, with their text; `search`, `limit`. |
 | `halopsa_list_slas` | R I O | SLA definitions (`/SLA`, reference-cached; also in `reporting`). |
 
 ### crm
@@ -102,13 +113,19 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 |------|-------------|-------------|
 | `halopsa_list_clients` | R I O | Clients; `search`, `include_inactive`, `limit`. |
 | `halopsa_get_client` | R I O | One client. |
+| `halopsa_create_client` | W O | Create a client with its first site and an optional main contact; never sends the welcome email. |
+| `halopsa_update_client` | W I O | Update a client by ID; only fields you pass are sent. |
 | `halopsa_list_sites` | R I O | A client's sites; `limit`. |
+| `halopsa_get_site` | R I O | One site with its addresses. |
+| `halopsa_create_site` | W O | Create a site for a client, with phone, address, SLA and notes. |
+| `halopsa_update_site` | W I O | Update a site by ID; address lines you leave out keep their text. |
 | `halopsa_list_users` | R I O | End users by `client_id`, `site_id` or `search`. |
 | `halopsa_get_user` | R I O | One end user with roles; without `id`, whoever is signed in (`/Agent/me`, or `/Users/me` for an end user): a compact identity labelled by `identity` with the names of the granted permissions; `include_claims=true` adds the raw claims list. |
 | `halopsa_create_user` | W O | Create an end user for a client; refuses a duplicate email and confirms by reading back. |
 | `halopsa_update_user` | W I O | Update an existing end user by ID; only fields you pass are sent. |
 | `halopsa_list_agents` | R I O | Agents; `search`, `limit`. |
 | `halopsa_list_contracts` | R I O | Client contracts with budget and usage hours; `client_id`, `search`, `limit`. |
+| `halopsa_get_contract` | R I O | One contract with its details; `include_periods` adds its billing periods. |
 
 ### assets
 
@@ -128,11 +145,11 @@ For endpoints the typed tools don't cover. See [Raw API catalog and the write po
 | `halopsa_update_timesheet` | W I O | Shift times, or submit, approve, reject or revert a timesheet. |
 | `halopsa_list_timesheet_events` | R I O | Time entries for a UTC date range (`start_date`, `end_date`, optional `agent_id`). |
 | `halopsa_upsert_timesheet_event` | W O | Create (`id=0`) or update a time entry (`ticket_id`, `agent_id`, `start_date`, `end_date`, `time_taken`, `note`, `subject`, `client_id`, `site_id`). |
-| `halopsa_delete_timesheet_event` | W D I O | Delete a time entry. |
+| `halopsa_delete_timesheet_event` | W D I O | Delete a time entry. Previews it and asks the user first, like `halopsa_delete_appointment`. |
 | `halopsa_list_appointments` | R I O | Appointments by `agent_id` and a UTC date range; `limit`. |
 | `halopsa_create_appointment` | W O | Create an appointment (ISO 8601 UTC `start_date`/`end_date`, `subject`; defaults `agent_id` to the signed-in agent). |
 | `halopsa_update_appointment` | W I O | Update an existing appointment by ID; only fields you pass are sent. |
-| `halopsa_delete_appointment` | W D I O | Delete an appointment by ID. |
+| `halopsa_delete_appointment` | W D I O | Delete an appointment by ID. Shows the appointment and asks the user first when the client can; otherwise the first call returns a preview and a single-use `confirmation_token` for a second call with `confirm=true`. |
 
 ### kb
 
@@ -159,7 +176,7 @@ The server ships an offline dump of the reporting database schema in `schema/cat
 | `halopsa_run_report` | R I O | Run a saved report (`GET /Report/{id}?loadreport=true`) and return its rows; `start_date`/`end_date` set the reporting period, also `reporting_period`, `client_id`, `limit` up to 500. |
 | `halopsa_list_surveys` | R I O | Customer satisfaction feedback (`/Feedback`), newest first; optional `ticket_id`, `limit` up to 500. |
 
-### sales (opt-in)
+### sales
 
 | Tool | Annotations | Description |
 |------|-------------|-------------|
@@ -167,16 +184,24 @@ The server ships an offline dump of the reporting database schema in `schema/cat
 | `halopsa_list_opportunities` | R I O | Sales opportunities by `client_id` or `search`; `limit`. `details` is an excerpt. |
 | `halopsa_list_quotes` | R I O | Quotes by `client_id`, `ticket_id`, `open_only` or `search` (also in `billing`). |
 | `halopsa_get_quote` | R I O | One quote with its lines (also in `billing`). |
+| `halopsa_create_quote` | W O | Create a quote with its lines (`name`, `quantity`, `price`, optional `cost`, `item_id`, `description`, `note`). Never sent to the customer. The lines are read back too. |
+| `halopsa_update_quote` | W I O | Update a quote's title, contact, ticket, expiry date, customer reference or note. Lines, status and sending are left to HaloPSA. |
+| `halopsa_list_sales_orders` | R I O | Sales orders by `client_id`, `ticket_id`, `open_only`, `needs_ordering`, `needs_invoicing` or `search` (also in `billing`). |
+| `halopsa_get_sales_order` | R I O | One sales order with its lines (also in `billing`). |
 
-### billing (opt-in, read-only)
+### billing (read-only)
 
 | Tool | Annotations | Description |
 |------|-------------|-------------|
 | `halopsa_list_invoices` | R I O | Invoices by `client_id`, `ticket_id`, invoice date range or `search`. |
 | `halopsa_list_recurring_invoices` | R I O | Recurring invoices by `client_id`, `contract_id`, `search` or `include_inactive`. |
+| `halopsa_get_recurring_invoice` | R I O | One recurring invoice with its lines and schedule. |
 | `halopsa_get_invoice` | R I O | One invoice with its lines. |
 | `halopsa_list_items` | R I O | Item catalogue with prices; `search`, `recurring_only`. |
-| `halopsa_list_quotes`, `halopsa_get_quote` | R I O | As in `sales`. |
+| `halopsa_get_item` | R I O | One catalogue item. |
+| `halopsa_list_suppliers`, `halopsa_get_supplier` | R I O | Suppliers by `search` or `include_inactive`, and one supplier. Portal credentials are redacted. |
+| `halopsa_list_purchase_orders`, `halopsa_get_purchase_order` | R I O | Purchase orders by `supplier_id`, `client_id`, `ticket_id`, `open_only`, `awaiting_approval` or `search`, and one with its lines. |
+| `halopsa_list_quotes`, `halopsa_get_quote`, `halopsa_list_sales_orders`, `halopsa_get_sales_order` | R I O | As in `sales`. |
 
 ### events (default with webhook receiver)
 
@@ -187,39 +212,6 @@ On by default when `HALOPSA_WEBHOOK_SECRET` is set in HTTP mode; otherwise add i
 | `halopsa_events_list` | R I | Inbox events, oldest first: `since` (ISO 8601), `type` (`ticket`, `client`, `site`, `user`, `asset`, `ticket_type`, `unknown`), `status` (`new`, `claimed`, `completed`, `open` = new and claimed, the default, or `all`), `limit` (1-200, default 50). |
 | `halopsa_events_claim` | I | Claim an event (`id`). Refused while someone else holds an unexpired claim; claiming your own renews it. |
 | `halopsa_events_complete` | I | Mark an event handled (`id`, optional `note` up to 500 characters). Your own claim or an unclaimed event only. |
-
-### workflow (default with workflow worker or standalone proposals)
-
-On by default when `HALOPSA_WORKFLOW_ENABLED=true` or `HALOPSA_PROPOSALS_ENABLED=true` in HTTP mode; enabled without either, the tools report that the proposal engine isn't running.
-
-| Tool | Annotations | Description |
-|------|-------------|-------------|
-| `halopsa_workflow_proposals_list` | R I | Proposals, newest first: `status` (`pending`, the default, `executing`, `executed`, `rejected`, `expired`, `failed` or `all`), `ticket_id`, `limit` (1-100, default 25). Each has its changes, private note, draft reply (never sent), reasoning and `content_hash`. |
-| `halopsa_workflow_proposal_create` | W I O | Submit a proposal for a ticket from any external runner or MCP client: validates `category_1..4` and `team` against HaloPSA, stores the pending proposal, and posts a private non-emailing `WF-XXXXXX` approval note (`event_id` for idempotency). |
-| `halopsa_workflow_proposal_approve` | W I O | Apply a pending proposal (`id` or code, optional `content_hash`) once, as the service agent, through the write policy; never emails. When the client supports elicitation, the user sees the proposal (code, ticket, changes, note, draft reply, reasoning) and it applies only if they confirm; `HALOPSA_REQUIRE_HUMAN_CONFIRMATION=true` refuses it on clients that can't ask. |
-| `halopsa_workflow_proposal_reject` | I | Reject a pending proposal (`id` or code, optional `reason` up to 300 characters). Changes only the proposal record. |
-
-### triggers (default when `HALOPSA_TRIGGERS_FILE` is set)
-
-On by default when `HALOPSA_TRIGGERS_FILE` is configured in HTTP mode; otherwise add it with `MCP_TOOLSETS=default,triggers`. See [Open Interop Spec](INTEROP-SPEC.md).
-
-| Tool | Annotations | Description |
-|------|-------------|-------------|
-| `halopsa_triggers_list` | R I | List configured event, 5-field cron, and `on_demand` triggers (secrets redacted, with next UTC run time for schedules). |
-| `halopsa_trigger_fire` | W O | Preview (`dry_run=true`, default) or manually dispatch (`dry_run=false`) a named trigger's CloudEvents 1.0 webhook. With elicitation, `dry_run=false` first shows the user the trigger, target host and redacted payload and sends only if they confirm; without it, `HALOPSA_REQUIRE_HUMAN_CONFIRMATION=true` refuses to send. |
-
-### playbooks (default when `HALOPSA_PLAYBOOKS_ENABLED=true`)
-
-On by default when **Ticket Playbooks** (`HALOPSA_PLAYBOOKS_ENABLED=true` + PostgreSQL + an AI provider API key) is enabled in HTTP mode. Categorizes recurring ticket issues, solutions, and custom MSP-defined procedures (`solution`, `procedure`, `investigation`, `dispatch`, `scheduling`, or any custom kind in `HALOPSA_PLAYBOOKS_CONFIG_FILE`), counts repeated matches in PostgreSQL, proactively prompts techs/managers to capture repeatable processes (such as quarantine release checks or adding a user to a shared mailbox), and automatically applies each playbook's configured action (`private_note`, `proposal`, `trigger`, or `suggest_only`) once `match_count >= min_count` (default `3`) or when `status="pinned"`. See [`playbooks.example.json`](playbooks.example.json).
-
-| Tool | Annotations | Description |
-|------|-------------|-------------|
-| `halopsa_playbooks_list` | R I | List Ticket Playbooks stored in PostgreSQL (`kind`, `status`, `min_count`, `client_id`, `search`, `limit`), plus configured kinds and thresholds. |
-| `halopsa_playbook_get` | R I | Inspect one Ticket Playbook's full guidance, sample ticket IDs, match count, action mode, tags, and custom JSON metadata. |
-| `halopsa_playbook_upsert` | W I O | Create, customize, pin, or disable a Ticket Playbook of any kind (edit guidance, `min_count`, `action_mode`, `trigger_name`, `metadata_json`, or `status`). Turning automation on (`active` or `pinned` with `private_note`, `proposal` or `trigger`, or changing an active playbook's status, action or trigger) first shows the user the kind, title, action, status, match criteria and guidance when the client supports elicitation, and saves only if they confirm; without elicitation, `HALOPSA_REQUIRE_HUMAN_CONFIRMATION=true` refuses it. Disabled and `suggest_only` playbooks, and edits that leave the automation as it is, save at once. |
-| `halopsa_playbook_delete` | W D I O | Delete a Ticket Playbook by ID (`pb_...`). |
-| `halopsa_playbook_match` | R I O | Find matching Ticket Playbooks for a `ticket_id` or free-text `query` via PostgreSQL full-text search (pass `use_ai=true` with `ticket_id` for AI confidence verification). |
-| `halopsa_playbooks_learn` | W O | Run on-demand AI Ticket Playbook learning on a single `ticket_id` or backfill recent closed HaloPSA tickets (`dry_run=true` default for backfill, accurately counting `already_observed`, `filtered_out`, and `would_analyze`, with optional `ticket_type_ids`, `exclude_ticket_type_ids`, `exclude_teams`, `exclude_categories`, and `exclude_summary_contains` filters). |
 
 ### Reporting table relationships
 
@@ -257,7 +249,7 @@ Four tools reach every HaloPSA REST operation the typed tools don't cover, keepi
 3. `halopsa_api_get` (`readOnlyHint`) runs GETs. `page` and `page_size` (at most 100) become `pageinate=true&page_no=…&page_size=…` on endpoints with that paging style; other query parameters go in `query`.
 4. `halopsa_api_invoke` (`destructiveHint`) runs POSTs and DELETEs (HaloPSA's API has no PUT; updates are POSTs with the record's `id`).
 
-Both GET and invoke match the path to a catalog operation, refuse anything outside `/api/`, `..`, absolute URLs and writes to `/api/Report*` (use `halopsa_query` or `halopsa_run_report`), and redact secret-like fields in what they return: any property, at any depth, whose name contains password, passwd, passphrase, secret, token, API key, private key, connection string, credential, access key, signing key, encryption key or shared key (ignoring case, spaces and underscores) shows `[redacted]`; nulls, booleans and empty strings are left as they are. Output over about 150,000 characters is trimmed: lists keep their first records, then long text values are cut, with a `truncated` note.
+Both GET and invoke match the path to a catalog operation, refuse anything outside `/api/`, `..`, percent-encoded letters or slashes in the path, absolute URLs and writes to `/api/Report*` (use `halopsa_query` or `halopsa_run_report`), and redact secret-like fields in what they return: any property, at any depth, whose name contains password, passwd, passphrase, secret, token, API key, private key, connection string, credential, access key, signing key, encryption key or shared key (ignoring case, spaces and underscores) shows `[redacted]`; nulls, booleans and empty strings are left as they are. Output over about 150,000 characters is trimmed: lists keep their first records, then long text values are cut, with a `truncated` note.
 
 `halopsa_api_invoke` checks the body against the catalog before sending it: a single object is wrapped in an array where the operation takes one; unknown top-level properties are refused with "did you mean" suggestions, because HaloPSA silently drops them; values must fit the field's type (string, number, boolean, object or array); and string values of any property whose name contains `sql`, at any depth, must pass the `halopsa_query` SQL guard.
 
@@ -281,8 +273,6 @@ Both GET and invoke match the path to a catalog operation, refuse anything outsi
 
 **Confirmation.** When the MCP client supports form elicitation, the server asks the user itself: the prompt shows the request, its tier and why, the target record and the redacted body, and the write runs only if the user confirms. On those clients `confirm=true` and `confirmation_token` from the model are ignored, and no result carries a token. On other clients, a call that needs confirmation changes nothing and returns a dry run: the operation, its tier and why, the target record when the path or a single body item has an id (fetched fresh, redacted and trimmed), the validated body and a `confirmation_token`. Show it to the user; to execute, repeat the identical call with `confirm=true` and the token. The token proves a dry run was returned, not that a person saw it: set `HALOPSA_REQUIRE_HUMAN_CONFIRMATION=true` to withhold it and refuse these writes on clients that can't ask. Tokens last 5 minutes, work once, and are bound to the method, normalised path and query, a hash of the validated body, and the caller's sign-in session, so a token for another body, path or session is refused. They're protected with DataProtection, so any replica sharing the key ring verifies them; redeemed tokens are recorded in Redis when a Redis connection is configured (so a token can't run once per replica) and in process otherwise. `confirm=false` returns a dry run of any write without executing it.
 
-**Workflow commands in notes.** A POST to `/api/Actions` (new or edited note) whose `note` or `note_html` has a line the workflow worker reads as `approve WF-…` or `reject WF-…` is refused unless the user confirms it through elicitation; `halopsa_add_action` does the same for its `note` and `fields`.
-
 **Audit.** Besides the `tool_audit` line, every raw API write logs `api_write op=… tier=… record=… outcome=…` with outcome `ok`, `failed:<status>`, `confirmation_pending`, `dry_run` or `rejected` (with a reason), and refused reads log `api_read … outcome=rejected`. Bodies are never logged.
 
 **Cache.** A write through `halopsa_api_invoke` evicts its own resource's cached reads and those of the resources it depends on (see [Caching](../README.md#caching)), and logs `api_write_cache op=… scope=… resources=…` with scope `resource` or `global`. Only when its resource can't be determined does it evict every `entity`, `list` and `sql` entry for the tenant plus the caller's cached reads.
@@ -297,13 +287,11 @@ Any MCP client (Claude, GitHub Copilot / VS Code, Microsoft 365 Copilot, ChatGPT
 |--------|-------------------|-----------|---------|
 | `triage_ticket` | `tickets` | `ticket_id`, optional `instructions` | Reads the ticket, actions and lookups; applies HaloPSA category rules and untrusted-data framing; proposes changes before writing |
 | `triage_inbox` | `events` | optional `type`, `limit` | Walks through open webhook inbox events: list, claim, inspect via `read_with`, recommend triage changes, and complete |
-| `review_proposals` | `workflow` | optional `ticket_id` | Lists pending workflow proposals with their `content_hash` and asks for confirmation before approving or rejecting |
 | `draft_reply` | `tickets` _(uses `kb` if on)_ | `ticket_id`, optional `tone` | Drafts a customer-ready reply and internal troubleshooting note (citing KB articles when enabled) without sending email |
 | `handoff_summary` | `tickets` | `ticket_id` | Produces a concise shift-handoff / escalation summary (impact, timeline, blockers, next action) |
 | `my_queue` | `tickets`, `time` | optional `date` | Summarizes the signed-in agent's open tickets, priority hotspots, appointments and timesheet status |
 | `client_health_check` | `crm`, `reporting` | `client_id` | Reviews client details, contracts, contract utilisation and open ticket patterns to surface overages or recurring issues |
 | `draft_kb_article` | `tickets`, `kb` | `ticket_id` | Turns a resolved ticket into a sanitized KB article draft with customer PII and secrets stripped |
-| `capture_playbook` | `playbooks` | optional `ticket_id`, `kind`, `topic` | Turns a ticket investigation or repeatable MSP procedure (e.g. quarantine release check, shared mailbox addition) into a sanitized Ticket Playbook for future tickets |
 
 ---
 
@@ -314,23 +302,20 @@ Beyond tools and prompts, the server exposes standard MCP capabilities gated by 
 - **Resources & templates (`resources/list`, `resources/templates/list`, `resources/read`):**
   - `halopsa://schema/reference` and `halopsa://schema/erd/{domain}` (`reporting`)
   - `halopsa://events/inbox` (`events`)
-  - `halopsa://workflow/proposals` (`workflow`)
-  - `halopsa://triggers/routes` (`triggers`)
-  - `halopsa://playbooks/catalog` (`playbooks`)
   - `halopsa://lookups/{kind}` and `halopsa://tickets/{id}` (`tickets`)
   - `halopsa://clients/{id}` (`crm`)
   - `halopsa://assets/{id}` (`assets`)
   - `halopsa://kb/{id}` (`kb`)
   All entity responses are secret-redacted and size-capped.
 - **Argument completions (`completion/complete`):** autocomplete for `halopsa://lookups/{kind}`, `halopsa://schema/erd/{domain}`, `triage_inbox.type`, and `draft_reply.tone`.
-- **Resource subscriptions (`resources/subscribe`):** stateful sessions subscribed to `halopsa://events/inbox`, `halopsa://workflow/proposals`, `halopsa://playbooks/catalog`, or `halopsa://tickets/{id}` / `clients/{id}` / `assets/{id}` receive `notifications/resources/updated` whenever HaloPSA webhooks, workflow proposals, or Ticket Playbooks update them.
-- **Progress & form elicitation:** multi-step tools (`halopsa_whoami probe_permissions=true`, `halopsa_get_contract_utilisation`, `halopsa_query`, `halopsa_run_report`) emit `notifications/progress` when a `progressToken` is supplied. When a client advertises `elicitation.form`, `halopsa_api_invoke` confirmations, `halopsa_setup_cache_webhook`, `halopsa_workflow_proposal_approve`, `halopsa_trigger_fire` (`dry_run=false`) and turning on a playbook's automation with `halopsa_playbook_upsert` always ask the user through a native confirmation prompt, whatever `confirm` the model sends; clients without elicitation fall back to dry-run tokens and previews, unless `HALOPSA_REQUIRE_HUMAN_CONFIRMATION=true` refuses them.
+- **Resource subscriptions (`resources/subscribe`):** stateful sessions subscribed to `halopsa://events/inbox` or `halopsa://tickets/{id}` / `clients/{id}` / `assets/{id}` receive `notifications/resources/updated` whenever HaloPSA webhooks update them. A session can hold 100 subscriptions.
+- **Progress & form elicitation:** multi-step tools (`halopsa_whoami probe_permissions=true`, `halopsa_get_contract_utilisation`, `halopsa_query`, `halopsa_run_report`) emit `notifications/progress` when a `progressToken` is supplied. When a client advertises `elicitation.form`, `halopsa_api_invoke` confirmations, `halopsa_setup_cache_webhook`, `halopsa_delete_appointment` and `halopsa_delete_timesheet_event` always ask the user through a native confirmation prompt, whatever `confirm` the model sends; clients without elicitation fall back to dry-run tokens and previews, unless `HALOPSA_REQUIRE_HUMAN_CONFIRMATION=true` refuses them.
 
 ---
 
 ## MCP protocol and limits
 
-The server uses the official C# SDK (`ModelContextProtocol` 2.4.1) and serves two eras of MCP clients on the same endpoint:
+The server uses the official C# SDK (`ModelContextProtocol` 2.5.0) and serves two eras of MCP clients on the same endpoint:
 
 | Client | How it connects | Sessions |
 |--------|-----------------|----------|

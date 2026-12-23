@@ -1,3 +1,4 @@
+using HaloPsaMcp.Modules.Common.Models;
 namespace HaloPsaMcp.Modules.HaloPsa.Catalog;
 
 internal sealed record ApiCatalogOptions {
@@ -10,8 +11,8 @@ internal sealed record ApiCatalogOptions {
     public TimeSpan RetryAfterFailure { get; init; } = DefaultRetry;
 
     internal static ApiCatalogOptions FromEnvironment() {
-        var mode = Environment.GetEnvironmentVariable("HALOPSA_API_CATALOG")?.Trim();
-        var specFile = Environment.GetEnvironmentVariable("HALOPSA_SPEC_FILE")?.Trim();
+        var mode = AppSettings.Get("HALOPSA_API_CATALOG")?.Trim();
+        var specFile = AppSettings.Get("HALOPSA_SPEC_FILE")?.Trim();
         return new ApiCatalogOptions {
             Enabled = mode is null || !(mode.Equals("off", StringComparison.OrdinalIgnoreCase) ||
                 mode.Equals("false", StringComparison.OrdinalIgnoreCase) || mode == "0"),

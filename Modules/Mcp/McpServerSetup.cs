@@ -10,7 +10,6 @@ using HaloPsaMcp.Modules.Common;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
-using HaloPsaMcp.Modules.Patterns;
 
 namespace HaloPsaMcp.Modules.Mcp;
 
@@ -25,6 +24,7 @@ internal static class McpServerSetup {
 
     internal static IMcpServerBuilder AddMcpToolPolicies(this IMcpServerBuilder builder) =>
         builder.WithRequestFilters(filters => {
+            filters.AddListToolsFilter(ToolAccessFilter);
             filters.AddCallToolFilter(ToolAuditFilter);
             filters.AddGetPromptFilter(PromptAccessFilter);
             filters.AddReadResourceFilter(ResourceAccessFilter);
@@ -35,17 +35,29 @@ internal static class McpServerSetup {
             var config = context.RequestServices.GetRequiredService<AppConfig>();
             var tokenStore = context.RequestServices.GetRequiredService<ITokenStore>();
             var readOnly = context.RequestServices.GetService<ApiPolicy>()?.Options.ReadOnly ?? false;
-            var playbooksEnabled = context.RequestServices.GetService<PatternOptions>()?.Enabled ?? false;
             mcpOptions.ServerInstructions = await McpSessionInstructions
-                .BuildForHttpSessionAsync(context, config, tokenStore, readOnly, cancellationToken, playbooksEnabled).ConfigureAwait(false);
+                .BuildForHttpSessionAsync(context, config, tokenStore, readOnly, cancellationToken).ConfigureAwait(false);
         };
     }
+
+    private static McpRequestFilter<ListToolsRequestParams, ListToolsResult> ToolAccessFilter =>
+        next => async (context, cancellationToken) => {
+            var result = await next(context, cancellationToken).ConfigureAwait(false);
+            var services = context.Services ?? context.Server.Services
+                ?? throw new InvalidOperationException("MCP tool list has no service provider.");
+            await services.GetRequiredService<McpToolAccess>()
+                .ApplyAsync(result, services.GetService<IHttpContextAccessor>()?.HttpContext, cancellationToken).ConfigureAwait(false);
+            return result;
+        };
 
     private static McpRequestFilter<CallToolRequestParams, CallToolResult> ToolAuditFilter =>
         next => async (context, cancellationToken) => {
             var result = await ToolAuditCore(next)(context, cancellationToken).ConfigureAwait(false);
             if (context.MatchedPrimitive is McpServerTool tool && result.Meta?.ContainsKey(McpToolRisk.MetaKey) != true) {
                 McpToolRisk.Annotate(result, tool.ProtocolTool, context.Params?.Arguments);
+            }
+            if ((context.Services ?? context.Server.Services)?.GetService<McpToolAccess>() is { } access) {
+                await access.NotifyIfDesktopSessionChangedAsync(context.Server, cancellationToken).ConfigureAwait(false);
             }
             return result;
         };
@@ -164,12 +176,11 @@ internal static class McpServerSetup {
     private sealed class McpServerInstructionsConfigurer(
         AppConfig config,
         ITokenStore tokenStore,
-        ApiPolicy policy,
-        PatternOptions playbooks) : IConfigureOptions<McpServerOptions> {
+        ApiPolicy policy) : IConfigureOptions<McpServerOptions> {
         public void Configure(McpServerOptions options) {
             // IConfigureOptions is synchronous and runs once at stdio startup.
             var authenticated = tokenStore.HasValidTokensAsync().GetAwaiter().GetResult();
-            options.ServerInstructions = McpSessionInstructions.Build(config, authenticated, McpRuntime.HostMode, policy.Options.ReadOnly, playbooks.Enabled);
+            options.ServerInstructions = McpSessionInstructions.Build(config, authenticated, McpRuntime.HostMode, policy.Options.ReadOnly);
         }
     }
 
@@ -184,6 +195,9 @@ internal static class McpServerSetup {
                     (!cacheOptions.IsEnabled && t.ProtocolTool.Name == HaloPsaCacheObservation.ClearCacheToolName)).ToList();
                 foreach (var tool in hidden) {
                     tools.Remove(tool);
+                }
+                foreach (var tool in tools) {
+                    tool.ProtocolTool.InputSchema = McpToolSchemas.Compact(tool.ProtocolTool.InputSchema);
                 }
             }
             if (options.PromptCollection is { } prompts) {

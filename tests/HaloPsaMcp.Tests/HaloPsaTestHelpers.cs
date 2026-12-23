@@ -23,6 +23,7 @@ internal static class HaloPsaTestHelpers {
 
         public StubHttpHandler Handler { get; }
         public HaloPsaClientFactory Factory { get; }
+        public ITokenStore TokenStore => _tokenStorage;
         public HttpContextAccessor ContextAccessor { get; } = new();
 
         private Fixture(
@@ -67,7 +68,7 @@ internal static class HaloPsaTestHelpers {
                 config, dp, NullLogger<FileTokenStore>.Instance);
 
             var futureExpiry = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds();
-            await tokenStorage.CreateSessionAsync("halo_access_test", "halo_refresh_test", futureExpiry);
+            await tokenStorage.CreateSessionAsync("halo_access_test", "halo_refresh_test", futureExpiry, desktop: true);
 
             var httpClient = new HttpClient(handler) {
                 BaseAddress = new Uri("https://test.halopsa.com")

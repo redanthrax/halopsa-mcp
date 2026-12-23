@@ -1,3 +1,4 @@
+using HaloPsaMcp.Modules.Common.Models;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HaloPsaMcp.Modules.HaloPsa.Models;
@@ -64,7 +65,7 @@ internal sealed class SchemaCatalogService {
     public SchemaCatalogService(ILogger<SchemaCatalogService> logger) {
         _logger = logger;
 
-        var path = Environment.GetEnvironmentVariable("HALOPSA_SCHEMA_PATH")
+        var path = AppSettings.Get("HALOPSA_SCHEMA_PATH")
             ?? Path.Join(AppContext.BaseDirectory, "schema", "catalog.json");
 
         if (!File.Exists(path)) {

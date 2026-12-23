@@ -85,7 +85,7 @@ internal static class CallbackEndpoint {
                 }
 
                 var issued = await tokenStorage.CreateSessionAsync(
-                    tokenData.access_token, tokenData.refresh_token, expiresAt).ConfigureAwait(false);
+                    tokenData.access_token, tokenData.refresh_token, expiresAt, desktop: true).ConfigureAwait(false);
                 logger.LogInformation("Direct login OK | mcpToken={Hint}", SecretRedactor.Hint(issued.AccessToken));
                 return Results.Redirect(pending.ClientRedirectUri);
             }
@@ -113,6 +113,11 @@ internal static class CallbackEndpoint {
             logger.LogInformation("Callback OK | client={ClientId} codeHint={CodeHint}",
                 SecretRedactor.Hint(pending.ClientId), SecretRedactor.Hint(pending.ClientCode));
             return Results.Redirect(redirectUri.ToString());
+        } catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) {
+            logger.LogWarning("HaloPSA didn't answer during sign-in | error={Error}", ex.GetType().Name);
+            return Results.Problem(
+                detail: "HaloPSA didn't answer. Check that it's reachable, then try signing in again.",
+                statusCode: StatusCodes.Status502BadGateway);
         } catch (Exception ex) {
             logger.LogError(ex, "OAuth callback token exchange error");
             return Results.Problem(detail: "Token exchange failed. Please try signing in again.", statusCode: 500);

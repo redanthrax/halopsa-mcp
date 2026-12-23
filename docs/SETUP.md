@@ -8,10 +8,9 @@ One binary/container image runs in all three deployment modes; only environment 
 | **[Docker (HTTP)](#docker-http)** | Self-hosted single host or team server | `docker compose up -d` or `docker run ... --http` | Streamable HTTP on `:3000` | DCR gated or redirect-allowlisted; reverse proxy for TLS |
 | **[Kubernetes (Helm)](#kubernetes-helm)** | Multi-user, HA, internet-exposed production | `helm upgrade --install` (`helm/halopsa-mcp/`) | Streamable HTTP behind ingress + TLS | DCR gated, Redis HA, NetworkPolicy, HSTS, read-only rootfs |
 
-- Looking for hands-on walkthroughs of Ticket Playbooks, Open Backbone, Workflow Worker, and daily tech prompts? See **[Hero Capabilities Usage Guide](USAGE-GUIDE.md)**.
+- Looking for worked examples? See the **[Usage Guide](USAGE-GUIDE.md)**.
 - Looking for all MCP tools, prompts, resources, and write-policy details? See **[Complete MCP Surface](MCP-SURFACE.md)**.
-- Looking for external skill runners, CloudEvents 1.0, and headless auth? See **[Open Interop Spec](INTEROP-SPEC.md)**.
-- Upgrading from 1.x? See **[2.0 Migration Guide](MIGRATION-2.0.md)**.
+- Upgrading? See the **[4.0](MIGRATION-4.0.md)** and **[2.0](MIGRATION-2.0.md)** migration guides.
 
 ## Contents
 
@@ -22,7 +21,6 @@ One binary/container image runs in all three deployment modes; only environment 
 - [4. Kubernetes (Helm)](#kubernetes-helm)
   - [Base installation](#base-installation)
   - [Multi-replica HA with Redis](#multi-replica-ha-with-redis)
-  - [Enabling Ticket Playbooks and Open Backbone](#enabling-ticket-playbooks-and-open-backbone)
   - [Production checklist](#production-checklist)
   - [Helm values reference](#helm-values-reference)
 - [Configuration reference](#configuration-reference)
@@ -47,13 +45,13 @@ Uses OAuth 2.1 Authorization Code + PKCE with no client secret.
 
 ### Alternative: Client ID and Secret (Services)
 
-Use this when your HaloPSA tenant requires confidential clients, or for the dedicated API-only service agent used by the [Workflow worker](../README.md#workflow-worker), [Ticket Playbooks](../README.md#ticket-playbooks), standalone proposals, or headless `client_credentials` runners.
+Use this when your HaloPSA tenant requires confidential clients.
 
 1. Go to **Configuration → Integrations → HaloPSA API → Applications → New**
 2. Set **Authentication Method** to **Client ID and Secret (Services)**
-3. Set **Login Redirect URL** to `http://localhost:3000/callback` (for interactive logins) and enable **Allow Agent Logins** (or assign a dedicated API-only agent for background/headless services)
+3. Set **Login Redirect URL** to `http://localhost:3000/callback` and enable **Allow Agent Logins**
 4. Save and copy both the **Client ID** and **Client Secret**
-5. Provide `HALOPSA_CLIENT_SECRET` (or `HALOPSA_WORKFLOW_CLIENT_SECRET` / `HALOPSA_SERVICE_CLIENT_SECRET` for background services)
+5. Provide `HALOPSA_CLIENT_SECRET`
 
 > **Note:** Do not use **Implicit Flow (Single Page Application)** — it is deprecated in OAuth 2.1 and less secure than Authorization Code + PKCE.
 
@@ -131,7 +129,7 @@ Best for individual technicians running Claude Desktop, Claude Code, Cursor, VS 
 
 ## Docker (HTTP)
 
-Best for self-hosted team servers, remote MCP connectors (Claude.ai, ChatGPT, Copilot), webhooks, Ticket Playbooks, and Open Automation Backbone triggers.
+Best for self-hosted team servers, remote MCP connectors (Claude.ai, ChatGPT, Copilot) and webhooks.
 
 ### Quick start with Docker Compose
 
@@ -167,21 +165,12 @@ docker run -d \
 
 > Pin to a specific semver tag from [GitHub Releases](https://github.com/Sumerian-Software/halopsa-mcp/releases) or use a digest (`@sha256:...`). There is no `latest` tag.
 
-### Docker Compose with PostgreSQL + Redis (Ticket Playbooks & Open Backbone)
+### Docker Compose with Redis
 
-To enable **Ticket Playbooks**, webhook-evicted shared caching, outbound CloudEvents triggers, and standalone proposals on Docker, pair `halopsa-mcp` with `postgres:17-alpine` and `redis:7-alpine`:
+Redis keeps sessions, the read cache and the event inbox across server restarts and shares them between replicas:
 
 ```yaml
 services:
-  postgres:
-    image: postgres:17-alpine
-    environment:
-      POSTGRES_USER: halopsa
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: halopsa_mcp
-    volumes:
-      - pg-data:/var/lib/postgresql/data
-
   redis:
     image: redis:7-alpine
 
@@ -192,12 +181,10 @@ services:
     tmpfs: ["/tmp"]
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
-    depends_on: [postgres, redis]
+    depends_on: [redis]
     ports: ["3000:3000"]
     volumes:
       - ./data:/app/data
-      - ./docs/playbooks.example.json:/app/playbooks/playbooks.json:ro
-      - ./docs/triggers.example.json:/app/triggers/triggers.json:ro
     environment:
       HALOPSA_URL: https://yourcompany.halopsa.com
       HALOPSA_CLIENT_ID: ${HALOPSA_CLIENT_ID}
@@ -208,24 +195,6 @@ services:
       HALOPSA_CACHE: redis
       HALOPSA_REDIS_CONNECTION: redis:6379
       HALOPSA_WEBHOOK_SECRET: ${HALOPSA_WEBHOOK_SECRET}
-      # Ticket Playbooks (PostgreSQL + any AI provider)
-      HALOPSA_PLAYBOOKS_ENABLED: "true"
-      HALOPSA_POSTGRES_CONNECTION: Host=postgres;Port=5432;Database=halopsa_mcp;Username=halopsa;Password=${POSTGRES_PASSWORD}
-      HALOPSA_PLAYBOOKS_CONFIG_FILE: /app/playbooks/playbooks.json
-      HALOPSA_PLAYBOOKS_NOTE_OUTCOME_ID: "7"
-      HALOPSA_WORKFLOW_PROVIDER: openai        # or anthropic, azure-openai, github-models, gemini, openai-compatible
-      HALOPSA_WORKFLOW_API_KEY: ${AI_API_KEY}
-      HALOPSA_WORKFLOW_CLIENT_ID: ${HALOPSA_SVC_CLIENT_ID}
-      HALOPSA_WORKFLOW_CLIENT_SECRET: ${HALOPSA_SVC_CLIENT_SECRET}
-      # Open Backbone (triggers + standalone proposals + headless auth)
-      HALOPSA_PROPOSALS_ENABLED: "true"
-      HALOPSA_TRIGGERS_FILE: /app/triggers/triggers.json
-      MCP_CLIENT_CREDENTIALS_ENABLED: "true"
-      MCP_SERVICE_CLIENT_ID: skill-runner
-      MCP_SERVICE_CLIENT_SECRET: ${MCP_SERVICE_CLIENT_SECRET}
-
-volumes:
-  pg-data:
 ```
 
 ### HTTP security & connector notes
@@ -302,7 +271,7 @@ For a confidential client (Client ID + Secret method), supply the secret from a 
 
 ### Multi-replica HA with Redis
 
-For `replicaCount > 1`, use Redis so sessions, OAuth state, DCR registrations, cache, inbox events, and proposals are shared atomically across pods (this also automatically enables stateless HTTP mode):
+For `replicaCount > 1`, use Redis so sessions, OAuth state, DCR registrations, cache and inbox events are shared atomically across pods (this also automatically enables stateless HTTP mode):
 
 ```bash
 --set replicaCount=3 \
@@ -312,31 +281,11 @@ For `replicaCount > 1`, use Redis so sessions, OAuth state, DCR registrations, c
 --set halopsa.redis.existingSecret=halopsa-redis-secret
 ```
 
-### Enabling Ticket Playbooks and Open Backbone
-
-Mount your PostgreSQL connection, AI provider secret, playbook kinds JSON, and triggers JSON cleanly via Helm values (prefer `existingSecret` in production):
-
-```bash
-helm upgrade --install halopsa-mcp helm/halopsa-mcp/ \
-  --namespace halopsa-mcp \
-  -f my-values.yaml \
-  --set halopsa.postgres.existingSecret=halopsa-postgres-secret \
-  --set halopsa.playbooks.enabled=true \
-  --set halopsa.playbooks.noteOutcomeId=7 \
-  --set-file halopsa.playbooks.config=docs/playbooks.example.json \
-  --set halopsa.proposals.enabled=true \
-  --set halopsa.triggers.enabled=true \
-  --set-file halopsa.triggers.config=docs/triggers.example.json \
-  --set halopsa.clientCredentials.enabled=true \
-  --set halopsa.clientCredentials.serviceClientId=skill-runner \
-  --set halopsa.clientCredentials.existingSecret=halopsa-runner-secret
-```
-
 ### Production checklist
 
 - [ ] TLS terminated by ingress (for example with cert-manager)
 - [ ] `trustedProxyCidrs` set to the ingress controller's pod range
-- [ ] `networkPolicy.enabled=true` (adjust ingress namespace if not using ingress-nginx, and allow egress to Redis / PostgreSQL / outbound trigger endpoints as needed)
+- [ ] `networkPolicy.enabled=true` (adjust ingress namespace if not using ingress-nginx, and allow egress to Redis if you use it)
 - [ ] `AUTH_BASE_URL` / `halopsa.authBaseUrl` matches the public connector URL
 - [ ] HaloPSA Login Redirect URL includes `https://<host>/callback`
 - [ ] Public discovery endpoints return `200`: `/.well-known/oauth-*` and `/.well-known/mcp/schema`
@@ -378,17 +327,6 @@ helm upgrade --install halopsa-mcp helm/halopsa-mcp/ \
 | `halopsa.cache.webhookTtlSeconds` | `900` | TTL for webhook-covered reads in `redis` mode when the webhook is enabled. `0` stops caching them beyond `tiers`. |
 | `halopsa.webhook.secret`, `halopsa.webhook.username` | `""` | The [webhook receiver](../README.md#webhook-receiver)'s Basic-auth secret (stored in the chart's Secret) and username. |
 | `halopsa.events.retentionHours`, `max`, `claimTimeoutMinutes` | `168` / `10000` / `30` | [Event inbox](../README.md#event-inbox) retention, size cap, and claim timeout. |
-| `halopsa.workflow.enabled` | `false` | Runs the [workflow worker](../README.md#workflow-worker) (`HALOPSA_WORKFLOW_ENABLED=true`). Needs `webhook.secret`, a model API key, worker client credentials, `noteOutcomeId`, and `rules`. |
-| `halopsa.workflow.provider`, `baseUrl`, `apiVersion` | `""` | Provider (`anthropic`, `openai`, `azure-openai`, `github-models`, `gemini`, `openai-compatible`) and optional endpoint overrides. |
-| `halopsa.workflow.apiKey` / `anthropicApiKey` / `clientSecret` | `""` | Stored in the chart's Secret. Or use `halopsa.workflow.existingSecret` with keys `workflow_api_key` (or `anthropic_api_key`, overridable via `apiKeySecretKey`) and `halopsa_workflow_client_secret`. |
-| `halopsa.workflow.clientId`, `noteOutcomeId` | `""` | The worker's HaloPSA API application and private-note outcome. |
-| `halopsa.workflow.rules` / `existingRulesConfigMap` | `""` | Rules JSON rendered to a ConfigMap at `/app/workflow/rules.json`, or an existing ConfigMap (`rules.json`). |
-| `halopsa.workflow.model`, `effort`, `approvers`, `approvalApplications`, `agentId`, `proposalTtlHours`, `maxRunsPerDay`, `concurrency`, `runTokenBudget`, `runTimeoutSeconds` | see `values.yaml` | Map to the `HALOPSA_WORKFLOW_*` settings. |
-| `halopsa.proposals.enabled`, `clientId`, `clientSecret`, `existingSecret`, `noteOutcomeId`, `approvers`, `approvalApplications`, `agentId`, `proposalTtlHours` | `false` | Standalone human-in-the-loop proposal engine (`HALOPSA_PROPOSALS_ENABLED=true`). |
-| `halopsa.triggers.enabled`, `config`, `existingConfigMap`, `timeoutSeconds`, `maxRetries` | `false` | Event, 5-field cron, and `on_demand` CloudEvents trigger router (`/app/triggers/triggers.json`). |
-| `halopsa.clientCredentials.enabled`, `serviceClientId`, `serviceClientSecret`, `haloClientId`, `haloClientSecret`, `haloScopes`, `existingSecret` | `false` | Headless OAuth 2.1 `client_credentials` on `/token` for external runners. |
-| `halopsa.postgres.connection`, `existingSecret`, `existingSecretKey` | `""` | PostgreSQL connection string for Ticket Playbooks (`halopsa_postgres_connection` key by default). |
-| `halopsa.playbooks.enabled`, `minCount`, `noteOutcomeId`, `maxRunsPerDay`, `concurrency`, `model`, `config`, `existingConfigMap` | `false` | **Ticket Playbooks** (`HALOPSA_PLAYBOOKS_ENABLED=true`), optional custom kinds ConfigMap at `/app/playbooks/playbooks.json`. |
 | `halopsa.dpKeyDir` | `/app/data/dp-keys` | DataProtection keys directory. |
 | `halopsa.dataProtection.secret.existingSecret`, `existingSecretKey` | `""`, `dpkey_secret` | Existing Secret holding the key-ring secret (at least 32 characters), mounted as a file and passed as `HALOPSA_DPKEY_SECRET_FILE`. This or `certificate.existingSecret` is required: the chart fails to render without one. |
 | `halopsa.dataProtection.certificate.existingSecret`, `certKey`, `passwordKey` | `""`, `dpkey.pfx`, `""` | Existing Secret holding a PFX that encrypts the key ring instead (`HALOPSA_DPKEY_CERT_FILE`), and optionally its password (`HALOPSA_DPKEY_CERT_PASSWORD_FILE`). Takes precedence over the secret. |
@@ -420,7 +358,7 @@ extraEnv:
 
 ## Configuration reference
 
-Every setting is an environment variable (a `.env` file in the working directory or a parent is read too; copy `.env.example`). Settings marked *(secret)* also accept `<NAME>_FILE`, the path of a file holding the value, which is the safer choice in containers. Out-of-range or invalid values for toolsets, write policy, cache, inbox, workflow, triggers, playbooks, channel, and tool timeout settings stop the server at startup with the reason.
+Every setting is an environment variable (a `.env` file in the working directory or a parent is read too; copy `.env.example`). When you run from source, .NET user secrets work too (`dotnet user-secrets set HALOPSA_CLIENT_SECRET ...`); an environment variable wins over a user secret. Settings marked *(secret)* also accept `<NAME>_FILE`, the path of a file holding the value, which is the safer choice in containers. Out-of-range or invalid values for toolsets, write policy, cache, inbox, channel and tool timeout settings stop the server at startup with the reason.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
@@ -443,7 +381,7 @@ Every setting is an environment variable (a `.env` file in the working directory
 | **Sessions and token storage** | | |
 | `HALOPSA_TOKEN_STORE_BACKEND` | `file` | `file`, or `redis` for multi-replica HTTP |
 | `HALOPSA_TOKEN_STORE` | `./data/tokens.json` | Encrypted token store path (file backend). The built API catalog is cached in an `api-catalog` folder beside it when there's no Redis |
-| `HALOPSA_REDIS_CONNECTION` | _(unset)_ | *(secret)* StackExchange.Redis connection string, used when the token store backend or `HALOPSA_CACHE` is `redis`; with it, the event inbox, workflow proposals, confirmation tokens and API catalog are shared through Redis too |
+| `HALOPSA_REDIS_CONNECTION` | _(unset)_ | *(secret)* StackExchange.Redis connection string, used when the token store backend or `HALOPSA_CACHE` is `redis`; with it, the event inbox, confirmation tokens and API catalog are shared through Redis too |
 | `HALOPSA_DPKEY_DIR` | `./data/dp-keys` | DataProtection key ring. Replicas must share it |
 | `HALOPSA_DPKEY_SECRET` | _(unset)_ | *(secret)* Encrypts the key ring at rest (AES-256-GCM); at least 32 characters, e.g. `openssl rand -hex 32`. HTTP mode refuses to start without this or `HALOPSA_DPKEY_CERT_FILE`; desktop stdio uses DPAPI on Windows and otherwise runs unencrypted with a warning. Keep it outside the data volume and never change it once users have signed in. See [Key ring encryption](#key-ring-encryption) |
 | `HALOPSA_DPKEY_CERT_FILE` | _(unset)_ | PFX certificate that encrypts the key ring at rest. Takes precedence over `HALOPSA_DPKEY_SECRET` |
@@ -462,7 +400,7 @@ Every setting is an environment variable (a `.env` file in the working directory
 | `MCP_DCR_ALLOWED_REDIRECT_URIS` | _(unset)_ | Comma-separated redirect URI allowlist, enforced at `/register` and `/authorize` after normalization. `--http` refuses to start with open DCR unless this is set |
 | `MCP_DCR_ALLOW_ANY_REDIRECT` | _(unset)_ | `1` allows open DCR with no allowlist. Local testing only |
 | **Tools** | | |
-| `MCP_TOOLSETS` | `core,api,tickets,crm,assets,time,kb,reporting` | Toolsets to offer; `events`, `workflow`, `triggers`, and `playbooks` join the defaults when their features run, `sales` and `billing` are opt-in; `default` adds the defaults and `all` every one (e.g. `default,billing`). See [Tools and toolsets](MCP-SURFACE.md#tools-and-toolsets) |
+| `MCP_TOOLSETS` | _(every toolset; `events` only with the webhook receiver)_ | Set it only to offer less, e.g. `core,tickets,crm`. `default` adds the defaults and `all` every one. Each user's list also [follows their HaloPSA access](MCP-SURFACE.md#tools-follow-the-users-halopsa-access). See [Tools and toolsets](MCP-SURFACE.md#tools-and-toolsets) |
 | `MCP_ENABLED_TOOLS` | _(every tool in the enabled toolsets)_ | Comma-separated allowlist within the enabled toolsets, e.g. `halopsa_query,halopsa_list_tickets,halopsa_list_agents`. A name that isn't a tool (including a removed one), or whose toolset isn't enabled, stops the server at startup |
 | `HALOPSA_ATTACHMENT_HOSTS` | `*.haloservicedesk.com` | Hosts `halopsa_download_attachment` may fetch HaloPSA's download links from, besides the HaloPSA host: host names or `*.domain` patterns, HTTPS on the default port only. Set it when your instance stores files elsewhere |
 | `HALOPSA_ATTACHMENT_MAX_BYTES` | `10485760` | Largest attachment `halopsa_download_attachment` fetches or `halopsa_upload_attachment` (and attachments on tickets and actions) sends |
@@ -477,7 +415,7 @@ Every setting is an environment variable (a `.env` file in the working directory
 | `HALOPSA_API_ALLOW_DELETE` | `false` | `true` lets `halopsa_api_invoke` run DELETEs (with confirmation unless `HALOPSA_API_MAX_TIER` is `destructive`) |
 | `HALOPSA_API_ALLOW` | _(unset)_ | Comma-separated path globs (`/Tickets*`, `POST /Actions`); when set, only matching operations are reachable. A pattern whose first segment has no `*` also unblocks `blocked` operations it matches |
 | `HALOPSA_API_DENY` | _(unset)_ | Comma-separated path globs refused outright; deny wins over allow |
-| `HALOPSA_REQUIRE_HUMAN_CONFIRMATION` | `false` | `true` refuses writes that need confirmation (through `halopsa_api_invoke`, applying `halopsa_setup_cache_webhook`, `halopsa_workflow_proposal_approve`, sending with `halopsa_trigger_fire`, and turning on a playbook's automation with `halopsa_playbook_upsert`) when the MCP client can't ask the user, and withholds the confirmation token. Clients that can ask (form elicitation) always do, whatever `confirm` the model sends |
+| `HALOPSA_REQUIRE_HUMAN_CONFIRMATION` | `false` | `true` refuses writes that need confirmation (through `halopsa_api_invoke`, applying `halopsa_setup_cache_webhook`, and the typed delete tools) when the MCP client can't ask the user, and withholds the confirmation token. Clients that can ask (form elicitation) always do, whatever `confirm` the model sends |
 | **Read cache** | | |
 | `HALOPSA_CACHE` | `memory` | `off` (every read goes to HaloPSA), `memory` (in process) or `redis` (in process plus Redis, shared by replicas). See [Caching](../README.md#caching) |
 | `HALOPSA_CACHE_TIERS` | `reference` | Cached tiers, comma-separated: `reference`, `entity`, `list`, `sql` (or `none`) |
@@ -491,48 +429,6 @@ Every setting is an environment variable (a `.env` file in the working directory
 | `HALOPSA_EVENTS_RETENTION_HOURS` | `168` | How long the [event inbox](../README.md#event-inbox) keeps events (1-8784) |
 | `HALOPSA_EVENTS_MAX` | `10000` | Most events the inbox keeps per tenant (1-1000000); the oldest are trimmed first |
 | `HALOPSA_EVENTS_CLAIM_TIMEOUT_MINUTES` | `30` | How long a claim on an event lasts before the event is new again (1-10080) |
-| **Workflow worker** | | |
-| `HALOPSA_WORKFLOW_ENABLED` | `false` | `true` turns the [workflow worker](../README.md#workflow-worker) on (HTTP mode only); its other settings are then required |
-| `HALOPSA_WORKFLOW_PROVIDER` | `anthropic` | Model provider: `anthropic`, `openai`, `azure-openai`, `github-models`, `gemini` or `openai-compatible` |
-| `HALOPSA_WORKFLOW_API_KEY` | _(required with the worker)_ | *(secret)* Model API key for the configured provider. Falls back to `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `AZURE_OPENAI_API_KEY`, `GITHUB_TOKEN` or `GEMINI_API_KEY` for matching providers. On its own it doesn't turn the worker on |
-| `HALOPSA_WORKFLOW_BASE_URL` | _(per provider)_ | Override base URL (required for `azure-openai` and `openai-compatible`; HTTPS or localhost HTTP) |
-| `HALOPSA_WORKFLOW_API_VERSION` | _(unset)_ | Optional Azure OpenAI `api-version` query parameter (when set, uses `/openai/deployments/{model}/chat/completions`; otherwise `/openai/v1/chat/completions`) |
-| `ANTHROPIC_API_KEY` | _(fallback for `anthropic`)_ | *(secret)* Legacy/standard Anthropic key fallback when `HALOPSA_WORKFLOW_API_KEY` isn't set. On its own it doesn't turn the worker on |
-| `HALOPSA_WORKFLOW_CLIENT_ID` | _(required with the worker)_ | Client ID of the worker's HaloPSA API application |
-| `HALOPSA_WORKFLOW_CLIENT_SECRET` | _(required with the worker)_ | *(secret)* Its client secret |
-| `HALOPSA_WORKFLOW_RULES_FILE` | _(required with the worker)_ | Path to the JSON rules file |
-| `HALOPSA_WORKFLOW_NOTE_OUTCOME_ID` | _(required with the worker)_ | Outcome used for the proposal note, and for applying a proposal that names no outcome |
-| `HALOPSA_WORKFLOW_MODEL` | _(per provider)_ | Default model (`claude-opus-5-5` for `anthropic`, `gpt-5` for `openai`, `openai/gpt-5` for `github-models`, `gemini-2.5-pro` for `gemini`; required for `azure-openai` and `openai-compatible`); rules can override it |
-| `HALOPSA_WORKFLOW_EFFORT` | `medium` (`anthropic`), `none` (others) | Default effort: `none`, `low`, `medium`, `high`, `xhigh` or `max`; rules can override it |
-| `HALOPSA_WORKFLOW_APPROVERS` | _(any agent)_ | Comma-separated agent ids whose approval notes count |
-| `HALOPSA_WORKFLOW_APPROVAL_APPLICATIONS` | `nethelpdesk-agent-web-application` | Comma-separated HaloPSA applications (an action's `actionby_application_id`) whose `approve` notes count as a person's. Approval notes written through any other API application, including this server's own (so a model can't approve by adding a note), are ignored with a Warning. Notes without the field still count. Add your mobile app or another person-facing client here if agents approve from it |
-| `HALOPSA_WORKFLOW_AGENT_ID` | _(from `/Agent/me`)_ | The service agent's id, if `/Agent/me` doesn't return it. Without either, note approvals are refused |
-| `HALOPSA_WORKFLOW_PROPOSAL_TTL_HOURS` | `72` | How long a proposal can be approved (1-720) |
-| `HALOPSA_WORKFLOW_MAX_RUNS_PER_DAY` | `100` | Model runs per UTC day, per tenant, across replicas (1-100000) |
-| `HALOPSA_WORKFLOW_CONCURRENCY` | `2` | Events processed at once per replica (1-16) |
-| `HALOPSA_WORKFLOW_RUN_TOKEN_BUDGET` | `150000` | Input plus output tokens one run may use across its model calls (10000-2000000); rules can override it |
-| `HALOPSA_WORKFLOW_RUN_TIMEOUT_SECONDS` | `120` | Wall-clock limit for one run (10-900); rules can override it |
-| `HALOPSA_WORKFLOW_POLL_SECONDS` | `10` | How often the inbox is polled (1-300) |
-| **Open Backbone (standalone proposals, triggers & headless auth)** | | See [INTEROP-SPEC.md](INTEROP-SPEC.md) |
-| `HALOPSA_PROPOSALS_ENABLED` | `false` | `true` enables the standalone proposal engine and `halopsa_workflow_proposal_create` without an LLM API key or rules file |
-| `HALOPSA_TRIGGERS_FILE` | _(unset)_ | Path to the JSON trigger config (`{"triggers": [...]}`; see [triggers.example.json](triggers.example.json)) for signed CloudEvents 1.0 event, 5-field cron, and `on_demand` webhooks |
-| `HALOPSA_TRIGGERS_TIMEOUT_SECONDS` | `15` | Per-attempt timeout for outbound trigger webhooks (1-120) |
-| `HALOPSA_TRIGGERS_MAX_RETRIES` | `3` | Retry count on 408/429/5xx/network trigger delivery errors (0-5) |
-| `MCP_CLIENT_CREDENTIALS_ENABLED` | `false` | `true` enables OAuth 2.1 `grant_type=client_credentials` on `/token` (`client_secret_basic` and `client_secret_post`) |
-| `MCP_SERVICE_CLIENT_ID` | _(required with client_credentials)_ | Client ID presented by headless external runners at `/token` |
-| `MCP_SERVICE_CLIENT_SECRET` | _(required with client_credentials)_ | *(secret)* Client secret presented by headless external runners at `/token` |
-| `HALOPSA_SERVICE_CLIENT_ID` | _(falls back to `HALOPSA_WORKFLOW_CLIENT_ID`)_ | HaloPSA API-only app client ID used server-side for `client_credentials` and trigger ticket conditions |
-| `HALOPSA_SERVICE_CLIENT_SECRET` | _(falls back to `HALOPSA_WORKFLOW_CLIENT_SECRET`)_ | *(secret)* HaloPSA API-only app client secret |
-| `HALOPSA_SERVICE_SCOPES` | `read:tickets edit:tickets read:customers read:assets read:knowledge` | Space-separated HaloPSA scopes requested for `client_credentials` sessions |
-| **Ticket Playbooks (PostgreSQL + AI)** | | See [playbooks.example.json](playbooks.example.json) |
-| `HALOPSA_PLAYBOOKS_ENABLED` | `false` | `true` enables PostgreSQL-backed Ticket Playbooks categorization, match counting, proactive ticket hints, and automatic likely-solution / custom-kind actions (HTTP mode) |
-| `HALOPSA_POSTGRES_CONNECTION` | _(required with playbooks)_ | *(secret)* PostgreSQL connection string (`Npgsql` format; supports `_FILE`) |
-| `HALOPSA_PLAYBOOKS_CONFIG_FILE` | _(built-in `solution` kind)_ | Optional JSON file defining custom playbook `kinds` (`solution`, `procedure`, `investigation`, `dispatch`, `scheduling`, or any custom MSP kind), thresholds, actions, and prompts |
-| `HALOPSA_PLAYBOOKS_MIN_COUNT` | `3` | Default number of matching observations before a playbook auto-applies (1-1000) |
-| `HALOPSA_PLAYBOOKS_NOTE_OUTCOME_ID` | _(falls back to `HALOPSA_WORKFLOW_NOTE_OUTCOME_ID`)_ | HaloPSA outcome ID for private non-emailing playbook notes |
-| `HALOPSA_PLAYBOOKS_MODEL` | _(falls back to `HALOPSA_WORKFLOW_MODEL`)_ | Optional model override for playbook extraction and matching |
-| `HALOPSA_PLAYBOOKS_MAX_RUNS_PER_DAY` | `200` | Daily AI playbook calls per tenant (1-100000) |
-| `HALOPSA_PLAYBOOKS_CONCURRENCY` | `2` | Concurrent ticket playbook workers per replica (1-16) |
 | **Claude Code channel** (environment of the local `--channel` process) | | |
 | `HALOPSA_CHANNEL_SERVER_URL` | _(required)_ | MCP endpoint of the HTTP deployment, e.g. `https://mcp.example.com/mcp`. HTTPS, or HTTP to localhost |
 | `HALOPSA_CHANNEL_POLL_SECONDS` | `15` | Poll interval (5-3600). Failures back off, doubling up to 5 minutes |
@@ -558,7 +454,7 @@ Every setting is an environment variable (a `.env` file in the working directory
 3. Remote HTTP clients: reconnect the integration or start a new session. Sessions end after `MCP_SESSION_MAX_AGE_DAYS`.
 
 **The server stops at startup**
-The log names the setting. Common causes after an upgrade: `MCP_ENABLED_TOOLS` names a removed tool or one whose toolset isn't in `MCP_TOOLSETS`; `HALOPSA_WORKFLOW_ENABLED=true` or `HALOPSA_PLAYBOOKS_ENABLED=true` is missing a required credential/connection string; an out-of-range number; HTTP mode with open client registration and no `MCP_DCR_ALLOWED_REDIRECT_URIS`; or HTTP mode with no `HALOPSA_DPKEY_SECRET` or `HALOPSA_DPKEY_CERT_FILE` (see [Key ring encryption](#key-ring-encryption)). See the [migration guide](MIGRATION-2.0.md).
+The log names the setting. Common causes after an upgrade: `MCP_ENABLED_TOOLS` names a removed tool or one whose toolset isn't in `MCP_TOOLSETS`; `MCP_TOOLSETS` names a toolset removed in 4.0; an out-of-range number; HTTP mode with open client registration and no `MCP_DCR_ALLOWED_REDIRECT_URIS`; or HTTP mode with no `HALOPSA_DPKEY_SECRET` or `HALOPSA_DPKEY_CERT_FILE` (see [Key ring encryption](#key-ring-encryption)). See the [4.0](MIGRATION-4.0.md) and [2.0](MIGRATION-2.0.md) migration guides.
 
 **"Tool '…' is not enabled on this deployment"**
 The tool's toolset isn't enabled or `MCP_ENABLED_TOOLS` leaves it out. See [Tools and toolsets](MCP-SURFACE.md#tools-and-toolsets).
@@ -585,5 +481,5 @@ Call `halopsa_clear_cache`, or set up the [webhook receiver](../README.md#webhoo
 1. Look up the timesheet ID with `halopsa_query`: `SELECT TSid, TSunum, TSdate FROM timesheet WHERE TSunum = <agent_id> AND TSdate >= '2026-03-04T00:00:00Z'`
 2. If no record exists for the date, call `halopsa_create_timesheet` before updating it.
 
-**Multiple replicas lose sessions or proposals**
+**Multiple replicas lose sessions**
 Configure `HALOPSA_TOKEN_STORE_BACKEND=redis` and `HALOPSA_REDIS_CONNECTION` (or `HALOPSA_REDIS_CONNECTION_FILE`), and ensure all replicas share `HALOPSA_DPKEY_DIR`.

@@ -2,15 +2,6 @@
   "version": 1,
   "dependencies": {
     "net11.0": {
-      "Anthropic": {
-        "type": "Direct",
-        "requested": "[13.23.0, )",
-        "resolved": "13.23.0",
-        "contentHash": "0zwBBvF/v3C/2mAQPYt1fJIgUc2CMAaDbztCKqg2flL0JFqeOMOiXFtwhDxQlchiICNiIqGW+P4vHrynAqlENQ==",
-        "dependencies": {
-          "Microsoft.Extensions.AI.Abstractions": "10.5.1"
-        }
-      },
       "DotNetEnv": {
         "type": "Direct",
         "requested": "[3.2.0, )",
@@ -70,12 +61,6 @@
         "dependencies": {
           "ModelContextProtocol": "[2.5.0]"
         }
-      },
-      "Npgsql": {
-        "type": "Direct",
-        "requested": "[11.0.0, )",
-        "resolved": "11.0.0",
-        "contentHash": "ozQ8GJcEAiW6XSKz2RUpdJDvM4l380BdHx/MRB7QJHL2cTH/0js7f/cisCaYMrZvVUj4/HIW80UjXxI+ikQQzQ=="
       },
       "Serilog.AspNetCore": {
         "type": "Direct",

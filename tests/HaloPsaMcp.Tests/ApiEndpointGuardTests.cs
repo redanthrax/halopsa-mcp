@@ -8,6 +8,7 @@ public class ApiEndpointGuardTests {
     [Theory]
     [InlineData("/api/Tickets")]
     [InlineData("/api/Agent/me")]
+    [InlineData("/api/Lookup/a%20b?search=%41%2F")]
     [InlineData("/api/Invoice/123?includedetails=true")]
     public void ValidatePath_accepts_api_paths(string endpoint) {
         ApiEndpointGuard.ValidatePath(endpoint);
@@ -22,6 +23,9 @@ public class ApiEndpointGuardTests {
     [InlineData("/api/Tickets#frag")]
     [InlineData("/api/Tickets\\1")]
     [InlineData("/api/Tickets 1")]
+    [InlineData("/api/%52eport")]
+    [InlineData("/api/Tickets/1%2FView")]
+    [InlineData("/api/Tickets/%2e%2e/Report")]
     public void ValidatePath_rejects_unsafe_paths(string endpoint) {
         Assert.Throws<ToolInputException>(() => ApiEndpointGuard.ValidatePath(endpoint));
     }

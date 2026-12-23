@@ -11,7 +11,7 @@ internal sealed class DesktopLoginBootstrapService(
     ITokenStore tokenStore,
     ILogger<DesktopLoginBootstrapService> logger) : IHostedService {
     internal static bool AutoOpenEnabled() {
-        var value = Environment.GetEnvironmentVariable("HALOPSA_AUTO_OPEN_LOGIN");
+        var value = AppSettings.Get("HALOPSA_AUTO_OPEN_LOGIN");
         if (string.IsNullOrWhiteSpace(value)) {
             return true;
         }

@@ -74,10 +74,6 @@ internal partial class HaloPsaMcpTools {
         if (client == null) {
             return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
         }
-        if (confirm != false) {
-            await ApprovalCommandGuard.EnsureAllowedAsync(
-                ApprovalCommandGuard.IsActionsWrite(endpoint, method) && ApprovalCommandGuard.HasCommand(body), server, cancellationToken).ConfigureAwait(false);
-        }
         var dryRunOnly = confirm == false ? false : (bool?)null;
         if (!McpInteractions.CanAsk(server)) {
             if (!api.Policy.Options.RequireHumanConfirmation) {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Services;
@@ -28,6 +29,21 @@ internal static class ApiEndpointGuard {
         if (!endpoint.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)) {
             throw new ToolInputException("endpoint must start with /api/");
         }
+
+        // The catalog matches the path as written but HaloPSA routes the decoded one, so an encoded letter could match a different route.
+        if (EncodesPathSyntax(endpoint.Split('?', 2)[0])) {
+            throw new ToolInputException("endpoint must not percent-encode letters, digits, '/', '\\', '%', '?', '#' or -._~ in its path");
+        }
+    }
+
+    private static bool EncodesPathSyntax(string path) {
+        for (var i = path.IndexOf('%', StringComparison.Ordinal); i >= 0 && i + 2 < path.Length; i = path.IndexOf('%', i + 1)) {
+            if (int.TryParse(path.AsSpan(i + 1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var code)
+                && (char.IsAsciiLetterOrDigit((char)code) || (char)code is '-' or '.' or '_' or '~' or '/' or '\\' or '%' or '?' or '#')) {
+                return true;
+            }
+        }
+        return false;
     }
 
     internal static void RejectReportWrite(string endpoint, string method) {

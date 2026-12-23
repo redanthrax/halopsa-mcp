@@ -50,7 +50,7 @@ public sealed class RedisTokenStoreTests : IAsyncLifetime, IDisposable {
 
     [RedisFact]
     public async Task Created_session_can_be_read_validated_and_is_the_default() {
-        var issued = await Store.CreateSessionAsync("halo_access", "halo_refresh", InOneHour);
+        var issued = await Store.CreateSessionAsync("halo_access", "halo_refresh", InOneHour, desktop: true);
 
         var entry = await Store.GetTokenAsync(issued.AccessToken);
         Assert.Equal("halo_access", entry!.AccessToken);
@@ -189,7 +189,7 @@ public sealed class RedisTokenStoreTests : IAsyncLifetime, IDisposable {
         Assert.DoesNotContain(legacyAccess, dump, StringComparison.Ordinal);
         Assert.DoesNotContain(legacyRefresh, dump, StringComparison.Ordinal);
         Assert.Equal(entry.SessionId, (string?)await Db.StringGetAsync("halopsa:mcp:latest"));
-        Assert.Equal(entry.SessionId, (await Store.GetDefaultTokenAsync())?.SessionId);
+        Assert.Null(await Store.GetDefaultTokenAsync());
 
         Assert.Equal(RefreshRedemptionStatus.Rotated, (await Store.RedeemRefreshTokenAsync(legacyRefresh)).Status);
         Assert.Null(await Store.GetTokenAsync(legacyAccess));

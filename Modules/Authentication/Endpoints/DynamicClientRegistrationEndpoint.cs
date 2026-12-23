@@ -80,7 +80,7 @@ internal static class DynamicClientRegistrationEndpoint {
             }
 
             foreach (var normalizedRedirect in redirectUris) {
-                if (redirectAllowlist.AllowedUris.Contains(normalizedRedirect)) {
+                if (redirectAllowlist.Allows(normalizedRedirect)) {
                     continue;
                 }
 

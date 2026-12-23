@@ -1,3 +1,4 @@
+using HaloPsaMcp.Modules.Common.Models;
 using System.Globalization;
 
 namespace HaloPsaMcp.Modules.Authentication.Services;
@@ -11,7 +12,7 @@ internal static class TokenLifetime {
     internal static TimeSpan SessionMaxAge => TimeSpan.FromDays(Read(SessionMaxAgeEnv, 30, 1, 365));
 
     private static int Read(string name, int fallback, int min, int max) {
-        var raw = Environment.GetEnvironmentVariable(name);
+        var raw = AppSettings.Get(name);
         if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)) {
             return fallback;
         }

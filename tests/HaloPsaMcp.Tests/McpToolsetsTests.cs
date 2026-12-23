@@ -61,15 +61,16 @@ public class McpToolsetsTests {
     }
 
     [Fact]
-    public void Defaults_leave_out_sales_and_billing() {
+    public void Defaults_offer_every_toolset_but_events() {
         var toolsets = Parse();
 
         Assert.Equal(McpToolsets.Defaults.Order(StringComparer.Ordinal), toolsets.EnabledToolsets.Order(StringComparer.Ordinal));
         Assert.True(toolsets.IsAllowed("halopsa_list_tickets"));
         Assert.True(toolsets.IsAllowed("halopsa_api_get"));
-        Assert.False(toolsets.IsAllowed("halopsa_list_invoices"));
-        Assert.False(toolsets.IsAllowed("halopsa_list_projects"));
-        Assert.False(toolsets.IsAllowed("halopsa_list_quotes"));
+        Assert.True(toolsets.IsAllowed("halopsa_list_invoices"));
+        Assert.True(toolsets.IsAllowed("halopsa_list_projects"));
+        Assert.True(toolsets.IsAllowed("halopsa_list_quotes"));
+        Assert.False(toolsets.IsAllowed("halopsa_events_list"));
         Assert.False(toolsets.IsAllowed("halopsa_get_login_url"));
     }
 
@@ -92,7 +93,7 @@ public class McpToolsetsTests {
     [Theory]
     [InlineData("default,billing", "halopsa_list_invoices", true)]
     [InlineData("default,billing", "halopsa_list_quotes", true)]
-    [InlineData("default,billing", "halopsa_list_projects", false)]
+    [InlineData("core,billing", "halopsa_list_projects", false)]
     [InlineData("sales", "halopsa_list_quotes", true)]
     [InlineData("sales", "halopsa_list_tickets", false)]
     [InlineData(" Tickets , CORE ", "halopsa_auth_status", true)]
@@ -105,6 +106,17 @@ public class McpToolsetsTests {
         var ex = Assert.Throws<InvalidOperationException>(() => Parse("core,invoices"));
 
         Assert.Contains("Unknown toolset 'invoices'", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("workflow")]
+    [InlineData("triggers")]
+    [InlineData("playbooks")]
+    public void A_removed_toolset_fails_and_points_at_the_migration_guide(string name) {
+        var ex = Assert.Throws<InvalidOperationException>(() => Parse($"default,{name}"));
+
+        Assert.Contains($"The '{name}' toolset", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("MIGRATION-4.0.md", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -120,10 +132,10 @@ public class McpToolsetsTests {
     [Fact]
     public void Enabled_tools_must_exist_and_be_in_an_enabled_toolset() {
         var removed = Assert.Throws<InvalidOperationException>(() => Parse(enabled: "halopsa_list_statuses"));
-        var optIn = Assert.Throws<InvalidOperationException>(() => Parse(enabled: "halopsa_list_invoices"));
+        var optIn = Assert.Throws<InvalidOperationException>(() => Parse("core", "halopsa_list_invoices"));
 
         Assert.Contains("isn't a tool", removed.Message, StringComparison.Ordinal);
         Assert.Contains("billing", optIn.Message, StringComparison.Ordinal);
-        Assert.True(Parse("default,billing", "halopsa_list_invoices").IsAllowed("halopsa_list_invoices"));
+        Assert.True(Parse(enabled: "halopsa_list_invoices").IsAllowed("halopsa_list_invoices"));
     }
 }

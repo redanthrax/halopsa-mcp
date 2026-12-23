@@ -45,15 +45,17 @@ internal sealed class RedisTokenStore : ITokenStore {
 
     private long NowMs => _time.GetUtcNow().ToUnixTimeMilliseconds();
 
-    public async Task<IssuedTokens> CreateSessionAsync(string haloPsaAccess, string? haloPsaRefresh, long expiresAt, string? clientId = null) {
+    public async Task<IssuedTokens> CreateSessionAsync(string haloPsaAccess, string? haloPsaRefresh, long expiresAt, string? clientId = null, bool desktop = false) {
         await EnforceCapAsync().ConfigureAwait(false);
 
         var now = NowMs;
-        var entry = SessionTokens.NewSession(haloPsaAccess, haloPsaRefresh, expiresAt, now, out var issued) with { ClientId = clientId };
+        var entry = SessionTokens.NewSession(haloPsaAccess, haloPsaRefresh, expiresAt, now, out var issued) with { ClientId = clientId, Desktop = desktop };
         var tran = _db.CreateTransaction();
         var ops = new List<Task>();
         AddSessionWrites(tran, ops, entry, now);
-        ops.Add(tran.StringSetAsync(LatestSessionKey, entry.SessionId));
+        if (desktop) {
+            ops.Add(tran.StringSetAsync(LatestSessionKey, entry.SessionId));
+        }
         await CommitAsync(tran, ops).ConfigureAwait(false);
 
         _logger.LogInformation("MCP session created | mcpToken={Hint}", SecretRedactor.Hint(issued.AccessToken));
@@ -91,7 +93,7 @@ internal sealed class RedisTokenStore : ITokenStore {
         var entry = value.StartsWith(SessionTokens.AccessTokenPrefix, StringComparison.Ordinal)
             ? await MigrateLegacySessionAsync(value, cancellationToken).ConfigureAwait(false)
             : await GetSessionAsync(value, cancellationToken).ConfigureAwait(false);
-        return entry is not null && SessionValidity.IsUsable(entry, NowMs) ? entry : null;
+        return entry is { Desktop: true } && SessionValidity.IsUsable(entry, NowMs) ? entry : null;
     }
 
     public async Task<bool> IsValidSessionAsync(string mcpToken, CancellationToken cancellationToken = default) {

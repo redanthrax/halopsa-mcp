@@ -18,10 +18,7 @@ internal class AppConfig {
     public int HttpPort { get; init; }
 
     public static AppConfig LoadFromEnvironment() {
-        var config = new ConfigurationBuilder()
-            .AddUserSecrets(typeof(AppConfig).Assembly, optional: true)
-            .AddEnvironmentVariables()
-            .Build();
+        var config = new ConfigurationBuilder().AddUserSecretsAndEnvironment().Build();
         return LoadFromConfiguration(config);
     }
 

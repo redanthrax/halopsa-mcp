@@ -1,3 +1,4 @@
+using HaloPsaMcp.Modules.Common.Models;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
@@ -7,8 +8,6 @@ using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Events;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.Mcp;
-using HaloPsaMcp.Modules.Patterns;
-using HaloPsaMcp.Modules.Triggers;
 
 namespace HaloPsaMcp.Modules.HaloPsa.Endpoints;
 
@@ -37,9 +36,8 @@ internal static class HaloPsaWebhookEndpoint {
 
     private static async Task<IResult> HandleAsync(
         HttpContext http, HaloPsaReadCache cache, HaloPsaConfig config, ILoggerFactory loggerFactory,
-        IEventInbox inbox, EventInboxMetrics metrics, McpToolsets toolsets, Workflow.WorkflowOptions workflow,
-        IMcpResourceNotifier resourceNotifier, TriggerEventRouter triggerRouter, TriggerOptions triggerOptions,
-        PatternEventRouter patternRouter) {
+        IEventInbox inbox, EventInboxMetrics metrics, McpToolsets toolsets,
+        IMcpResourceNotifier resourceNotifier) {
         var logger = loggerFactory.CreateLogger(typeof(HaloPsaWebhookEndpoint));
         if (!IsAuthorized(http.Request.Headers.Authorization.ToString())) {
             logger.LogWarning("HaloPSA webhook rejected — bad credentials | ip={Ip}",
@@ -67,12 +65,10 @@ internal static class HaloPsaWebhookEndpoint {
         logger.LogInformation("HaloPSA webhook | records={Records} tenantWide={TenantWide}",
             records.Count == 0 ? "none" : string.Join(",", records), tenantWide);
         var deliveries = EventInboxDeliveries.Parse(body);
-        if (toolsets.EnabledToolsets.Contains(McpToolsets.Events) || workflow.Enabled || workflow.ProposalsEnabled || triggerOptions.Enabled) {
+        if (toolsets.EnabledToolsets.Contains(McpToolsets.Events)) {
             await AppendToInboxAsync(inbox, metrics, logger, tenant, deliveries, http.RequestAborted).ConfigureAwait(false);
         }
         await NotifyResourcesAsync(resourceNotifier, deliveries, toolsets, http.RequestAborted).ConfigureAwait(false);
-        await triggerRouter.RouteAsync(tenant, deliveries, http.RequestAborted).ConfigureAwait(false);
-        patternRouter.EnqueueDeliveries(deliveries);
         return Results.NoContent();
     }
 
@@ -157,7 +153,7 @@ internal static class HaloPsaWebhookEndpoint {
         if (separator < 0) {
             return false;
         }
-        var username = Environment.GetEnvironmentVariable(UsernameEnv) is { Length: > 0 } u ? u : DefaultUsername;
+        var username = AppSettings.Get(UsernameEnv) is { Length: > 0 } u ? u : DefaultUsername;
         var userMatches = SameSecret(decoded[..separator], username);
         var secretMatches = SameSecret(decoded[(separator + 1)..], secret);
         return userMatches && secretMatches;

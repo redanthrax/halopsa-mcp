@@ -131,7 +131,7 @@ internal static class HostingSetup {
         // to expose detailed checks.
         app.MapGet("/ready", async (SchemaCatalogService schema, ITokenStore tokens, ApiCatalogService apiCatalog) => {
             var verbose = string.Equals(
-                Environment.GetEnvironmentVariable("MCP_READY_VERBOSE"), "1", StringComparison.Ordinal);
+                AppSettings.Get("MCP_READY_VERBOSE"), "1", StringComparison.Ordinal);
             var tokenStoreHealthy = await tokens.CheckHealthAsync().ConfigureAwait(false);
             var ready = tokenStoreHealthy;
             var status = ready

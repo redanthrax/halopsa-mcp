@@ -91,37 +91,12 @@ public sealed class McpToolRiskTests {
     }
 
     [Theory]
-    [InlineData(null, true)]
-    [InlineData("""{"dry_run":"false"}""", false)]
-    public void Firing_a_trigger_is_an_external_side_effect(string? arguments, bool preview) {
-        var risk = Annotate("halopsa_trigger_fire", readOnly: false, arguments);
-
-        Assert.Equal("side-effect", risk.GetProperty("tier").GetString());
-        Assert.Equal("external", risk.GetProperty("changes").GetString());
-        Assert.Equal(preview, risk.TryGetProperty("preview", out var p) && p.GetBoolean());
-    }
-
-    [Theory]
-    [InlineData(null, true)]
-    [InlineData("""{"dry_run":false}""", false)]
-    [InlineData("""{"ticket_id":5}""", false)]
-    public void Learning_playbooks_changes_only_the_server(string? arguments, bool preview) {
-        var risk = Annotate("halopsa_playbooks_learn", readOnly: false, arguments);
+    [InlineData("halopsa_clear_cache")]
+    [InlineData("halopsa_events_claim")]
+    public void Server_only_tools_say_so(string tool) {
+        var risk = Annotate(tool, readOnly: false);
 
         Assert.Equal("write", risk.GetProperty("tier").GetString());
-        Assert.Equal("server", risk.GetProperty("changes").GetString());
-        Assert.Equal(preview, risk.TryGetProperty("preview", out var p) && p.GetBoolean());
-    }
-
-    [Theory]
-    [InlineData("halopsa_clear_cache", false, "write")]
-    [InlineData("halopsa_events_claim", false, "write")]
-    [InlineData("halopsa_playbook_delete", true, "destructive")]
-    [InlineData("halopsa_workflow_proposal_reject", false, "write")]
-    public void Server_only_tools_say_so(string tool, bool destructive, string tier) {
-        var risk = Annotate(tool, readOnly: false, destructive: destructive);
-
-        Assert.Equal(tier, risk.GetProperty("tier").GetString());
         Assert.Equal("server", risk.GetProperty("changes").GetString());
     }
 

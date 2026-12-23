@@ -6,7 +6,7 @@ internal static class OrgTimeZone {
 
     internal static TimeZoneInfo? Configured {
         get {
-            var id = Environment.GetEnvironmentVariable(EnvName);
+            var id = AppSettings.Get(EnvName);
             if (string.IsNullOrWhiteSpace(id)) {
                 return null;
             }

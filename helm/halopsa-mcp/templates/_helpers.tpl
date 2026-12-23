@@ -86,3 +86,14 @@ Fails the render when nothing would encrypt the DataProtection key ring, since t
 {{- fail "halopsa.dataProtection.secret.existingSecret (or halopsa.dataProtection.certificate.existingSecret) is required: the server refuses to start with an unencrypted key ring" }}
 {{- end }}
 {{- end }}
+
+{{/*
+Stop an upgrade that still sets features removed in 4.0, which would otherwise be dropped silently.
+*/}}
+{{- define "halopsa-mcp.removedValuesCheck" -}}
+{{- range $name := list "workflow" "proposals" "triggers" "clientCredentials" "playbooks" }}
+{{- if dig $name "enabled" false $.Values.halopsa }}
+{{- fail (printf "halopsa.%s was removed in 4.0. Take it out of your values; see docs/MIGRATION-4.0.md." $name) }}
+{{- end }}
+{{- end }}
+{{- end }}

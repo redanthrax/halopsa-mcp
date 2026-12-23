@@ -8,7 +8,6 @@ using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.Hosting;
 using HaloPsaMcp.Modules.Mcp;
-using HaloPsaMcp.Modules.Workflow;
 using HaloPsaMcp.Tests.TestDoubles;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -41,11 +40,8 @@ public sealed class McpResourcesAndCompletionsTests : IAsyncLifetime {
         }
     }
 
-    private async Task StartAsync(bool webhook = true, bool worker = false, string? toolsets = null) {
+    private async Task StartAsync(bool webhook = true, string? toolsets = null) {
         Directory.CreateDirectory(_tempDir);
-        var rules = Path.Combine(_tempDir, "rules.json");
-        await File.WriteAllTextAsync(rules, await File.ReadAllTextAsync(
-            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "docs", "workflow-rules.example.json")));
         SetEnv("HALOPSA_API_CATALOG", "off");
         SetEnv("HALOPSA_TOKEN_STORE_BACKEND", null);
         SetEnv("HALOPSA_CACHE", null);
@@ -58,15 +54,6 @@ public sealed class McpResourcesAndCompletionsTests : IAsyncLifetime {
         SetEnv("MCP_TOOLSETS", toolsets);
         SetEnv("MCP_ENABLED_TOOLS", null);
         SetEnv("HALOPSA_READ_ONLY", null);
-        SetEnv(WorkflowOptions.EnabledEnv, worker ? "true" : null);
-        SetEnv(WorkflowOptions.WorkflowApiKeyEnv, worker ? "sk-test" : null);
-        SetEnv(WorkflowOptions.ApiKeyEnv, null);
-        SetEnv(WorkflowOptions.ProviderEnv, worker ? WorkflowOptions.OpenAiProvider : null);
-        SetEnv(WorkflowOptions.ClientIdEnv, "workflow-app");
-        SetEnv(WorkflowOptions.ClientSecretEnv, "workflow-secret");
-        SetEnv(WorkflowOptions.RulesFileEnv, rules);
-        SetEnv(WorkflowOptions.NoteOutcomeEnv, "7");
-        SetEnv(WorkflowOptions.PollSecondsEnv, "300");
 
         var halo = new StubHttpHandler {
             Responder = req => req.RequestUri!.AbsolutePath switch {
@@ -87,7 +74,6 @@ public sealed class McpResourcesAndCompletionsTests : IAsyncLifetime {
         }, DateTime.UtcNow, "text", builder => {
             builder.WebHost.UseTestServer();
             builder.Services.AddSingleton<IHttpClientFactory>(new SingleHttpClientFactory(new HttpClient(halo)));
-            builder.Services.AddSingleton<IWorkflowModelClient>(new FakeModel());
             builder.Services.AddSingleton<IMcpResourceNotifier>(_notifier);
         });
         await _app.StartAsync();
@@ -149,14 +135,13 @@ public sealed class McpResourcesAndCompletionsTests : IAsyncLifetime {
 
     [Fact]
     public async Task Resources_and_templates_list_and_read_with_redaction() {
-        await StartAsync(webhook: true, worker: true);
+        await StartAsync(webhook: true);
 
         var list = await SendMcpAsync("resources/list");
         var uris = list.GetProperty("result").GetProperty("resources").EnumerateArray()
             .Select(r => r.GetProperty("uri").GetString()!).ToArray();
         Assert.Contains(HaloPsaMcpResources.SchemaReferenceUri, uris);
         Assert.Contains(HaloPsaMcpResources.EventsInboxUri, uris);
-        Assert.Contains(HaloPsaMcpResources.WorkflowProposalsUri, uris);
 
         var templates = await SendMcpAsync("resources/templates/list");
         var templateUris = templates.GetProperty("result").GetProperty("resourceTemplates").EnumerateArray()
@@ -193,7 +178,7 @@ public sealed class McpResourcesAndCompletionsTests : IAsyncLifetime {
 
     [Fact]
     public async Task Resources_are_filtered_and_blocked_when_toolset_is_disabled() {
-        await StartAsync(webhook: false, worker: false, toolsets: "core");
+        await StartAsync(webhook: false, toolsets: "core");
 
         var list = await SendMcpAsync("resources/list");
         Assert.Empty(list.GetProperty("result").GetProperty("resources").EnumerateArray());
@@ -208,7 +193,7 @@ public sealed class McpResourcesAndCompletionsTests : IAsyncLifetime {
 
     [Fact]
     public async Task Completions_rank_prefix_matches_and_respect_toolsets() {
-        await StartAsync(webhook: true, worker: false);
+        await StartAsync(webhook: true);
 
         var lookupCompletion = await SendMcpAsync("completion/complete", new Dictionary<string, object> {
             ["ref"] = new Dictionary<string, object> { ["type"] = "ref/resource", ["uri"] = HaloPsaMcpResources.LookupTemplate },
@@ -239,7 +224,7 @@ public sealed class McpResourcesAndCompletionsTests : IAsyncLifetime {
 
     [Fact]
     public async Task Webhook_delivery_notifies_subscribed_resource_uris() {
-        await StartAsync(webhook: true, worker: false);
+        await StartAsync(webhook: true);
         using var request = new HttpRequestMessage(HttpMethod.Post, "/webhooks/halopsa") {
             Content = new StringContent(EventInboxContract.Delivery("wh-notify-1", objectId: 42), Encoding.UTF8, "application/json")
         };

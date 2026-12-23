@@ -66,7 +66,6 @@ Set `HALOPSA_LOG_UPSTREAM_ERRORS=1` in `.env` to see HaloPSA's reason for reject
 | `Modules/Authentication/` | OAuth 2.1 authorization server, PKCE, DCR, encrypted token storage (file or Redis) |
 | `Modules/HaloPsa/` | HaloPSA client (`Services/`), Wolverine handlers (`Handlers/`) with their queries (`Queries/`) and commands (`Commands/`), the read cache (`Caching/`), the API operation catalog and its overlay (`Catalog/`), raw API tools and the write policy (`RawApi/`), typed-tool helpers (`Typed/`), the webhook receiver (`Endpoints/`) and the event inbox (`Events/`) |
 | `Modules/Mcp/` | MCP tools (`HaloPsaMcpTools.*.cs`, one file per area), the toolset registry (`McpToolsets.cs`), the tool filter pipeline with audit, read-only, time and size limits (`McpServerSetup.cs`, `McpToolLimits.cs`), session instructions and HTTP transport options |
-| `Modules/Workflow/` | Workflow worker: rules, agent loop, proposals, approvals |
 | `Modules/Channel/` | Claude Code channel (`--channel`) |
 | `Modules/Common/` | Shared config, security helpers (`SecretEnv`, startup guards, CORS), middleware, metrics, request-path logging (`HotPathLog`) |
 | `Modules/Hosting/` | HTTP and stdio host setup |
@@ -74,7 +73,7 @@ Set `HALOPSA_LOG_UPSTREAM_ERRORS=1` in `.env` to see HaloPSA's reason for reject
 | `tests/HaloPsaMcp.Tests/` | xUnit tests; `TestDoubles/` has HTTP stubs and a manual clock |
 | `schema/` | Offline reporting database catalog and reference docs for the schema tools |
 | `helm/halopsa-mcp/` | Kubernetes chart |
-| `docs/` | Migration guide and the example workflow rules |
+| `docs/` | Setup, usage, tool reference and migration guides |
 | `scripts/` | `local-mcp.sh`, `local-channel.sh`, `wolverine-codegen.sh` |
 
 Typed tools call handlers in `Modules/HaloPsa/Handlers/` through Wolverine's `IMessageBus`. Prefer adding business logic in handlers rather than in the tool layer. A new tool must be added to a toolset in `McpToolsets.cs`, or the server refuses to start, and needs MCP annotations (`ReadOnly`, `Destructive`, `Idempotent`, `OpenWorld`) on its `[McpServerTool]` attribute. Tools that change HaloPSA are registered as writes so `HALOPSA_READ_ONLY` refuses them.
@@ -91,7 +90,7 @@ The script needs a local .NET 11 SDK; in Docker, run it inside the SDK image as 
 
 ### Redis tests
 
-Tests for the Redis token store, OAuth flow store, cache, event inbox and workflow store skip unless `HALOPSA_TEST_REDIS` points at a Redis they may flush (database 15). CI runs them against a Redis service container:
+Tests for the Redis token store, OAuth flow store, cache and event inbox skip unless `HALOPSA_TEST_REDIS` points at a Redis they may flush (database 15). CI runs them against a Redis service container:
 
 ```bash
 docker run -d --rm -p 6379:6379 redis:7-alpine

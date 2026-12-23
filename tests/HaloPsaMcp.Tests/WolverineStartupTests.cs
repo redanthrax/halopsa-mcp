@@ -80,7 +80,7 @@ public sealed class WolverineStartupTests : IDisposable {
             await host.StartAsync();
             try {
                 await host.Services.GetRequiredService<ITokenStore>().CreateSessionAsync(
-                    "halo_access_desktop", "halo_refresh_desktop", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds());
+                    "halo_access_desktop", "halo_refresh_desktop", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds(), desktop: true);
                 var bus = host.MessageBus();
                 using var observation = HaloPsaCacheObservation.Begin();
 

@@ -69,7 +69,7 @@ public class McpSessionInstructionsTests {
             Task.FromResult(authenticated || (ValidBearer is not null && mcpToken == ValidBearer));
 
         public Task<IssuedTokens> CreateSessionAsync(
-            string haloPsaAccess, string? haloPsaRefresh, long expiresAt, string? clientId = null) =>
+            string haloPsaAccess, string? haloPsaRefresh, long expiresAt, string? clientId = null, bool desktop = false) =>
             throw new NotImplementedException();
 
         public Task<UserTokenEntry?> GetTokenAsync(string mcpToken, CancellationToken cancellationToken = default) =>

@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using HaloPsaMcp.Modules.Authentication.Models;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Catalog;
@@ -31,6 +32,7 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
     private readonly ManualTimeProvider _clock = new();
     private int _haloTokenCalls;
     private int _haloExpiresIn = 3600;
+    private Exception? _haloUnreachable;
     private WebApplication? _app;
     private HttpClient _client = null!;
 
@@ -86,6 +88,9 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
     }
 
     private HttpResponseMessage RespondAsHaloPsa(HttpRequestMessage request) {
+        if (_haloUnreachable is { } failure) {
+            throw failure;
+        }
         _haloRequests.Add(request);
         var path = request.RequestUri!.AbsolutePath;
         if (path == "/auth/token") {
@@ -104,6 +109,44 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
             };
         }
         return new HttpResponseMessage(HttpStatusCode.NotFound);
+    }
+
+    private string PendingSignIn(bool desktop) {
+        var state = Guid.NewGuid().ToString("N");
+        _app!.Services.GetRequiredService<IOAuthFlowStore>().AddPending(state, new PendingAuth {
+            HaloPsaVerifier = "verifier",
+            ClientRedirectUri = "http://localhost/success",
+            ClientCodeChallenge = "challenge",
+            ClientCode = desktop ? "" : "client-code",
+            Expires = DateTimeOffset.UtcNow.AddMinutes(10).ToUnixTimeMilliseconds(),
+            IsDirectLogin = desktop
+        });
+        return state;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Sign_in_says_when_HaloPSA_does_not_answer(bool timeout) {
+        var state = PendingSignIn(desktop: false);
+        _haloUnreachable = timeout
+            ? new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.", new TimeoutException())
+            : new HttpRequestException("Connection refused");
+
+        using var response = await _client.GetAsync($"/callback?code=halo-code&state={state}");
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Contains("didn't answer", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_direct_login_creates_the_desktop_session() {
+        using var response = await _client.GetAsync($"/callback?code=halo-code&state={PendingSignIn(desktop: true)}");
+        TokenStoreRuntime.DisableDefaultFallback = false;
+
+        var session = await _app!.Services.GetRequiredService<ITokenStore>().GetDefaultTokenAsync();
+
+        Assert.True(session?.Desktop);
     }
 
     private static HttpResponseMessage Json(string body) =>

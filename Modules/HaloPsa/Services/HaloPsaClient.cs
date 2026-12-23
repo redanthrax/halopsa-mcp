@@ -15,6 +15,7 @@ public class HaloPsaClient {
     private readonly HttpClient _httpClient;
     private readonly HaloPsaTokenRefresher? _tokenRefresher;
     private readonly string? _sessionLockKey;
+    private static readonly TimeSpan DefaultProbeTimeout = TimeSpan.FromSeconds(8);
     private readonly string? _sessionId;
     private readonly ILogger<HaloPsaClient>? _logger;
     private readonly HaloPsaReadCache? _readCache;
@@ -93,7 +94,10 @@ public class HaloPsaClient {
     /// Probe an endpoint with a HEAD-equivalent GET (top=1) and return the HTTP status without throwing.
     /// Used by capability discovery to see which scopes the current token actually has.
     /// </summary>
-    public async Task<int> ProbeAsync(string endpoint, CancellationToken cancellationToken = default) {
+    public Task<int> ProbeAsync(string endpoint, CancellationToken cancellationToken = default) =>
+        ProbeAsync(endpoint, DefaultProbeTimeout, cancellationToken);
+
+    internal async Task<int> ProbeAsync(string endpoint, TimeSpan timeout, CancellationToken cancellationToken) {
         try {
             var token = await GetAccessTokenAsync(cancellationToken).ConfigureAwait(false);
             var url = BuildUrl(endpoint, new Dictionary<string, string> {
@@ -103,7 +107,7 @@ public class HaloPsaClient {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            cts.CancelAfter(TimeSpan.FromSeconds(8));
+            cts.CancelAfter(timeout);
             using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
             return (int)response.StatusCode;
         } catch (TaskCanceledException) {
@@ -120,7 +124,13 @@ public class HaloPsaClient {
     /// HaloPSA distinguishes read vs edit scopes — read:reporting allows GET /api/Report,
     /// edit:reporting is required to POST /api/Report/run.
     /// </summary>
-    public async Task<int> ProbePostAsync(string endpoint, object body, CancellationToken cancellationToken = default) {
+    public Task<int> ProbePostAsync(string endpoint, object body, CancellationToken cancellationToken = default) =>
+        ProbePostAsync(endpoint, body, DefaultProbeTimeout, cancellationToken);
+
+    internal Task<int> ProbeSqlAsync(TimeSpan timeout, CancellationToken cancellationToken) =>
+        ProbePostAsync("/api/Report", new object[] { new { _loadreportonly = true, sql = "SELECT 1 WHERE 1=0" } }, timeout, cancellationToken);
+
+    private async Task<int> ProbePostAsync(string endpoint, object body, TimeSpan timeout, CancellationToken cancellationToken) {
         try {
             var token = await GetAccessTokenAsync(cancellationToken).ConfigureAwait(false);
             var url = BuildUrl(endpoint, null);
@@ -129,7 +139,7 @@ public class HaloPsaClient {
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            cts.CancelAfter(TimeSpan.FromSeconds(8));
+            cts.CancelAfter(timeout);
             var response = await _httpClient.SendAsync(request, cts.Token).ConfigureAwait(false);
             return (int)response.StatusCode;
         } catch (TaskCanceledException) {

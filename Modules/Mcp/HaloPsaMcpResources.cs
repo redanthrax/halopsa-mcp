@@ -8,9 +8,6 @@ using HaloPsaMcp.Modules.HaloPsa.Events;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
-using HaloPsaMcp.Modules.Patterns;
-using HaloPsaMcp.Modules.Triggers;
-using HaloPsaMcp.Modules.Workflow;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -19,15 +16,12 @@ namespace HaloPsaMcp.Modules.Mcp;
 
 /// <summary>
 /// Standard MCP resources and resource templates exposing HaloPSA schema docs, lookups,
-/// records, event inbox and workflow proposals directly by URI, gated by <see cref="McpToolsets"/>.
+/// records and the event inbox directly by URI, gated by <see cref="McpToolsets"/>.
 /// </summary>
 [McpServerResourceType]
 internal sealed class HaloPsaMcpResources {
     internal const string SchemaReferenceUri = "halopsa://schema/reference";
     internal const string EventsInboxUri = "halopsa://events/inbox";
-    internal const string WorkflowProposalsUri = "halopsa://workflow/proposals";
-    internal const string TriggersRoutesUri = "halopsa://triggers/routes";
-    internal const string PlaybooksCatalogUri = "halopsa://playbooks/catalog";
     internal const string SchemaErdTemplate = "halopsa://schema/erd/{domain}";
     internal const string LookupTemplate = "halopsa://lookups/{kind}";
     internal const string TicketTemplate = "halopsa://tickets/{id}";
@@ -37,9 +31,6 @@ internal sealed class HaloPsaMcpResources {
 
     internal const string SchemaReferenceName = "schema_reference";
     internal const string EventsInboxName = "events_inbox";
-    internal const string WorkflowProposalsName = "workflow_proposals";
-    internal const string TriggersRoutesName = "triggers_routes";
-    internal const string PlaybooksCatalogName = "playbooks_catalog";
     internal const string SchemaErdName = "schema_erd";
     internal const string LookupName = "lookup";
     internal const string TicketName = "ticket";
@@ -52,9 +43,6 @@ internal sealed class HaloPsaMcpResources {
             [SchemaReferenceName] = McpToolsets.Reporting,
             [SchemaErdName] = McpToolsets.Reporting,
             [EventsInboxName] = McpToolsets.Events,
-            [WorkflowProposalsName] = McpToolsets.Workflow,
-            [TriggersRoutesName] = McpToolsets.Triggers,
-            [PlaybooksCatalogName] = McpToolsets.Playbooks,
             [LookupName] = McpToolsets.Tickets,
             [TicketName] = McpToolsets.Tickets,
             [ClientName] = McpToolsets.Crm,
@@ -77,9 +65,6 @@ internal sealed class HaloPsaMcpResources {
         return uri switch {
             SchemaReferenceUri => McpToolsets.Reporting,
             EventsInboxUri => McpToolsets.Events,
-            WorkflowProposalsUri => McpToolsets.Workflow,
-            TriggersRoutesUri => McpToolsets.Triggers,
-            PlaybooksCatalogUri => McpToolsets.Playbooks,
             _ when uri.StartsWith("halopsa://schema/erd/", StringComparison.Ordinal) => McpToolsets.Reporting,
             _ when uri.StartsWith("halopsa://lookups/", StringComparison.Ordinal) => McpToolsets.Tickets,
             _ when uri.StartsWith("halopsa://tickets/", StringComparison.Ordinal) => McpToolsets.Tickets,
@@ -111,30 +96,6 @@ internal sealed class HaloPsaMcpResources {
         var json = await HaloPsaMcpTools.HalopsaEventsList(inbox, options, config, limit: 50, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         return Text(EventsInboxUri, "application/json", json);
-    }
-
-    [McpServerResource(UriTemplate = WorkflowProposalsUri, Name = WorkflowProposalsName, Title = "Pending Workflow Proposals", MimeType = "application/json")]
-    [Description("Pending HaloPSA workflow proposals awaiting human approval.")]
-    public static async Task<ResourceContents> ReadWorkflowProposals(
-        WorkflowHub workflow,
-        CancellationToken cancellationToken) {
-        var json = await HaloPsaMcpTools.HalopsaWorkflowProposalsList(workflow, status: "pending", limit: 50, cancellationToken: cancellationToken)
-            .ConfigureAwait(false);
-        return Text(WorkflowProposalsUri, "application/json", json);
-    }
-
-    [McpServerResource(UriTemplate = TriggersRoutesUri, Name = TriggersRoutesName, Title = "Outbound Event & Cron Triggers", MimeType = "application/json")]
-    [Description("Configured outbound event and cron triggers from HALOPSA_TRIGGERS_FILE (secrets redacted).")]
-    public static ResourceContents ReadTriggersRoutes(TriggerOptions options) {
-        var json = HaloPsaMcpTools.HalopsaTriggersList(options);
-        return Text(TriggersRoutesUri, "application/json", json);
-    }
-
-    [McpServerResource(UriTemplate = PlaybooksCatalogUri, Name = PlaybooksCatalogName, Title = "Ticket Playbooks Catalog", MimeType = "application/json")]
-    [Description("Learned and customized Ticket Playbooks stored in PostgreSQL (recurring solutions, procedures, investigations, dispatch, scheduling, and custom kinds).")]
-    public static async Task<ResourceContents> ReadPlaybooksCatalog(PatternHub playbooks, CancellationToken cancellationToken) {
-        var json = await HaloPsaMcpTools.HalopsaPlaybooksList(playbooks, limit: 100, cancellationToken: cancellationToken).ConfigureAwait(false);
-        return Text(PlaybooksCatalogUri, "application/json", json);
     }
 
     [McpServerResource(UriTemplate = SchemaErdTemplate, Name = SchemaErdName, Title = "HaloPSA Domain ERD", MimeType = "text/markdown")]

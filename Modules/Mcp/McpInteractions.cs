@@ -74,9 +74,33 @@ internal static class McpInteractions {
         }
     }
 
-    private const int PromptDetailChars = 600;
+    private const int PromptValueChars = 300;
+    private const int PromptDetailChars = 4_000;
 
-    internal static string Clip(string text) => text.Length <= PromptDetailChars ? text : text[..PromptDetailChars] + "…";
+    private static readonly JsonSerializerOptions PromptJson = new() {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    /// <summary>Renders JSON for a confirmation prompt: long values are cut, the shortest fields come first, and anything left out is counted.</summary>
+    internal static string Describe(JsonNode? node) {
+        var text = Shorten(node)?.ToJsonString(PromptJson) ?? "null";
+        var count = node is JsonArray { Count: > 1 } items ? $"({items.Count} records) " : "";
+        return count + Cut(text, PromptDetailChars);
+    }
+
+    private static JsonNode? Shorten(JsonNode? node) =>
+        node switch {
+            null => null,
+            JsonObject obj => new JsonObject(obj
+                .Select(p => KeyValuePair.Create(p.Key, Shorten(p.Value)))
+                .OrderBy(p => p.Value?.ToJsonString().Length ?? 0)),
+            JsonArray array => new JsonArray([.. array.Select(Shorten)]),
+            JsonValue value when value.GetValueKind() == JsonValueKind.String => JsonValue.Create(Cut(value.GetValue<string>(), PromptValueChars)),
+            _ => node.DeepClone()
+        };
+
+    private static string Cut(string text, int max) =>
+        text.Length <= max ? text : $"{text[..max]}… [{text.Length - max} more characters not shown]";
 
     private static string? Text(JsonElement root, string name) =>
         root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
@@ -105,10 +129,13 @@ internal static class McpInteractions {
                 text.Append(" Reason: ").Append(string.Join("; ", reasons));
             }
             if (root.TryGetProperty("target", out var target) && target.ValueKind != JsonValueKind.Null) {
-                text.Append("\nTarget: ").Append(Clip(target.GetRawText()));
+                text.Append("\nTarget: ").Append(Describe(JsonSerializer.SerializeToNode(target)));
             }
             if (root.TryGetProperty("body", out var body) && body.ValueKind != JsonValueKind.Null) {
-                text.Append("\nBody: ").Append(Clip(body.GetRawText()));
+                text.Append("\nBody: ").Append(Describe(JsonSerializer.SerializeToNode(body)));
+            }
+            if (Text(root, "truncated") is { } truncated) {
+                text.Append("\nNot everything is shown: ").Append(truncated);
             }
             summary = text.ToString();
             return true;

@@ -30,6 +30,11 @@ internal static class ApiEndpointGuard {
             throw new ToolInputException("endpoint must start with /api/");
         }
 
+        var segments = endpoint.Split('?', 2)[0].Split('/');
+        if (segments.Contains(".") || segments.Skip(1).SkipLast(1).Contains("")) {
+            throw new ToolInputException("endpoint must not contain '.' or empty path segments");
+        }
+
         // The catalog matches the path as written but HaloPSA routes the decoded one, so an encoded letter could match a different route.
         if (EncodesPathSyntax(endpoint.Split('?', 2)[0])) {
             throw new ToolInputException("endpoint must not percent-encode letters, digits, '/', '\\', '%', '?', '#' or -._~ in its path");

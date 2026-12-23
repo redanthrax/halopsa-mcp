@@ -87,4 +87,64 @@ public class SqlGuardTests {
         var r = SqlGuard.Inspect(sql);
         Assert.True(r.Ok, r.Reason);
     }
+
+    public static TheoryData<string> DeeplyNestedQueries() => [
+        "SELECT " + Repeat("(", 1100) + "1" + Repeat(")", 1100),
+        "SELECT " + Repeat("ABS(", 700) + "1" + Repeat(")", 700),
+        "SELECT 1 WHERE " + Repeat("(", 3900) + "1=1" + Repeat(")", 3900),
+        "SELECT " + Repeat("(", 7900)
+    ];
+
+    [Theory]
+    [MemberData(nameof(DeeplyNestedQueries))]
+    public void Deep_nesting_is_refused_instead_of_overflowing_the_stack(string sql) {
+        Assert.Contains("deep", SqlGuard.Inspect(sql).Reason, StringComparison.Ordinal);
+    }
+
+    public static TheoryData<string> LongChains() => [
+        "SELECT 1 WHERE " + Repeat("NOT ", 1900) + "1=1",
+        "SELECT " + Repeat("- ", 3900) + "1",
+        "SELECT " + Repeat("~", 7900) + "1",
+        "SELECT 1" + Repeat("+1", 3900),
+        "SELECT 1 WHERE 1=1" + Repeat(" OR 1=1", 1100),
+        "SELECT " + Repeat("CASE WHEN 1=1 THEN ", 330) + "1" + Repeat(" END", 330),
+        "SELECT 1" + Repeat(" UNION SELECT 1", 530)
+    ];
+
+    [Theory]
+    [MemberData(nameof(LongChains))]
+    public void Long_chains_without_parentheses_are_inspected_safely(string sql) {
+        var r = SqlGuard.Inspect(sql);
+        Assert.True(r.Ok, r.Reason);
+    }
+
+    [Fact]
+    public void Parentheses_inside_text_do_not_count_as_nesting() {
+        Assert.True(SqlGuard.Inspect("SELECT '" + Repeat("(", 500) + "'").Ok);
+    }
+
+    [Theory]
+    [InlineData("SELECT TOP 5 ACApplicationSecret AS x FROM AzureADConnection")]
+    [InlineData("SELECT TOP 5 [ATeamviewerPassword] FROM AREA")]
+    [InlineData("SELECT TOP 5 a.\"AAzureAccessToken\" FROM AREA a")]
+    [InlineData("SELECT Uname FROM UNAME WHERE upassword LIKE 'a%'")]
+    [InlineData("SELECT TOP 5 * FROM AREA FOR JSON AUTO")]
+    [InlineData("WITH t(a, b) AS (SELECT * FROM AccessToken) SELECT TOP 5 * FROM t")]
+    [InlineData("SELECT TOP 5 a FROM (SELECT * FROM AccessToken) AS t(a, b)")]
+    [InlineData("SELECT TOP 5 1 AS a UNION ALL SELECT * FROM AccessToken")]
+    public void Secret_columns_are_refused(string sql) {
+        Assert.False(SqlGuard.Inspect(sql).Ok, sql);
+    }
+
+    [Theory]
+    [InlineData("SELECT TOP 5 * FROM AREA")]
+    [InlineData("SELECT TOP 5 MBAddress, MBAccessTokenExpiryDate FROM MAILBOX")]
+    [InlineData("SELECT COUNT(*) AS password_resets FROM FAULTS WHERE Symptom LIKE '%password%'")]
+    [InlineData("SELECT TOP 5 Faultid FROM FAULTS FOR JSON AUTO")]
+    public void Queries_that_only_mention_secrets_are_allowed(string sql) {
+        var r = SqlGuard.Inspect(sql);
+        Assert.True(r.Ok, r.Reason);
+    }
+
+    private static string Repeat(string text, int count) => string.Concat(Enumerable.Repeat(text, count));
 }

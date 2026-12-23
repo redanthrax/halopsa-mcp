@@ -32,9 +32,12 @@ internal partial class HaloPsaMcpTools {
         CancellationToken cancellationToken)
         where TQuery : class
         where TResult : class =>
-        Invoke<TResult>(bus, appConfig, query, r => ToJson(select(r)), cancellationToken);
+        Invoke<TResult>(bus, appConfig, query, r => RedactedJson(select(r)), cancellationToken);
 
     private static string ToJson(object value) => JsonSerializer.Serialize(value, IndentedJsonOptions);
+
+    private static string RedactedJson(JsonElement data) =>
+        Trimmed(JsonSerializer.SerializeToNode(data))?.ToJsonString(IndentedJsonOptions) ?? "null";
 
     private static async Task<string> WithClient(
         HaloPsaClientFactory clientFactory, IHttpContextAccessor? httpContextAccessor, AppConfig appConfig,
@@ -78,7 +81,7 @@ internal partial class HaloPsaMcpTools {
     }
 
     internal static string TrimmedJson(JsonElement payload, string[] collectionKeys, string[] fields) =>
-        ToJson(TrimFields(UnwrapCollectionPayload(payload, collectionKeys), fields));
+        RedactedJson(TrimFields(UnwrapCollectionPayload(payload, collectionKeys), fields));
 
     private static HttpContext? GetContext(IHttpContextAccessor? accessor) => accessor?.HttpContext;
 

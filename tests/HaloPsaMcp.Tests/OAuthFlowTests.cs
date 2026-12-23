@@ -583,6 +583,34 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         Assert.Equal(HttpStatusCode.OK, mine.StatusCode);
     }
 
+    [Fact]
+    public async Task Registration_refuses_too_many_or_too_long_redirect_uris() {
+        using var many = await _client.PostAsJsonAsync("/register",
+            new { redirect_uris = Enumerable.Repeat(RedirectUri, 11) });
+        using var longUri = await _client.PostAsJsonAsync("/register",
+            new { redirect_uris = new[] { RedirectUri + "/" + new string('a', 2_048) } });
+
+        Assert.Equal(HttpStatusCode.BadRequest, many.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, longUri.StatusCode);
+    }
+
+    [Fact]
+    public async Task Registering_more_clients_does_not_raise_the_sign_in_limit_past_the_address_ceiling() {
+        var clients = _app!.Services.GetRequiredService<ClientRegistrationStore>();
+        var accepted = 0;
+        for (var c = 0; c < 15; c++) {
+            await clients.AddAsync(new RegisteredClient {
+                ClientId = "client" + c, RedirectUris = [RedirectUri], CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+            });
+            for (var i = 0; i < 50; i++) {
+                using var response = await _client.GetAsync($"/authorize?client_id=client{c}");
+                accepted += response.StatusCode == HttpStatusCode.TooManyRequests ? 0 : 1;
+            }
+        }
+
+        Assert.Equal(HostingSetup.OAuthPermitsPerIp, accepted);
+    }
+
     private async Task<HttpResponseMessage> StatefulMcpAsync(string bearer, string? sessionId, object message) {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") {
             Content = new StringContent(JsonSerializer.Serialize(message), Encoding.UTF8, "application/json")

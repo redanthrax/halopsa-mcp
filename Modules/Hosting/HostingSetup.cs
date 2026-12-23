@@ -6,6 +6,8 @@ using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.HaloPsa.Catalog;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.Mcp;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.RateLimiting;
 using Serilog;
 using Serilog.Events;
 using Serilog.Formatting.Json;
@@ -15,6 +17,8 @@ using HaloPsaMcp.Modules.HaloPsa.Endpoints;
 namespace HaloPsaMcp.Modules.Hosting;
 
 internal static class HostingSetup {
+    internal const int OAuthPermitsPerIp = 600;
+
     public static void UseHaloPsaMcpSerilog(this WebApplicationBuilder builder, string logFormat, McpHostMode mode) {
         builder.Host.UseSerilog((context, config) => {
             config
@@ -73,6 +77,16 @@ internal static class HostingSetup {
                         QueueLimit = 5,
                         QueueProcessingOrder = QueueProcessingOrder.OldestFirst
                     }));
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+                httpContext.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == "oauth"
+                    ? RateLimitPartition.GetFixedWindowLimiter(
+                        httpContext.Connection.RemoteIpAddress?.ToString() ?? "anon",
+                        _ => new FixedWindowRateLimiterOptions {
+                            PermitLimit = OAuthPermitsPerIp,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0
+                        })
+                    : RateLimitPartition.GetNoLimiter(""));
             if (mode == McpHostMode.Http) {
                 options.AddPolicy("register", httpContext =>
                     RateLimitPartition.GetFixedWindowLimiter(
@@ -110,6 +124,7 @@ internal static class HostingSetup {
 
     /// <summary>Rate limiting plus the health, metrics and OAuth endpoints both modes serve.</summary>
     public static void MapHaloPsaMcpCommon(this WebApplication app, DateTime startedAt, McpHostMode mode) {
+        app.Use(ReadTokenFormAsync);
         app.UseRateLimiter();
         MapHealthEndpoints(app, startedAt);
         app.MapMetrics(startedAt);
@@ -189,13 +204,29 @@ internal static class HostingSetup {
         }
     }
 
+    // The rate limiter partitions synchronously, so the form has to be read before it runs.
+    private static async Task ReadTokenFormAsync(HttpContext ctx, RequestDelegate next) {
+        if (ctx.Request.Path.StartsWithSegments("/token") && ctx.Request.HasFormContentType) {
+            try {
+                await ctx.Request.ReadFormAsync(ctx.RequestAborted).ConfigureAwait(false);
+            } catch (BadHttpRequestException ex) {
+                ctx.Response.StatusCode = ex.StatusCode;
+                return;
+            } catch (InvalidDataException) {
+                ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return;
+            }
+        }
+        await next(ctx).ConfigureAwait(false);
+    }
+
     // Always keyed by client IP: client_id and bearer values are caller-chosen. A registered client_id
     // splits a shared egress IP (such as the Claude connector backend) into per-client buckets.
     internal static string ResolveOAuthPartitionKey(HttpContext ctx) {
         var ip = "ip:" + (ctx.Connection.RemoteIpAddress?.ToString() ?? "anon");
         string? clientId = ctx.Request.Query["client_id"];
-        if (string.IsNullOrEmpty(clientId) && ctx.Request.HasFormContentType) {
-            clientId = ctx.Request.Form["client_id"];
+        if (string.IsNullOrEmpty(clientId)) {
+            clientId = ctx.Features.Get<IFormFeature>()?.Form?["client_id"];
         }
         return !string.IsNullOrEmpty(clientId) &&
                ctx.RequestServices.GetService<ClientRegistrationStore>()?.Contains(clientId) == true

@@ -358,7 +358,7 @@ extraEnv:
 
 ## Configuration reference
 
-Every setting is an environment variable (a `.env` file in the working directory or a parent is read too; copy `.env.example`). When you run from source, .NET user secrets work too (`dotnet user-secrets set HALOPSA_CLIENT_SECRET ...`); an environment variable wins over a user secret. Settings marked *(secret)* also accept `<NAME>_FILE`, the path of a file holding the value, which is the safer choice in containers. Out-of-range or invalid values for toolsets, write policy, cache, inbox, channel and tool timeout settings stop the server at startup with the reason.
+Every setting is an environment variable (a `.env` file in the working directory or a parent is read too, for settings the environment doesn't already have; copy `.env.example`). When you run from source, .NET user secrets work too (`dotnet user-secrets set HALOPSA_CLIENT_SECRET ...`); an environment variable wins over a user secret. Settings marked *(secret)* also accept `<NAME>_FILE`, the path of a file holding the value, which is the safer choice in containers. Out-of-range or invalid values for toolsets, write policy, cache, inbox, channel and tool timeout settings stop the server at startup with the reason.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
@@ -376,7 +376,7 @@ Every setting is an environment variable (a `.env` file in the working directory
 | `MCP_ALLOW_HTTP_URLS` | _(unset)_ | `1` lets HTTP mode start when `HALOPSA_URL`, `AUTH_BASE_URL` or `HALOPSA_PUBLIC_URL` is `http://` to a host other than localhost (cleartext sign-ins and tokens). Local testing only |
 | `HTTP_BIND_ALL` | _(unset)_ | `1` binds the desktop stdio sign-in listener (and the channel's sign-in redirect) to every interface instead of localhost. The stdio listener still answers only requests addressed to `localhost`, `127.0.0.1`, `[::1]` or the `AUTH_BASE_URL` host (any port) and returns `421 Misdirected Request` to others, so DNS rebinding can't reach it |
 | `HALOPSA_AUTO_OPEN_LOGIN` | `1` | Desktop stdio and channel: open the sign-in page in a browser when not signed in. `0` disables |
-| `TRUSTED_PROXY_CIDRS` | `127.0.0.0/8,::1/128` | Comma-separated CIDRs trusted for `X-Forwarded-*`; `none` disables. Behind an ingress or reverse proxy that isn't on localhost, set it to the proxy's range (in Kubernetes, the ingress controller's pod CIDR), or every request appears to come from the proxy |
+| `TRUSTED_PROXY_CIDRS` | `127.0.0.0/8,::1/128` | Comma-separated CIDRs or IP addresses trusted for `X-Forwarded-*`; `none` disables, and an invalid entry stops the server at startup. Behind an ingress or reverse proxy that isn't on localhost, set it to the proxy's range (in Kubernetes, the ingress controller's pod CIDR), or every request appears to come from the proxy |
 | `LOG_FORMAT` | `text` (`json` in the Docker image) | `json` for structured logs, `text` for human-readable console output |
 | **Sessions and token storage** | | |
 | `HALOPSA_TOKEN_STORE_BACKEND` | `file` | `file`, or `redis` for multi-replica HTTP |

@@ -94,6 +94,15 @@ internal sealed class ClientRegistrationStore : IDisposable {
         _ = PersistAsync();
     }
 
+    /// <summary>Records a completed sign-in, so clients that never got that far are evicted first.</summary>
+    public void MarkSignedIn(string? clientId) {
+        if (clientId is null || !_cache.TryGetValue(clientId, out var client) || client.HasSignedIn) {
+            return;
+        }
+        _cache[clientId] = client with { HasSignedIn = true };
+        _ = PersistAsync();
+    }
+
     private void PruneIdleClients() {
         var cutoff = DateTimeOffset.UtcNow.Subtract(IdleTtl).ToUnixTimeMilliseconds();
         var stale = _cache
@@ -113,7 +122,8 @@ internal sealed class ClientRegistrationStore : IDisposable {
 
     private bool EvictOldestUnused() {
         var victim = _cache.Values
-            .OrderBy(c => c.LastUsedAt)
+            .OrderBy(c => c.HasSignedIn)
+            .ThenBy(c => c.LastUsedAt)
             .ThenBy(c => c.CreatedAt)
             .FirstOrDefault();
         if (victim is null) {

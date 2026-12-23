@@ -104,7 +104,6 @@ _ReSharper*/
 # Environment / secrets
 .env
 .env.*
-!.env.example
 
 # Runtime data
 data/

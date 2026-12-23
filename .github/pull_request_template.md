@@ -15,5 +15,5 @@
 
 - [ ] No secrets, tokens, or `.env` values committed
 - [ ] README updated if user-facing behavior changed
-- [ ] New env vars documented in `.env.example` and README
+- [ ] New env vars documented in docs/SETUP.md and README
 - [ ] Security-sensitive logic has tests where practical

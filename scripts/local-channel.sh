@@ -5,12 +5,8 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-if [[ -f "$root/.env" ]]; then
-  set -a
-  # shellcheck disable=SC1091
-  source "$root/.env"
-  set +a
-fi
+# shellcheck source=scripts/user-secrets.sh
+source "$root/scripts/user-secrets.sh"
 : "${HALOPSA_CHANNEL_SERVER_URL:?set HALOPSA_CHANNEL_SERVER_URL to the MCP endpoint of your HTTP deployment}"
 port="${HALOPSA_CHANNEL_CALLBACK_PORT:-3335}"
 

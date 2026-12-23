@@ -4,14 +4,10 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-if [[ -f "$root/.env" ]]; then
-  set -a
-  # shellcheck disable=SC1091
-  source "$root/.env"
-  set +a
-fi
-: "${HALOPSA_URL:?set HALOPSA_URL in .env}"
-: "${HALOPSA_CLIENT_ID:?set HALOPSA_CLIENT_ID in .env}"
+# shellcheck source=scripts/user-secrets.sh
+source "$root/scripts/user-secrets.sh"
+: "${HALOPSA_URL:?set HALOPSA_URL in the environment or with dotnet user-secrets}"
+: "${HALOPSA_CLIENT_ID:?set HALOPSA_CLIENT_ID in the environment or with dotnet user-secrets}"
 port="${HTTP_PORT:-3000}"
 
 docker build -q -t halopsa-mcp:local-dev "$root" >&2

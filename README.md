@@ -49,7 +49,7 @@ The same image or binary serves all three deployment modes; only environment var
 | **Kubernetes (Helm)** | Multi-user, HA, internet-exposed production | `helm upgrade --install halopsa-mcp helm/halopsa-mcp/` | [docs/SETUP.md#kubernetes-helm](docs/SETUP.md#kubernetes-helm) |
 
 1. Register an **Authorisation Code (Native Application)** in HaloPSA ([step-by-step](docs/SETUP.md#1-create-a-halopsa-api-application)).
-2. Copy `.env.example` to `.env`, set `HALOPSA_URL` and `HALOPSA_CLIENT_ID`, and start your chosen mode ([Local](docs/SETUP.md#local-stdio), [Docker](docs/SETUP.md#docker-http), or [Kubernetes](docs/SETUP.md#kubernetes-helm)).
+2. Set `HALOPSA_URL` and `HALOPSA_CLIENT_ID` with `dotnet user-secrets` or as environment variables, and start your chosen mode ([Local](docs/SETUP.md#local-stdio), [Docker](docs/SETUP.md#docker-http), or [Kubernetes](docs/SETUP.md#kubernetes-helm)).
 3. For several replicas, connect Redis using the Docker Compose or Helm examples in [docs/SETUP.md](docs/SETUP.md).
 
 ## Contents

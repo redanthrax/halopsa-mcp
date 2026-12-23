@@ -36,8 +36,8 @@ internal static class DesktopSetupEvaluator {
             : $"Ask the user to open {loginUrl} in a browser, sign in to HaloPSA, then retry.";
 
         var desktopHint =
-            "Desktop stdio: put HALOPSA_* vars in .env (not the MCP host config env block when using WSL). "
-            + "Restart the MCP host after changing .env or the MCP binary.";
+            "Desktop stdio: set HALOPSA_* with dotnet user-secrets or as environment variables (the MCP host config env block doesn't reach WSL); .env files aren't read. "
+            + "Restart the MCP host after changing settings or the MCP binary.";
 
         return new SetupStatus(
             Mode: "desktop_stdio",

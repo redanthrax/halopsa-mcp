@@ -19,6 +19,9 @@ internal static class AuthorizeEndpoint {
             .RequireRateLimiting("oauth");
     }
 
+    private const int MaxStateChars = 4_096;
+    private const int MaxChallengeChars = 128;
+
     private static IResult Authorize(
         AppConfig config,
         HaloPsaConfig haloPsaConfig,
@@ -40,6 +43,13 @@ internal static class AuthorizeEndpoint {
             });
         }
 
+        if (code_challenge.Length > MaxChallengeChars || state?.Length > MaxStateChars) {
+            return Results.BadRequest(new {
+                error = "invalid_request",
+                error_description = "state or code_challenge is too long"
+            });
+        }
+
         if (!OAuthResourceValidation.IsValid(config, resource)) {
             logger.LogWarning("Authorize rejected — invalid resource | resource={Resource}",
                 LogValue.Clean(resource));
@@ -53,7 +63,7 @@ internal static class AuthorizeEndpoint {
         var method = code_challenge_method ?? "plain";
         if (!string.Equals(method, "S256", StringComparison.Ordinal)) {
             logger.LogWarning("Authorize rejected — non-S256 challenge method | method={Method} client={ClientId}",
-                method, SecretRedactor.Hint(client_id));
+                LogValue.Clean(method), SecretRedactor.Hint(client_id));
             return Results.BadRequest(new {
                 error = "invalid_request",
                 error_description = "code_challenge_method must be S256"
@@ -100,8 +110,6 @@ internal static class AuthorizeEndpoint {
                 error_description = "redirect_uri is not allowed by MCP_DCR_ALLOWED_REDIRECT_URIS policy"
             });
         }
-
-        flowStore.CleanExpiredEntries();
 
         var clientCode = Convert.ToHexString(RandomNumberGenerator.GetBytes(16))
             .ToLower(CultureInfo.InvariantCulture);

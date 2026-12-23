@@ -32,14 +32,21 @@ public sealed class TrustedProxyConfigurationTests {
     }
 
     [Fact]
-    public void Override_replaces_the_default_and_skips_invalid_entries() {
-        var options = Resolve(" 10.42.0.0/16 , not-a-cidr,fd00::/8 ");
+    public void Override_replaces_the_default_and_accepts_single_addresses() {
+        var options = Resolve(" 10.42.0.0/16 , 10.0.0.5,fd00::/8 ");
 
         Assert.Equal(Forwarded, options.ForwardedHeaders);
         Assert.Equal(
-            ["10.42.0.0/16", "fd00::/8"],
+            ["10.0.0.5/32", "10.42.0.0/16", "fd00::/8"],
             options.KnownIPNetworks.Select(n => n.ToString()).Order(StringComparer.Ordinal));
         Assert.DoesNotContain(options.KnownIPNetworks, n => n.Contains(IPAddress.Loopback));
+    }
+
+    [Theory]
+    [InlineData("not-a-cidr")]
+    [InlineData("10.42.0.0/16,10.0.0.5/99")]
+    public void An_invalid_entry_is_refused(string value) {
+        Assert.Throws<InvalidOperationException>(() => Resolve(value));
     }
 
     [Theory]

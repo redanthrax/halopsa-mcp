@@ -1,3 +1,4 @@
+using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text;
@@ -33,7 +34,7 @@ internal partial class HaloPsaMcpTools {
             }
             McpInteractions.ReportProgress(progress, 1, 1, $"Query returned {result.Count} rows");
 
-            var jsonResponse = JsonSerializer.Serialize(result.Rows, IndentedJsonOptions);
+            var jsonResponse = JsonSerializer.Serialize(ApiRedactor.RedactRows(result.Rows), IndentedJsonOptions);
             var responseSizeKB = Encoding.UTF8.GetByteCount(jsonResponse) / 1024.0;
 
             string sizeWarning = "";

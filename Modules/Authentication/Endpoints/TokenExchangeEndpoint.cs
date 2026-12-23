@@ -17,11 +17,15 @@ internal static class TokenExchangeEndpoint {
     public static void MapTokenExchange(this IEndpointRouteBuilder app) {
         app.MapPost("/token", TokenExchange)
             .DisableAntiforgery()
+            .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes))
             .RequireRateLimiting("oauth");
     }
 
+    private const int MaxBodyBytes = 64 * 1024;
+
     private static async Task<IResult> TokenExchange(
         AppConfig config,
+        ClientRegistrationStore clientStore,
         ITokenStore tokenStorage,
         IOAuthFlowStore flowStore,
         HaloPsaTokenRefresher tokenRefresher,
@@ -35,10 +39,10 @@ internal static class TokenExchangeEndpoint {
         [FromForm] string? resource) {
         return (grant_type ?? "authorization_code") switch {
             "authorization_code" => await HandleAuthorizationCode(
-                config, tokenStorage, flowStore, logger, code, code_verifier, client_id, redirect_uri, resource)
+                config, clientStore, tokenStorage, flowStore, logger, code, code_verifier, client_id, redirect_uri, resource)
                 .ConfigureAwait(false),
             "refresh_token" => await HandleRefreshToken(
-                config, tokenStorage, tokenRefresher, logger, refresh_token, client_id, resource)
+                config, clientStore, tokenStorage, tokenRefresher, logger, refresh_token, client_id, resource)
                 .ConfigureAwait(false),
             _ => Results.BadRequest(new {
                 error = "unsupported_grant_type",
@@ -49,6 +53,7 @@ internal static class TokenExchangeEndpoint {
 
     private static async Task<IResult> HandleAuthorizationCode(
         AppConfig config,
+        ClientRegistrationStore clientStore,
         ITokenStore tokenStorage,
         IOAuthFlowStore flowStore,
         ILogger logger,
@@ -123,6 +128,7 @@ internal static class TokenExchangeEndpoint {
         var expiresAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + (completed.ExpiresIn - 60) * 1000;
         var issued = await tokenStorage.CreateSessionAsync(
             completed.AccessToken, completed.RefreshToken, expiresAt, completed.ClientId).ConfigureAwait(false);
+        clientStore.MarkSignedIn(completed.ClientId);
 
         return Results.Ok(new {
             access_token = issued.AccessToken,
@@ -135,6 +141,7 @@ internal static class TokenExchangeEndpoint {
 
     private static async Task<IResult> HandleRefreshToken(
         AppConfig config,
+        ClientRegistrationStore clientStore,
         ITokenStore tokenStorage,
         HaloPsaTokenRefresher tokenRefresher,
         ILogger logger,
@@ -181,6 +188,8 @@ internal static class TokenExchangeEndpoint {
                 SecretRedactor.Hint(refresh_token));
             return InvalidGrant("The refresh token was issued to a different client; sign in again");
         }
+
+        clientStore.MarkSignedIn(session.ClientId);
 
         if (!SessionValidity.IsUsable(session) || string.IsNullOrWhiteSpace(session.RefreshToken)) {
             await tokenStorage.InvalidateSessionAsync(session.SessionId).ConfigureAwait(false);

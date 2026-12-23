@@ -2,7 +2,7 @@ using HaloPsaMcp.Modules.Channel;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.Hosting;
 
-DotNetEnv.Env.TraversePath().Load();
+DotNetEnv.Env.NoClobber().TraversePath().Load();
 
 if (args.Contains(ChannelHost.Flag)) {
     return await ChannelHost.RunAsync().ConfigureAwait(false);

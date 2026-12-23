@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Net;
 using System.Text;
 using HaloPsaMcp.Modules.Authentication.Services;
@@ -53,6 +54,22 @@ public sealed class McpInteractionsTests {
         Assert.Contains("raised to side-effect", summary, StringComparison.Ordinal);
         Assert.Contains("Old note", summary, StringComparison.Ordinal);
         Assert.Contains("New note", summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Describe_keeps_short_fields_visible_and_counts_what_it_hides() {
+        var body = new JsonArray(new JsonObject {
+            ["note"] = new string('n', 9_000),
+            ["html"] = new string('h', 9_000),
+            ["emailto"] = "someone@client.example"
+        }, new JsonObject { ["note"] = "second" });
+
+        var text = McpInteractions.Describe(body);
+
+        Assert.StartsWith("(2 records)", text, StringComparison.Ordinal);
+        Assert.Contains("someone@client.example", text, StringComparison.Ordinal);
+        Assert.Contains("8700 more characters not shown", text, StringComparison.Ordinal);
+        Assert.Contains("second", text, StringComparison.Ordinal);
     }
 
     [Fact]

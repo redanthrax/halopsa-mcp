@@ -161,17 +161,18 @@ internal static class ApiBodyValidator {
 /// <summary>Finds body flags that make HaloPSA send email, SMS or surveys, which raise a write to side-effect.</summary>
 internal static class ApiBodyFlags {
     internal static string? FindRaisingFlag(JsonNode? body, IReadOnlyList<string> patterns) {
-        IEnumerable<JsonObject> items = body switch {
-            JsonObject single => [single],
-            JsonArray array => array.OfType<JsonObject>(),
-            _ => []
-        };
-        return items
-            .SelectMany(item => item)
+        return Properties(body)
             .Where(p => patterns.Any(pattern => ApiText.GlobMatch(pattern, p.Key)) && IsTruthy(p.Value))
             .Select(p => p.Key)
             .FirstOrDefault();
     }
+
+    private static IEnumerable<KeyValuePair<string, JsonNode?>> Properties(JsonNode? node) =>
+        node switch {
+            JsonObject obj => obj.SelectMany(p => Properties(p.Value).Prepend(p)),
+            JsonArray array => array.SelectMany(Properties),
+            _ => []
+        };
 
     internal static bool IsTruthy(JsonNode? value) =>
         value switch {

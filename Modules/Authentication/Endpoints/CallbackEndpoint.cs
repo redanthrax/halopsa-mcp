@@ -1,3 +1,4 @@
+using HaloPsaMcp.Modules.Common.Security;
 using HaloPsaMcp.Modules.Authentication.Models;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
@@ -30,7 +31,7 @@ internal static class CallbackEndpoint {
         [FromQuery] string? error) {
         if (!string.IsNullOrEmpty(error) || string.IsNullOrEmpty(code) || string.IsNullOrEmpty(state)) {
             logger.LogWarning("Callback rejected — error={Error} stateHint={StateHint}",
-                error, SecretRedactor.Hint(state));
+                LogValue.Clean(error), SecretRedactor.Hint(state));
             return Results.BadRequest("Authorization failed or missing parameters");
         }
 

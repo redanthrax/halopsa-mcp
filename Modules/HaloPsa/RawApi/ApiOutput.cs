@@ -20,6 +20,21 @@ internal static class ApiRedactor {
         return SecretWords.Any(w => compact.Contains(w, StringComparison.Ordinal));
     }
 
+    private static readonly string[] SecretMetadataSuffixes = [
+        "expiry", "expirydate", "expire", "expired", "expirydays", "expirymins", "dategenerated", "lastusedate", "used", "type", "method"
+    ];
+
+    /// <summary>Like <see cref="IsSecretName"/>, but allows columns that only describe a secret, such as its expiry.</summary>
+    internal static bool IsSecretColumn(string name) =>
+        IsSecretName(name) && !SecretMetadataSuffixes.Any(s => name.EndsWith(s, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Copies query rows with text in secret-like columns masked.</summary>
+    internal static List<Dictionary<string, object>> RedactRows(IEnumerable<Dictionary<string, object>> rows) =>
+        [.. rows.Select(row => row.ToDictionary(p => p.Key, p => IsSecretColumn(p.Key) && IsText(p.Value) ? Mask : p.Value))];
+
+    private static bool IsText(object? value) =>
+        value is string { Length: > 0 } or JsonElement { ValueKind: JsonValueKind.String };
+
     /// <summary>Masks in place and returns how many values were masked. Nulls, booleans and empty strings are kept.</summary>
     internal static int Redact(JsonNode? node) {
         switch (node) {

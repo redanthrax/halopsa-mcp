@@ -28,7 +28,7 @@ internal partial class HaloPsaMcpTools {
             ["target"] = target
         };
         if (McpInteractions.CanAsk(server)) {
-            var prompt = $"Delete this from HaloPSA?\nDELETE {endpoint}\nTarget: {McpInteractions.Clip(target?.ToJsonString() ?? "couldn't be read")}";
+            var prompt = $"Delete this from HaloPSA?\nDELETE {endpoint}\nTarget: {(target is null ? "couldn't be read" : McpInteractions.Describe(target))}";
             var outcome = await McpInteractions.TryConfirmAsync(server, prompt, cancellationToken).ConfigureAwait(false);
             if (outcome == ElicitationOutcome.Confirmed) {
                 return await delete().ConfigureAwait(false);

@@ -1,3 +1,5 @@
+using HaloPsaMcp.Modules.HaloPsa.RawApi;
+using System.Text.Json.Nodes;
 using System.Net;
 using HaloPsaMcp.Modules.Authentication.Models;
 using HaloPsaMcp.Modules.Authentication.Services;
@@ -47,6 +49,49 @@ public sealed class HardeningTests : IDisposable {
         });
 
         Assert.Equal("ip:203.0.113.7|cid:registered", HostingSetup.ResolveOAuthPartitionKey(Request("?client_id=registered")));
+    }
+
+    [Fact]
+    public async Task Clients_that_never_signed_in_are_evicted_first() {
+        await _clients.AddAsync(Client("signed-in", 1));
+        _clients.MarkSignedIn("signed-in");
+        for (var i = 0; i < 999; i++) {
+            Assert.True(await _clients.AddAsync(Client("idle" + i, 2)));
+        }
+
+        Assert.True(await _clients.AddAsync(Client("new", 3)));
+
+        Assert.True(_clients.Contains("signed-in"));
+        Assert.True(_clients.Contains("new"));
+        Assert.Equal(1000, _clients.Count);
+    }
+
+    private static RegisteredClient Client(string id, int age) {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + age;
+        return new() { ClientId = id, RedirectUris = ["https://claude.ai/api/mcp/auth_callback"], CreatedAt = now, LastUsedAt = now };
+    }
+
+    [Fact]
+    public void Query_rows_mask_text_in_secret_columns_without_changing_the_cached_rows() {
+        var rows = new List<Dictionary<string, object>> {
+            new() { ["ATeamviewerPassword"] = "hunter2", ["ACTokenExpiry"] = "2026-01-01", ["password_resets"] = 4, ["Aareadesc"] = "Client" }
+        };
+
+        var masked = Assert.Single(ApiRedactor.RedactRows(rows));
+
+        Assert.Equal(ApiRedactor.Mask, masked["ATeamviewerPassword"]);
+        Assert.Equal("2026-01-01", masked["ACTokenExpiry"]);
+        Assert.Equal(4, masked["password_resets"]);
+        Assert.Equal("Client", masked["Aareadesc"]);
+        Assert.Equal("hunter2", rows[0]["ATeamviewerPassword"]);
+    }
+
+    [Fact]
+    public void A_send_flag_is_found_at_any_depth() {
+        var body = JsonNode.Parse("""[{"id":1,"actions":[{"details":{"sendemail":true}}]}]""");
+
+        Assert.Equal("sendemail", ApiBodyFlags.FindRaisingFlag(body, ["sendemail"]));
+        Assert.Null(ApiBodyFlags.FindRaisingFlag(JsonNode.Parse("""{"a":{"sendemail":false}}"""), ["sendemail"]));
     }
 
     [Theory]

@@ -23,12 +23,20 @@ internal static class TrustedProxyConfiguration {
             }
 
             var cidrs = string.IsNullOrWhiteSpace(raw) ? DefaultTrustedCidrs : raw.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            foreach (var network in cidrs.Select(ParseCidr).OfType<System.Net.IPNetwork>()) {
-                options.KnownIPNetworks.Add(network);
+            foreach (var cidr in cidrs) {
+                options.KnownIPNetworks.Add(ParseCidr(cidr));
             }
         });
     }
 
-    private static System.Net.IPNetwork? ParseCidr(string cidr) =>
-        System.Net.IPNetwork.TryParse(cidr, out var network) ? network : null;
+    private static System.Net.IPNetwork ParseCidr(string cidr) {
+        if (System.Net.IPNetwork.TryParse(cidr, out var network)) {
+            return network;
+        }
+        if (System.Net.IPAddress.TryParse(cidr, out var address)) {
+            return new System.Net.IPNetwork(address, address.GetAddressBytes().Length * 8);
+        }
+        throw new InvalidOperationException(
+            $"TRUSTED_PROXY_CIDRS entry '{cidr}' is not an IP address or a CIDR range such as 10.42.0.0/16.");
+    }
 }

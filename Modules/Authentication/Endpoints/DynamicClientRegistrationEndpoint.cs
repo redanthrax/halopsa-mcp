@@ -16,8 +16,13 @@ internal static class DynamicClientRegistrationEndpoint {
     public static void MapDynamicClientRegistration(this IEndpointRouteBuilder app) {
         app.MapPost("/register", DynamicClientRegistration)
             .DisableAntiforgery()
+            .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes))
             .RequireRateLimiting("register");
     }
+
+    private const int MaxBodyBytes = 32 * 1024;
+    private const int MaxRedirectUris = 10;
+    private const int MaxRedirectUriChars = 2_048;
 
     private static async Task<IResult> DynamicClientRegistration(
         ClientRegistrationStore store,
@@ -50,6 +55,13 @@ internal static class DynamicClientRegistrationEndpoint {
             return Results.BadRequest(new {
                 error = "invalid_redirect_uri",
                 error_description = "redirect_uris must contain at least one URI"
+            });
+        }
+
+        if (redirectUris.Length > MaxRedirectUris || redirectUris.Any(u => u.Length > MaxRedirectUriChars)) {
+            return Results.BadRequest(new {
+                error = "invalid_redirect_uri",
+                error_description = $"redirect_uris may hold at most {MaxRedirectUris} URIs of {MaxRedirectUriChars} characters"
             });
         }
 

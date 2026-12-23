@@ -29,6 +29,7 @@ public sealed class ChannelRemoteSourceTests : IAsyncLifetime {
         "/.well-known/oauth-authorization-server/{*resourcePath}",
         "/.well-known/oauth-protected-resource",
         "/.well-known/oauth-protected-resource/{*resourcePath}",
+        "/assets/{name}",
         "/authorize",
         "/callback",
         "/health",

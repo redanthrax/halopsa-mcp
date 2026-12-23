@@ -67,7 +67,7 @@ Set `HALOPSA_LOG_UPSTREAM_ERRORS=1` in `.env` to see HaloPSA's reason for reject
 | `Modules/HaloPsa/` | HaloPSA client (`Services/`), Wolverine handlers (`Handlers/`) with their queries (`Queries/`) and commands (`Commands/`), the read cache (`Caching/`), the API operation catalog and its overlay (`Catalog/`), raw API tools and the write policy (`RawApi/`), typed-tool helpers (`Typed/`), the webhook receiver (`Endpoints/`) and the event inbox (`Events/`) |
 | `Modules/Mcp/` | MCP tools (`HaloPsaMcpTools.*.cs`, one file per area), the toolset registry (`McpToolsets.cs`), the tool filter pipeline with audit, read-only, time and size limits (`McpServerSetup.cs`, `McpToolLimits.cs`), session instructions and HTTP transport options |
 | `Modules/Channel/` | Claude Code channel (`--channel`) |
-| `Modules/Common/` | Shared config, security helpers (`SecretEnv`, startup guards, CORS), middleware, metrics, request-path logging (`HotPathLog`) |
+| `Modules/Common/` | Shared config, security helpers (`SecretEnv`, startup guards, CORS), middleware, metrics, request-path logging (`HotPathLog`), and the shell, stylesheet and fonts every HTML page uses (`Pages/`) |
 | `Modules/Hosting/` | HTTP and stdio host setup |
 | `Internal/Generated/` | Pre-generated Wolverine handler code |
 | `tests/HaloPsaMcp.Tests/` | xUnit tests; `TestDoubles/` has HTTP stubs and a manual clock |

@@ -3,6 +3,7 @@ using HaloPsaMcp.Modules.Authentication.Endpoints;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Metrics;
 using HaloPsaMcp.Modules.Common.Models;
+using HaloPsaMcp.Modules.Common.Pages;
 using HaloPsaMcp.Modules.HaloPsa.Catalog;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.Mcp;
@@ -128,6 +129,7 @@ internal static class HostingSetup {
         app.UseRateLimiter();
         MapHealthEndpoints(app, startedAt);
         app.MapMetrics(startedAt);
+        app.MapPageAssets();
         app.MapOAuthEndpoints(desktop: mode == McpHostMode.DesktopStdio);
     }
 

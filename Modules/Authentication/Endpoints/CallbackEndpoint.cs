@@ -33,14 +33,14 @@ internal static class CallbackEndpoint {
         if (!string.IsNullOrEmpty(error) || string.IsNullOrEmpty(code) || string.IsNullOrEmpty(state)) {
             logger.LogWarning("Callback rejected — error={Error} stateHint={StateHint}",
                 LogValue.Clean(error), SecretRedactor.Hint(state));
-            return Results.BadRequest("Authorization failed or missing parameters");
+            return LoginPages.Failed(context, "HaloPSA refused the sign-in, or it was cancelled. Try connecting again.", StatusCodes.Status400BadRequest);
         }
 
         if (!flowStore.TryRemovePending(state, out var pending) || pending is null ||
             DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() > pending.Expires) {
             logger.LogWarning("Callback rejected — state expired/unknown | stateHint={StateHint}",
                 SecretRedactor.Hint(state));
-            return Results.BadRequest("State expired or unknown — please try connecting again");
+            return LoginPages.Failed(context, "This sign-in expired or was already used. Try connecting again.", StatusCodes.Status400BadRequest);
         }
 
         if (!pending.IsDirectLogin
@@ -71,9 +71,10 @@ internal static class CallbackEndpoint {
                 logger.LogError(
                     "HaloPSA token exchange failed | status={Status} bodyBytes={BodyBytes}",
                     response.StatusCode, errorBytes.Length);
-                return Results.Problem(
-                    detail: $"HaloPSA token exchange failed ({(int)response.StatusCode}).",
-                    statusCode: (int)response.StatusCode);
+                return LoginPages.Failed(
+                    context,
+                    $"HaloPSA didn't accept the sign-in (status {(int)response.StatusCode}). Try again, or ask your administrator to check the server's HaloPSA settings.",
+                    (int)response.StatusCode);
             }
 
             var tokenData = await response.Content.ReadFromJsonAsync<TokenResponse>().ConfigureAwait(false)
@@ -123,12 +124,13 @@ internal static class CallbackEndpoint {
             return Results.Redirect(redirectUri.ToString());
         } catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) {
             logger.LogWarning("HaloPSA didn't answer during sign-in | error={Error}", ex.GetType().Name);
-            return Results.Problem(
-                detail: "HaloPSA didn't answer. Check that it's reachable, then try signing in again.",
-                statusCode: StatusCodes.Status502BadGateway);
+            return LoginPages.Failed(
+                context,
+                "HaloPSA didn't answer. Check that it's reachable, then try signing in again.",
+                StatusCodes.Status502BadGateway);
         } catch (Exception ex) {
             logger.LogError(ex, "OAuth callback token exchange error");
-            return Results.Problem(detail: "Token exchange failed. Please try signing in again.", statusCode: 500);
+            return LoginPages.Failed(context, "Something went wrong while signing in. Try again.", StatusCodes.Status500InternalServerError);
         }
     }
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using HaloPsaMcp.Modules.Common.Pages;
 using HaloPsaMcp.Modules.Mcp;
 using ModelContextProtocol.Authentication;
 
@@ -10,13 +11,13 @@ namespace HaloPsaMcp.Modules.Channel;
 internal sealed class ChannelSignIn(ChannelOptions options, IChannelSink sink, ILogger<ChannelSignIn> logger) {
     internal static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
 
-    private const string DonePage =
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>HaloPSA channel</title></head><body>" +
-        "<p>The HaloPSA channel is signed in. You can close this tab.</p></body></html>";
+    private static readonly TimeSpan AssetTimeout = TimeSpan.FromSeconds(2);
 
-    private const string FailedPage =
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>HaloPSA channel</title></head><body>" +
-        "<p>Sign-in didn't complete. Restart the Claude Code session to try again.</p></body></html>";
+    private static readonly string DonePage = WebPage.Render(
+        "Signed in to HaloPSA", "<p>The HaloPSA channel is signed in. You can close this tab.</p>");
+
+    private static readonly string FailedPage = WebPage.Render(
+        "Sign-in didn't complete", "<p>Restart the Claude Code session to try again.</p>");
 
     private int _attempts;
 
@@ -48,13 +49,13 @@ internal sealed class ChannelSignIn(ChannelOptions options, IChannelSink sink, I
                 throw new ChannelSourceException($"sign-in wasn't completed within {Timeout.TotalMinutes} minutes", ex);
             }
             if (request.Request.Url?.AbsolutePath != options.RedirectUri.AbsolutePath) {
-                request.Response.StatusCode = (int)HttpStatusCode.NotFound;
-                request.Response.Close();
+                await RespondWithAssetAsync(request).ConfigureAwait(false);
                 continue;
             }
             var query = request.Request.QueryString;
             var code = query["code"];
             await RespondAsync(request.Response, string.IsNullOrEmpty(code) ? FailedPage : DonePage).ConfigureAwait(false);
+            await ServeAssetsAsync(listener, cancellationToken).ConfigureAwait(false);
             if (string.IsNullOrEmpty(code)) {
                 throw new ChannelSourceException("sign-in was refused or cancelled");
             }
@@ -68,9 +69,39 @@ internal sealed class ChannelSignIn(ChannelOptions options, IChannelSink sink, I
         authorizationUri.AbsoluteUri,
         new Dictionary<string, string>(StringComparer.Ordinal) { ["kind"] = "status" });
 
-    private static async Task RespondAsync(HttpListenerResponse response, string html) {
-        var body = Encoding.UTF8.GetBytes(html);
-        response.ContentType = "text/html; charset=utf-8";
+    // The browser asks for the page's stylesheet and fonts after the redirect, and the listener is closed once this returns.
+    private static async Task ServeAssetsAsync(HttpListener listener, CancellationToken cancellationToken) {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(AssetTimeout);
+        try {
+            for (var served = 0; served < PageAssets.Count;) {
+                var request = await listener.GetContextAsync().WaitAsync(timeout.Token).ConfigureAwait(false);
+                if (await RespondWithAssetAsync(request).ConfigureAwait(false)) {
+                    served++;
+                }
+            }
+        } catch (Exception ex) when (ex is HttpListenerException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)) {
+            return;
+        }
+    }
+
+    private static async Task<bool> RespondWithAssetAsync(HttpListenerContext request) {
+        if (PageAssets.Find(request.Request.Url?.AbsolutePath) is not { } asset) {
+            request.Response.StatusCode = (int)HttpStatusCode.NotFound;
+            request.Response.Close();
+            return false;
+        }
+        await RespondAsync(request.Response, asset.ContentType, asset.Content).ConfigureAwait(false);
+        return true;
+    }
+
+    private static Task RespondAsync(HttpListenerResponse response, string html) {
+        response.Headers["Content-Security-Policy"] = WebPage.ContentSecurityPolicy;
+        return RespondAsync(response, WebPage.ContentType, Encoding.UTF8.GetBytes(html));
+    }
+
+    private static async Task RespondAsync(HttpListenerResponse response, string contentType, byte[] body) {
+        response.ContentType = contentType;
         response.ContentLength64 = body.Length;
         await response.OutputStream.WriteAsync(body).ConfigureAwait(false);
         response.Close();

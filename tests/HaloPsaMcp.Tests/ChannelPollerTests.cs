@@ -309,10 +309,12 @@ public sealed partial class ChannelPollerTests : IDisposable {
         using var http = new HttpClient();
         using var missing = await http.GetAsync(new Uri(options.RedirectUri, "/other"));
         using var done = await http.GetAsync(new Uri(options.RedirectUri + "?code=abc&state=s1"));
+        using var stylesheet = await http.GetAsync(new Uri(options.RedirectUri, "/assets/pages.css"));
         var result = await pending;
 
         Assert.Equal(System.Net.HttpStatusCode.NotFound, missing.StatusCode);
         Assert.True(done.IsSuccessStatusCode);
+        Assert.Equal("text/css", stylesheet.Content.Headers.ContentType?.MediaType);
         Assert.Equal("abc", result?.Code);
         Assert.Equal("s1", result?.State);
         var notice = Assert.Single(_sink.Sent);

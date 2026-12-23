@@ -48,7 +48,7 @@ public sealed class TokenLifetimeTests : IDisposable {
     [Fact]
     public async Task Access_token_stops_resolving_after_its_lifetime_but_the_session_stays() {
         using var store = CreateStore();
-        var issued = await store.CreateSessionAsync("halo_access", "halo_refresh", InOneHour);
+        var issued = await store.CreateSessionAsync("halo_access", "halo_refresh", InOneHour, desktop: true);
         Assert.NotNull(await store.GetTokenAsync(issued.AccessToken));
 
         _clock.Advance(TimeSpan.FromMinutes(61));
@@ -106,7 +106,7 @@ public sealed class TokenLifetimeTests : IDisposable {
     [Fact]
     public async Task Refresh_is_refused_once_the_session_is_older_than_the_maximum_age() {
         using var store = CreateStore();
-        var issued = await store.CreateSessionAsync("halo_access", "halo_refresh", InOneHour);
+        var issued = await store.CreateSessionAsync("halo_access", "halo_refresh", InOneHour, desktop: true);
 
         _clock.Advance(TimeSpan.FromDays(30) + TimeSpan.FromMinutes(1));
 

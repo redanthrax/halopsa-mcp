@@ -103,7 +103,7 @@ public sealed class McpInteractionsTests {
                 }
             };
             var tokenStore = new FileTokenStore(appConfig, DataProtectionProvider.Create("HaloPsaMcp.Tests"), NullLogger<FileTokenStore>.Instance);
-            await tokenStore.CreateSessionAsync("opaque-token", "refresh", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds());
+            await tokenStore.CreateSessionAsync("opaque-token", "refresh", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds(), desktop: true);
 
             var events = new List<ProgressNotificationValue>();
             var result = await HaloPsaMcpTools.HalopsaWhoami(

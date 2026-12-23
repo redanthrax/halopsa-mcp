@@ -20,13 +20,11 @@ internal sealed class McpToolsets {
     internal const string Sales = "sales";
     internal const string Billing = "billing";
     internal const string Events = "events";
-    internal const string Workflow = "workflow";
-    internal const string Triggers = "triggers";
-    internal const string Playbooks = "playbooks";
 
-    internal static readonly string[] Defaults = [Core, Api, Tickets, Crm, Assets, Time, Kb, Reporting];
-    internal static readonly string[] OptIn = [Events, Workflow, Triggers, Playbooks, Sales, Billing];
+    internal static readonly string[] Defaults = [Core, Api, Tickets, Crm, Assets, Time, Kb, Reporting, Sales, Billing];
+    internal static readonly string[] OptIn = [Events];
     internal static readonly string[] All = [.. Defaults, .. OptIn];
+    private static readonly string[] Removed = ["workflow", "triggers", "playbooks"];
 
     internal static readonly IReadOnlyDictionary<string, McpToolInfo> Tools = BuildTools();
 
@@ -47,18 +45,12 @@ internal sealed class McpToolsets {
 
     internal static bool IsWrite(string toolName) => Tools.TryGetValue(toolName, out var info) && info.Writes;
 
-    /// <summary>The default toolsets; <see cref="Events"/>, <see cref="Workflow"/>, <see cref="Triggers"/>, and <see cref="Playbooks"/> join automatically when configured.</summary>
-    internal static string[] DefaultsFor(bool webhookReceiver, bool workflow = false, bool triggers = false, bool playbooks = false) =>
-        [.. Defaults,
-            .. webhookReceiver ? [Events] : Array.Empty<string>(),
-            .. workflow ? [Workflow] : Array.Empty<string>(),
-            .. triggers ? [Triggers] : Array.Empty<string>(),
-            .. playbooks ? [Playbooks] : Array.Empty<string>()];
+    /// <summary>The default toolsets; <see cref="Events"/> joins them when the webhook receiver is configured.</summary>
+    internal static string[] DefaultsFor(bool webhookReceiver) => webhookReceiver ? [.. Defaults, Events] : Defaults;
 
-    internal static McpToolsets FromConfiguration(
-        IConfiguration configuration, bool webhookReceiver = false, bool workflow = false, bool triggers = false, bool playbooks = false) {
+    internal static McpToolsets FromConfiguration(IConfiguration configuration, bool webhookReceiver = false) {
         ArgumentNullException.ThrowIfNull(configuration);
-        var toolsets = ParseToolsets(configuration[ToolsetsEnv], DefaultsFor(webhookReceiver, workflow, triggers, playbooks));
+        var toolsets = ParseToolsets(configuration[ToolsetsEnv], DefaultsFor(webhookReceiver));
         var enabled = ParseEnabledTools(configuration[EnabledToolsEnv], toolsets);
         return new McpToolsets(toolsets, enabled);
     }
@@ -77,6 +69,9 @@ internal sealed class McpToolsets {
                 case "default":
                     result.UnionWith(defaults);
                     break;
+                case var _ when Removed.Contains(name, StringComparer.Ordinal):
+                    throw new InvalidOperationException(
+                        $"The '{name}' toolset in {ToolsetsEnv} was removed in 4.0. Take it out of {ToolsetsEnv}; see docs/MIGRATION-4.0.md.");
                 default:
                     if (!All.Contains(name, StringComparer.Ordinal)) {
                         throw new InvalidOperationException(
@@ -100,7 +95,7 @@ internal sealed class McpToolsets {
             if (!Tools.TryGetValue(name, out var info)) {
                 throw new InvalidOperationException(
                     $"{EnabledToolsEnv} names '{name}', which isn't a tool on this server. " +
-                    "See docs/MIGRATION-2.0.md for renamed and removed tools.");
+                    "See docs/MIGRATION-4.0.md and docs/MIGRATION-2.0.md for renamed and removed tools.");
             }
             if (!info.Toolsets.Any(toolsets.Contains)) {
                 throw new InvalidOperationException(
@@ -145,10 +140,11 @@ internal sealed class McpToolsets {
         Add(Core, false, "setup", "auth_status", "whoami", "clear_cache", "setup_cache_webhook");
         Add(Api, false, "api_search", "api_describe", "api_get", "api_invoke");
         Add(Tickets, false, "list_tickets", "get_ticket", "list_actions", "list_lookups", "get_ticket_type", "get_outcome",
-            "list_attachments", "download_attachment");
+            "list_attachments", "download_attachment", "ticket_summary", "list_ticket_approvals", "list_canned_texts");
         Add(Tickets, true, "create_ticket", "update_ticket", "add_action", "upload_attachment", "link_tickets");
-        Add(Crm, false, "list_clients", "get_client", "list_sites", "list_users", "get_user", "list_agents", "list_contracts");
-        Add(Crm, true, "create_user", "update_user");
+        Add(Crm, false, "list_clients", "get_client", "list_sites", "list_users", "get_user", "list_agents", "list_contracts",
+            "get_site", "get_contract");
+        Add(Crm, true, "create_user", "update_user", "create_client", "update_client", "create_site", "update_site");
         Add(Assets, false, "list_assets", "get_asset");
         Add(Assets, true, "create_asset", "update_asset");
         Add(Time, false, "get_timesheet", "list_timesheet_events", "list_appointments");
@@ -159,17 +155,13 @@ internal sealed class McpToolsets {
         Add(Reporting, false, "query", "get_schema", "db_catalog", "db_reference", "get_contract_utilisation",
             "list_reports", "get_report_definition", "run_report", "list_surveys");
         Add(Sales, false, "list_projects", "list_opportunities");
-        Add(Billing, false, "list_invoices", "get_invoice", "list_items", "list_recurring_invoices");
+        Add(Sales, true, "create_quote", "update_quote");
+        Add(Billing, false, "list_invoices", "get_invoice", "list_items", "list_recurring_invoices",
+            "get_item", "get_recurring_invoice", "list_suppliers", "get_supplier", "list_purchase_orders", "get_purchase_order");
         Add(Events, false, "events_list", "events_claim", "events_complete");
-        Add(Workflow, false, "workflow_proposals_list", "workflow_proposal_reject");
-        Add(Workflow, true, "workflow_proposal_approve", "workflow_proposal_create");
-        Add(Triggers, false, "triggers_list");
-        Add(Triggers, true, "trigger_fire");
-        Add(Playbooks, false, "playbooks_list", "playbook_get", "playbook_match");
-        Add(Playbooks, true, "playbook_upsert", "playbook_delete", "playbooks_learn");
         tools["halopsa_list_slas"] = new McpToolInfo([Tickets, Reporting], false);
-        foreach (var quoteTool in new[] { "halopsa_list_quotes", "halopsa_get_quote" }) {
-            tools[quoteTool] = new McpToolInfo([Sales, Billing], false);
+        foreach (var salesTool in new[] { "halopsa_list_quotes", "halopsa_get_quote", "halopsa_list_sales_orders", "halopsa_get_sales_order" }) {
+            tools[salesTool] = new McpToolInfo([Sales, Billing], false);
         }
         return tools;
     }

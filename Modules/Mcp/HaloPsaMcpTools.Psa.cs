@@ -133,7 +133,7 @@ internal partial class HaloPsaMcpTools {
                 tags.Add(HaloPsaCacheTags.Ticket(tid));
             }
             await client.InvalidateCacheAsync(tags, cancellationToken).ConfigureAwait(false);
-            return RenderSavedEntity("appointment", saved);
+            return await RenderVerifiedAsync(client, "appointment", "/api/Appointment", body, saved, cancellationToken).ConfigureAwait(false);
         }, cancellationToken);
     }
 
@@ -191,26 +191,32 @@ internal partial class HaloPsaMcpTools {
             await client.InvalidateCacheAsync(
                 [HaloPsaCacheTags.Collection("Appointment"), HaloPsaCacheTags.Entity("Appointment", id)],
                 cancellationToken).ConfigureAwait(false);
-            return RenderSavedEntity("appointment", saved);
+            return await RenderVerifiedAsync(client, "appointment", "/api/Appointment", body, saved, cancellationToken).ConfigureAwait(false);
         }, cancellationToken);
     }
 
     [McpServerTool(ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = true)]
-    [Description("Delete a HaloPSA calendar appointment by ID.")]
+    [Description("Delete a HaloPSA calendar appointment by ID. " + DeleteConfirmationNote)]
     public static Task<string> HalopsaDeleteAppointment(
         HaloPsaClientFactory clientFactory,
         IHttpContextAccessor? httpContextAccessor,
         AppConfig appConfig,
+        ApiPolicy policy,
+        ApiConfirmationTokens confirmationTokens,
         [Description("Appointment ID to delete")] int id,
+        [Description("true to delete with confirmation_token; omit or false to preview only")] bool confirm = false,
+        [Description("Token from a previous preview, when the client can't ask the user")] string? confirmation_token = null,
+        McpServer? server = null,
         CancellationToken cancellationToken = default) {
         RequirePositive(id, "id");
-        return WithClient(clientFactory, httpContextAccessor, appConfig, async client => {
-            await client.DeleteAsync($"/api/Appointment/{id}", cancellationToken: cancellationToken).ConfigureAwait(false);
-            await client.InvalidateCacheAsync(
-                [HaloPsaCacheTags.Collection("Appointment"), HaloPsaCacheTags.Entity("Appointment", id)],
-                cancellationToken).ConfigureAwait(false);
-            return ToJson(new { success = true, deleted_id = id });
-        }, cancellationToken);
+        return WithClient(clientFactory, httpContextAccessor, appConfig, client => ConfirmDeleteAsync(
+            client, server, policy, confirmationTokens, $"/api/Appointment/{id}", confirm, confirmation_token, async () => {
+                await client.DeleteAsync($"/api/Appointment/{id}", cancellationToken: cancellationToken).ConfigureAwait(false);
+                await client.InvalidateCacheAsync(
+                    [HaloPsaCacheTags.Collection("Appointment"), HaloPsaCacheTags.Entity("Appointment", id)],
+                    cancellationToken).ConfigureAwait(false);
+                return ToJson(new { success = true, deleted_id = id });
+            }, cancellationToken), cancellationToken);
     }
 
     [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
@@ -246,7 +252,7 @@ internal partial class HaloPsaMcpTools {
             var saved = await client.PostAsync<JsonElement>("/api/KBArticle", new[] { body }, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
             await client.InvalidateCacheAsync([HaloPsaCacheTags.Collection("KBArticle")], cancellationToken).ConfigureAwait(false);
-            return RenderSavedEntity("article", saved);
+            return await RenderVerifiedAsync(client, "article", "/api/KBArticle", body, saved, cancellationToken).ConfigureAwait(false);
         }, cancellationToken);
     }
 
@@ -283,7 +289,7 @@ internal partial class HaloPsaMcpTools {
             await client.InvalidateCacheAsync(
                 [HaloPsaCacheTags.Collection("KBArticle"), HaloPsaCacheTags.Entity("KBArticle", id)],
                 cancellationToken).ConfigureAwait(false);
-            return RenderSavedEntity("article", saved);
+            return await RenderVerifiedAsync(client, "article", "/api/KBArticle", body, saved, cancellationToken).ConfigureAwait(false);
         }, cancellationToken);
     }
 
@@ -320,7 +326,7 @@ internal partial class HaloPsaMcpTools {
                 .ConfigureAwait(false);
             await client.InvalidateCacheAsync([HaloPsaCacheTags.Assets, HaloPsaCacheTags.Client(client_id)], cancellationToken)
                 .ConfigureAwait(false);
-            return RenderSavedEntity("asset", saved);
+            return await RenderVerifiedAsync(client, "asset", "/api/Asset", body, saved, cancellationToken).ConfigureAwait(false);
         }, cancellationToken);
     }
 
@@ -363,7 +369,7 @@ internal partial class HaloPsaMcpTools {
                 tags.Add(HaloPsaCacheTags.Client(cid));
             }
             await client.InvalidateCacheAsync(tags, cancellationToken).ConfigureAwait(false);
-            return RenderSavedEntity("asset", saved);
+            return await RenderVerifiedAsync(client, "asset", "/api/Asset", body, saved, cancellationToken).ConfigureAwait(false);
         }, cancellationToken);
     }
 
@@ -414,7 +420,7 @@ internal partial class HaloPsaMcpTools {
                 tags.Add(HaloPsaCacheTags.Client(cid));
             }
             await client.InvalidateCacheAsync(tags, cancellationToken).ConfigureAwait(false);
-            return RenderSavedEntity("user", saved);
+            return await RenderVerifiedAsync(client, "user", "/api/Users", body, saved, cancellationToken).ConfigureAwait(false);
         }, cancellationToken);
     }
 
@@ -463,7 +469,14 @@ internal partial class HaloPsaMcpTools {
         }
     }
 
-    private static string RenderSavedEntity(string key, JsonElement saved) {
+    private static async Task<string> RenderVerifiedAsync(
+        HaloPsaClient client, string key, string endpoint, Dictionary<string, object> sent, JsonElement saved, CancellationToken cancellationToken) {
+        var id = HaloPsaJson.Int(HaloPsaJson.First(saved) ?? saved, "id");
+        var readBack = await WriteReadBack.CheckAsync(client, endpoint, id, sent, cancellationToken).ConfigureAwait(false);
+        return RenderSavedEntity(key, saved, readBack);
+    }
+
+    private static string RenderSavedEntity(string key, JsonElement saved, WriteReadBack readBack) {
         var first = HaloPsaJson.First(saved) ?? saved;
         var node = JsonSerializer.SerializeToNode(first);
         ApiRedactor.Redact(node);
@@ -475,8 +488,9 @@ internal partial class HaloPsaMcpTools {
             }
         }
         return ApiOutputLimiter.Render(new JsonObject {
-            ["success"] = true,
+            ["success"] = !readBack.HasMismatch,
             ["id"] = HaloPsaJson.Int(first, "id"),
+            ["read_back"] = readBack.ToJson(),
             [key] = node
         }, key);
     }

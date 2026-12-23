@@ -57,8 +57,10 @@ internal sealed partial record ListExcerpt(string[] Fields, string FullTextTool)
 
     private static bool LooksLikeHtml(string value) => value.Contains('<', StringComparison.Ordinal) && Tag().IsMatch(value);
 
+    internal static string StripTags(string html) => Tag().Replace(HiddenHtml().Replace(html, " "), " ");
+
     private static string PlainText(string html) {
-        var text = Tag().Replace(HiddenHtml().Replace(html, " "), " ");
+        var text = StripTags(html);
         return WebUtility.HtmlDecode(text);
     }
 }

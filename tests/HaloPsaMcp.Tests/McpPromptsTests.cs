@@ -6,7 +6,6 @@ using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.Hosting;
 using HaloPsaMcp.Modules.Mcp;
-using HaloPsaMcp.Modules.Workflow;
 using HaloPsaMcp.Tests.TestDoubles;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -26,11 +25,8 @@ public sealed class McpPromptsTests : IAsyncLifetime {
     private WebApplication? _app;
     private HttpClient _client = null!;
 
-    private async Task StartAsync(bool webhook = true, bool worker = false, string? toolsets = null, bool readOnly = false) {
+    private async Task StartAsync(bool webhook = true, string? toolsets = null, bool readOnly = false) {
         Directory.CreateDirectory(_tempDir);
-        var rules = Path.Combine(_tempDir, "rules.json");
-        await File.WriteAllTextAsync(rules, await File.ReadAllTextAsync(
-            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "docs", "workflow-rules.example.json")));
         SetEnv("HALOPSA_API_CATALOG", "off");
         SetEnv("HALOPSA_TOKEN_STORE_BACKEND", null);
         SetEnv("HALOPSA_CACHE", null);
@@ -43,15 +39,6 @@ public sealed class McpPromptsTests : IAsyncLifetime {
         SetEnv("MCP_TOOLSETS", toolsets);
         SetEnv("MCP_ENABLED_TOOLS", null);
         SetEnv("HALOPSA_READ_ONLY", readOnly ? "true" : null);
-        SetEnv(WorkflowOptions.EnabledEnv, worker ? "true" : null);
-        SetEnv(WorkflowOptions.WorkflowApiKeyEnv, worker ? "sk-test" : null);
-        SetEnv(WorkflowOptions.ApiKeyEnv, null);
-        SetEnv(WorkflowOptions.ProviderEnv, worker ? WorkflowOptions.OpenAiProvider : null);
-        SetEnv(WorkflowOptions.ClientIdEnv, "workflow-app");
-        SetEnv(WorkflowOptions.ClientSecretEnv, "workflow-secret");
-        SetEnv(WorkflowOptions.RulesFileEnv, rules);
-        SetEnv(WorkflowOptions.NoteOutcomeEnv, "7");
-        SetEnv(WorkflowOptions.PollSecondsEnv, "300");
 
         var halo = new StubHttpHandler { Responder = _ => new HttpResponseMessage(HttpStatusCode.NotFound) };
         _app = HttpHost.Build([], new AppConfig {
@@ -62,7 +49,6 @@ public sealed class McpPromptsTests : IAsyncLifetime {
         }, DateTime.UtcNow, "text", builder => {
             builder.WebHost.UseTestServer();
             builder.Services.AddSingleton<IHttpClientFactory>(new SingleHttpClientFactory(new HttpClient(halo)));
-            builder.Services.AddSingleton<IWorkflowModelClient>(new FakeModel());
         });
         await _app.StartAsync();
         _client = _app.GetTestClient();
@@ -120,7 +106,7 @@ public sealed class McpPromptsTests : IAsyncLifetime {
 
     [Fact]
     public async Task All_triage_prompts_are_listed_and_render_when_toolsets_are_enabled() {
-        await StartAsync(webhook: true, worker: true);
+        await StartAsync(webhook: true);
 
         var listed = await SendMcpAsync("prompts/list");
         var names = listed.GetProperty("result").GetProperty("prompts").EnumerateArray()
@@ -128,7 +114,6 @@ public sealed class McpPromptsTests : IAsyncLifetime {
 
         Assert.Contains(HaloPsaMcpPrompts.TriageTicketName, names);
         Assert.Contains(HaloPsaMcpPrompts.TriageInboxName, names);
-        Assert.Contains(HaloPsaMcpPrompts.ReviewProposalsName, names);
         Assert.Contains(HaloPsaMcpPrompts.DraftReplyName, names);
         Assert.Contains(HaloPsaMcpPrompts.HandoffSummaryName, names);
         Assert.Contains(HaloPsaMcpPrompts.MyQueueName, names);
@@ -154,14 +139,6 @@ public sealed class McpPromptsTests : IAsyncLifetime {
         Assert.Contains("limit=5", inboxText, StringComparison.Ordinal);
         Assert.Contains("type=\"ticket\"", inboxText, StringComparison.Ordinal);
 
-        var proposalPrompt = await SendMcpAsync("prompts/get", new Dictionary<string, object> {
-            ["name"] = HaloPsaMcpPrompts.ReviewProposalsName,
-            ["arguments"] = new Dictionary<string, object> { ["ticket_id"] = "123" }
-        });
-        var proposalText = proposalPrompt.GetProperty("result").GetProperty("messages")[0].GetProperty("content").GetProperty("text").GetString()!;
-        Assert.Contains("ticket_id=123", proposalText, StringComparison.Ordinal);
-        Assert.Contains("content_hash", proposalText, StringComparison.Ordinal);
-
         var draftPrompt = await SendMcpAsync("prompts/get", new Dictionary<string, object> {
             ["name"] = HaloPsaMcpPrompts.DraftReplyName,
             ["arguments"] = new Dictionary<string, object> { ["ticket_id"] = "123", ["tone"] = "friendly" }
@@ -181,7 +158,7 @@ public sealed class McpPromptsTests : IAsyncLifetime {
 
     [Fact]
     public async Task Multi_toolset_prompts_require_every_needed_toolset() {
-        await StartAsync(webhook: false, worker: false, toolsets: "core,tickets");
+        await StartAsync(webhook: false, toolsets: "core,tickets");
 
         var listed = await SendMcpAsync("prompts/list");
         var names = listed.GetProperty("result").GetProperty("prompts").EnumerateArray()
@@ -204,7 +181,7 @@ public sealed class McpPromptsTests : IAsyncLifetime {
 
     [Fact]
     public async Task Prompts_are_filtered_to_enabled_toolsets_and_disabled_prompts_are_refused() {
-        await StartAsync(webhook: false, worker: false, toolsets: "core");
+        await StartAsync(webhook: false, toolsets: "core");
 
         var listed = await SendMcpAsync("prompts/list");
         var names = listed.GetProperty("result").GetProperty("prompts").EnumerateArray()
@@ -222,7 +199,7 @@ public sealed class McpPromptsTests : IAsyncLifetime {
 
     [Fact]
     public async Task Read_only_mode_is_reflected_in_prompt_guidance() {
-        await StartAsync(webhook: true, worker: false, readOnly: true);
+        await StartAsync(webhook: true, readOnly: true);
 
         var ticketPrompt = await SendMcpAsync("prompts/get", new Dictionary<string, object> {
             ["name"] = HaloPsaMcpPrompts.TriageTicketName,

@@ -40,7 +40,7 @@ public class TokenStorageReloadTests
             using (var b = new FileTokenStore(MakeConfig(path), dp, NullLogger<FileTokenStore>.Instance))
             {
                 var futureExpiry = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds();
-                await b.CreateSessionAsync("halo_access_xyz", "halo_refresh_xyz", futureExpiry);
+                await b.CreateSessionAsync("halo_access_xyz", "halo_refresh_xyz", futureExpiry, desktop: true);
             }
 
             // Wait for FileSystemWatcher debounce + reload.

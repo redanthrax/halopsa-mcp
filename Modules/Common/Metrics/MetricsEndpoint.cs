@@ -1,12 +1,10 @@
+using HaloPsaMcp.Modules.Common.Models;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using HaloPsaMcp.Modules.Authentication.Services;
 using HaloPsaMcp.Modules.HaloPsa.Caching;
 using HaloPsaMcp.Modules.HaloPsa.Events;
-using HaloPsaMcp.Modules.Patterns;
-using HaloPsaMcp.Modules.Triggers;
-using HaloPsaMcp.Modules.Workflow;
 
 namespace HaloPsaMcp.Modules.Common.Metrics;
 
@@ -16,10 +14,10 @@ namespace HaloPsaMcp.Modules.Common.Metrics;
 /// </summary>
 internal static class MetricsEndpoint {
     public static void MapMetrics(this WebApplication app, DateTime startedAt) {
-        if (!string.Equals(Environment.GetEnvironmentVariable("MCP_METRICS_ENABLED"), "1", StringComparison.Ordinal)) {
+        if (!string.Equals(AppSettings.Get("MCP_METRICS_ENABLED"), "1", StringComparison.Ordinal)) {
             return;
         }
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MCP_METRICS_TOKEN"))) {
+        if (string.IsNullOrWhiteSpace(AppSettings.Get("MCP_METRICS_TOKEN"))) {
             app.Logger.LogWarning("MCP_METRICS_ENABLED=1 without MCP_METRICS_TOKEN: /metrics is not mapped");
             return;
         }
@@ -30,12 +28,6 @@ internal static class MetricsEndpoint {
             ClientRegistrationStore clients,
             HaloPsaReadCache readCache,
             EventInboxMetrics events,
-            WorkflowMetrics workflow,
-            WorkflowOptions workflowOptions,
-            TriggerMetrics triggers,
-            TriggerOptions triggerOptions,
-            PatternMetrics patterns,
-            PatternOptions patternOptions,
             HttpContext http) => {
             if (!IsAuthorized(http)) {
                 return Results.Unauthorized();
@@ -53,21 +45,12 @@ internal static class MetricsEndpoint {
                 AppendCacheCounters(sb, readCache.Metrics);
             }
             AppendEventCounters(sb, events);
-            if (workflowOptions.Enabled || workflowOptions.ProposalsEnabled) {
-                AppendWorkflowCounters(sb, workflow);
-            }
-            if (triggerOptions.Enabled) {
-                AppendTriggerCounters(sb, triggers);
-            }
-            if (patternOptions.Enabled) {
-                AppendPatternCounters(sb, patterns);
-            }
             return Results.Text(sb.ToString(), "text/plain; version=0.0.4; charset=utf-8");
         });
     }
 
     internal static bool IsAuthorized(HttpContext http) {
-        var required = Environment.GetEnvironmentVariable("MCP_METRICS_TOKEN");
+        var required = AppSettings.Get("MCP_METRICS_TOKEN");
         if (string.IsNullOrWhiteSpace(required)) {
             return false;
         }
@@ -94,24 +77,6 @@ internal static class MetricsEndpoint {
         AppendCounter(sb, "halopsa_mcp_events_deduped_total", metrics.Deduped);
         AppendCounter(sb, "halopsa_mcp_events_trimmed_total", metrics.Trimmed);
         AppendCounter(sb, "halopsa_mcp_events_append_failures_total", metrics.Failed);
-    }
-
-    internal static void AppendWorkflowCounters(StringBuilder sb, WorkflowMetrics metrics) {
-        foreach (var (name, value) in metrics.Counters()) {
-            AppendCounter(sb, name, value);
-        }
-    }
-
-    internal static void AppendTriggerCounters(StringBuilder sb, TriggerMetrics metrics) {
-        foreach (var (name, value) in metrics.Counters()) {
-            AppendCounter(sb, name, value);
-        }
-    }
-
-    internal static void AppendPatternCounters(StringBuilder sb, PatternMetrics metrics) {
-        foreach (var (name, value) in metrics.Counters()) {
-            AppendCounter(sb, name, value);
-        }
     }
 
     private static string TierLabel(HaloPsaCacheTier tier) => "tier=\"" + tier.ToString().ToLowerInvariant() + "\"";

@@ -220,7 +220,7 @@ internal static class CacheWebhookSetup {
     }
 
     private static string Username =>
-        Environment.GetEnvironmentVariable(HaloPsaWebhookEndpoint.UsernameEnv) is { Length: > 0 } u ? u : HaloPsaWebhookEndpoint.DefaultUsername;
+        AppSettings.Get(HaloPsaWebhookEndpoint.UsernameEnv) is { Length: > 0 } u ? u : HaloPsaWebhookEndpoint.DefaultUsername;
 
     private static bool HasTicketIdMapping(JsonElement webhook) =>
         Number(webhook, "payload_type") == 1 &&

@@ -8,10 +8,10 @@ internal static class McpSessionInstructions {
     private static readonly System.Text.CompositeFormat DesktopUnauthenticatedFormat = System.Text.CompositeFormat.Parse(DesktopUnauthenticatedTemplate);
     private static readonly System.Text.CompositeFormat AuthenticatedFormat = System.Text.CompositeFormat.Parse(AuthenticatedTemplate);
 
-    internal static string Build(AppConfig config, bool authenticated, McpHostMode mode, bool readOnly = false, bool playbooksEnabled = false) {
+    internal static string Build(AppConfig config, bool authenticated, McpHostMode mode, bool readOnly = false) {
         var loginUrl = HaloPsaMcpConstants.GetLoginUrl(config);
         if (authenticated) {
-            return Authenticated(config, readOnly, playbooksEnabled);
+            return Authenticated(config, readOnly);
         }
 
         return mode == McpHostMode.DesktopStdio
@@ -20,13 +20,13 @@ internal static class McpSessionInstructions {
     }
 
     internal static async Task<string> BuildForHttpSessionAsync(
-        HttpContext context, AppConfig config, ITokenStore tokenStore, bool readOnly, CancellationToken cancellationToken, bool playbooksEnabled = false) {
+        HttpContext context, AppConfig config, ITokenStore tokenStore, bool readOnly, CancellationToken cancellationToken) {
         if (await IsBearerSessionValidAsync(context, tokenStore, cancellationToken).ConfigureAwait(false)) {
-            return Authenticated(config, readOnly, playbooksEnabled);
+            return Authenticated(config, readOnly);
         }
 
         var authenticated = await tokenStore.HasValidTokensAsync(cancellationToken).ConfigureAwait(false);
-        return Build(config, authenticated, McpHostMode.Http, readOnly, playbooksEnabled);
+        return Build(config, authenticated, McpHostMode.Http, readOnly);
     }
 
     internal static async Task<bool> IsBearerSessionValidAsync(
@@ -41,10 +41,9 @@ internal static class McpSessionInstructions {
         return await tokenStore.IsValidSessionAsync(token, cancellationToken).ConfigureAwait(false);
     }
 
-    private static string Authenticated(AppConfig config, bool readOnly, bool playbooksEnabled) =>
+    private static string Authenticated(AppConfig config, bool readOnly) =>
         string.Format(System.Globalization.CultureInfo.InvariantCulture, AuthenticatedFormat, config.HaloPsa.Url)
         + (readOnly ? ReadOnlyNote : WriteNote)
-        + (playbooksEnabled ? PlaybooksEnabledNote : PlaybooksAvailableNote)
         + TimeZoneNote();
 
     private static string TimeZoneNote() =>
@@ -65,20 +64,6 @@ internal static class McpSessionInstructions {
     private const string ReadOnlyNote = """
 
         This server is read-only (HALOPSA_READ_ONLY=true): tools that change HaloPSA refuse.
-        """;
-
-    private const string PlaybooksEnabledNote = """
-
-        Ticket Playbooks (enabled): This server stores reusable Ticket Playbooks (recurring solutions, procedures, investigations, dispatch, scheduling, and custom kinds) in PostgreSQL and automatically applies them to matching incoming HaloPSA tickets. Whenever a tech or manager is investigating a ticket, conducting a ticket QA / missed-runbook review, working through a repeatable request (such as a quarantine release review, adding a user to a shared mailbox, access changes, or recurring fixes), or asking how to perform a procedure with their tooling:
-        1. Check existing HaloPSA playbooks with halopsa_playbook_match (or inspect the _playbooks hint returned by halopsa_get_ticket, halopsa_list_actions, and halopsa_add_action).
-        2. Even when the team already has an internal runbook or skill in another tool or repo, if HaloPSA returns _playbooks.matched_count == 0, technicians will NOT automatically see guidance or trigger automated checks on future HaloPSA tickets until it is also saved as a HaloPSA Ticket Playbook (action_mode="private_note" for an automatic private checklist note, "proposal" for a human-approved change, or "trigger" for an external skill runner).
-        3. When wrapping up a ticket review, multi-connector investigation, or repeatable how-to where _playbooks.matched_count == 0 (or where better steps were found), include a brief, concrete offer alongside your wrap-up to save it as a Ticket Playbook (halopsa_playbook_upsert).
-        4. Always confirm with the user before calling halopsa_playbook_upsert, and strip all customer PII, user names, domains, ticket numbers and credentials. Once the user says yes, call halopsa_playbook_upsert directly (using status="pinned" when they want it applied on the very next matching ticket) — do NOT hand the user raw JSON files or ask them to edit server config; both enabled kinds and custom kind names match incoming tickets automatically. Check the returned auto_match_active/warning field and never leave a playbook in a disabled kind.
-        """;
-
-    private const string PlaybooksAvailableNote = """
-
-        Ticket Playbooks (not enabled on this instance): HaloPSA MCP includes a PostgreSQL + AI Ticket Playbooks capability that categorizes recurring tickets/solutions and automatically posts private guidance notes (or triggers external skill runners) for repeatable investigations and requests (such as quarantine release checks or adding a user to a shared mailbox). When a tech or manager reviews a missed runbook on a ticket, investigates a repeatable request, or asks how to make a procedure appear automatically on future tickets, mention that they can enable Ticket Playbooks (HALOPSA_PLAYBOOKS_ENABLED=true + HALOPSA_POSTGRES_CONNECTION + an AI provider API key).
         """;
 
     private const string DesktopUnauthenticatedTemplate = """

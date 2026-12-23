@@ -10,7 +10,11 @@ public interface ITokenStore : IDisposable {
     /// <summary>Human-readable backend id for logs and health checks (e.g. "file", "redis").</summary>
     string Backend { get; }
 
-    Task<IssuedTokens> CreateSessionAsync(string haloPsaAccess, string? haloPsaRefresh, long expiresAt, string? clientId = null);
+    /// <summary>
+    /// Creates an MCP session. <c>desktop</c> is true only for the desktop /login page: in stdio mode the server acts as a desktop
+    /// session, never one created through the localhost OAuth endpoints, which any local program can drive.
+    /// </summary>
+    Task<IssuedTokens> CreateSessionAsync(string haloPsaAccess, string? haloPsaRefresh, long expiresAt, string? clientId = null, bool desktop = false);
 
     /// <summary>Resolves an MCP bearer token; null when it is unknown, rotated away or past its lifetime.</summary>
     Task<UserTokenEntry?> GetTokenAsync(string mcpToken, CancellationToken cancellationToken = default);

@@ -37,14 +37,14 @@ internal static class OAuthDiscovery {
         SecretEnv.IsSet(DcrInitialAccessTokenEnv);
 
     public static bool IsOpenDcrEnabled() {
-        if (IsTruthy(Environment.GetEnvironmentVariable(OpenDcrEnv))) {
+        if (IsTruthy(AppSettings.Get(OpenDcrEnv))) {
             return true;
         }
         return !IsDcrInitialAccessTokenConfigured();
     }
 
     public static bool RequiresDcrInitialAccessToken() =>
-        IsDcrInitialAccessTokenConfigured() && !IsTruthy(Environment.GetEnvironmentVariable(OpenDcrEnv));
+        IsDcrInitialAccessTokenConfigured() && !IsTruthy(AppSettings.Get(OpenDcrEnv));
 
     public static string? GetDcrInitialAccessToken() =>
         SecretEnv.Get(DcrInitialAccessTokenEnv);
@@ -62,14 +62,10 @@ internal static class OAuthDiscovery {
         };
     }
 
-    public static object BuildAuthorizationServerMetadata(AppConfig config, bool clientCredentialsEnabled = false) {
+    public static object BuildAuthorizationServerMetadata(AppConfig config) {
         var authBaseUrl = AppConfigRuntime.ResolveAuthBaseUrl(config);
-        string[] grantTypes = clientCredentialsEnabled
-            ? ["authorization_code", "refresh_token", "client_credentials"]
-            : ["authorization_code", "refresh_token"];
-        string[] tokenAuthMethods = clientCredentialsEnabled
-            ? ["none", "client_secret_basic", "client_secret_post"]
-            : ["none"];
+        string[] grantTypes = ["authorization_code", "refresh_token"];
+        string[] tokenAuthMethods = ["none"];
 
         if (RequiresDcrInitialAccessToken()) {
             return new {

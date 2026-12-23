@@ -19,6 +19,8 @@ internal interface IMcpResourceNotifier {
 internal sealed class McpResourceSubscriptionRegistry : IMcpResourceNotifier {
     private static readonly JsonSerializerOptions Json = new() { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
 
+    internal const int MaxPerSession = 100;
+
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<McpServer, byte>> _subscribers = new(StringComparer.Ordinal);
 
     internal int SubscriberCount(string uri) =>
@@ -26,6 +28,10 @@ internal sealed class McpResourceSubscriptionRegistry : IMcpResourceNotifier {
 
     internal void Subscribe(McpServer server, string uri) {
         ArgumentNullException.ThrowIfNull(server);
+        if (!(_subscribers.TryGetValue(uri, out var existing) && existing.ContainsKey(server))
+            && _subscribers.Values.Count(s => s.ContainsKey(server)) >= MaxPerSession) {
+            throw new McpException($"A session can subscribe to at most {MaxPerSession} resources.");
+        }
         var set = _subscribers.GetOrAdd(uri, static _ => new ConcurrentDictionary<McpServer, byte>(ReferenceEqualityComparer.Instance));
         set[server] = 0;
     }

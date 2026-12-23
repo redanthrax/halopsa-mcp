@@ -31,6 +31,12 @@ internal partial class HaloPsaMcpTools {
         ("read:projects",    "/api/Projects"),
         ("read:timesheets",  "/api/TimesheetEvent"),
         ("read:feedback",    "/api/Feedback"),
+        ("read:appointments", "/api/Appointment"),
+        ("read:salesorders", "/api/SalesOrder"),
+        ("read:recurringinvoices", "/api/RecurringInvoice"),
+        ("read:items",       "/api/Item"),
+        ("read:suppliers",   "/api/Supplier"),
+        ("read:purchaseorders", "/api/PurchaseOrder"),
     ];
 
     private static string ExplainStatus(int status) => status switch {

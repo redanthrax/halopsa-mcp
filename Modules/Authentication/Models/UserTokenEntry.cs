@@ -42,6 +42,11 @@ public sealed record UserTokenEntry {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ClientId { get; init; }
 
+    /// <summary>Created by the desktop /login page; stdio mode acts only as one of these.</summary>
+    [JsonPropertyName("desktop")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Desktop { get; init; }
+
     [JsonPropertyName("rotated_refresh_token_hashes")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? RotatedRefreshTokenHashes { get; init; }

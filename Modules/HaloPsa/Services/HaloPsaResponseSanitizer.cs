@@ -1,3 +1,4 @@
+using HaloPsaMcp.Modules.Common.Models;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -123,7 +124,7 @@ internal static class HaloPsaResponseSanitizer {
 
     // Off by default: 4xx bodies can echo request data. Operators turn it on briefly to diagnose rejections.
     internal static bool LogUpstreamErrors =>
-        Environment.GetEnvironmentVariable(LogUpstreamErrorsEnv) is "1" or "true";
+        AppSettings.Get(LogUpstreamErrorsEnv) is "1" or "true";
 
     internal static string UpstreamExcerpt(string body) {
         var clean = LogValue.Clean(body);

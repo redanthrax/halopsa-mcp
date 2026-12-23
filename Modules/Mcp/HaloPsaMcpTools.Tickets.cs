@@ -8,8 +8,6 @@ using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Tickets;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using HaloPsaMcp.Modules.HaloPsa.Typed;
-using HaloPsaMcp.Modules.Patterns;
-using HaloPsaMcp.Modules.Workflow;
 using ModelContextProtocol.Server;
 using Wolverine;
 
@@ -41,23 +39,12 @@ internal partial class HaloPsaMcpTools {
     public static Task<string> HalopsaGetTicket(
         AppConfig appConfig,
         IMessageBus bus,
-        PatternHub playbooks,
         [Description("Ticket ID")] int id,
         CancellationToken cancellationToken = default) =>
-        InvokeAsync<GetTicketResult>(bus, appConfig, new GetTicketQuery(id), async result => {
-            var trimmed = TrimFields(
-                UnwrapCollectionPayload(result.Data, "ticket", "tickets", "item", "result", "data", "value"),
-                HaloPsaMcpConstants.TicketDetailFields);
-            if (trimmed.ValueKind == JsonValueKind.Object &&
-                await BuildTicketPlaybookHintAsync(playbooks, trimmed, cancellationToken).ConfigureAwait(false) is { } hint) {
-                var node = JsonNode.Parse(trimmed.GetRawText()) as JsonObject;
-                if (node is not null) {
-                    node["_playbooks"] = hint;
-                    return ToJson(node);
-                }
-            }
-            return ToJson(trimmed);
-        }, cancellationToken);
+        InvokeJson<GetTicketQuery, GetTicketResult>(bus, appConfig, new GetTicketQuery(id),
+            r => TrimFields(
+                UnwrapCollectionPayload(r.Data, "ticket", "tickets", "item", "result", "data", "value"),
+                HaloPsaMcpConstants.TicketDetailFields), cancellationToken);
 
     [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaCreateTicketDescription)]
@@ -155,13 +142,12 @@ internal partial class HaloPsaMcpTools {
 
     [McpServerTool(ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
     [Description(HaloPsaMcpConstants.HalopsaAddActionDescription)]
-    public static async Task<string> HalopsaAddAction(
+    public static Task<string> HalopsaAddAction(
         AppConfig appConfig,
         IMessageBus bus,
         AttachmentOptions attachmentOptions,
         ApiCatalogService catalogs,
         ApiCatalogOverlay overlay,
-        PatternHub playbooks,
         [Description("Ticket ID")] int ticket_id,
         [Description("Outcome ID (halopsa_list_lookups kind=outcome; halopsa_get_outcome shows its fields)")] int outcome_id,
         [Description("Note as HTML, or plain text whose line breaks are kept")] string? note = null,
@@ -176,13 +162,10 @@ internal partial class HaloPsaMcpTools {
         [Description("Action category 3 as text (new_category3)")] string? category_3 = null,
         [Description("Action category 4 as text (new_category4)")] string? category_4 = null,
         [Description("Other action fields as a JSON object, e.g. {\"chargerate\":3}; names are checked against HaloPSA's Actions schema")] JsonElement? fields = null,
-        McpServer? server = null,
         CancellationToken cancellationToken = default) {
-        await ApprovalCommandGuard.EnsureAllowedAsync(
-            WorkflowApprovals.HasCommand(note) || ApprovalCommandGuard.HasCommand(fields), server, cancellationToken).ConfigureAwait(false);
         var files = Uploads(attachments, attachmentOptions);
         var actionFields = ActionFieldInput.Parse(fields, [category_1, category_2, category_3, category_4], catalogs.Catalog, overlay.SideEffectBodyFlags);
-        return await InvokeAsync<AddActionResult>(bus, appConfig,
+        return Invoke<AddActionResult>(bus, appConfig,
             new AddActionCommand(
                 TicketId: ticket_id,
                 OutcomeId: outcome_id,
@@ -194,12 +177,7 @@ internal partial class HaloPsaMcpTools {
                 EmailTo: email_to,
                 Attachments: files,
                 Fields: actionFields),
-            async r => {
-                var hint = r.StatusApplied
-                    ? await BuildTextPlaybookHintAsync(playbooks, note, cancellationToken).ConfigureAwait(false)
-                    : null;
-                return FormatAddActionResponse(r, ticket_id, hint);
-            }, cancellationToken).ConfigureAwait(false);
+            r => FormatAddActionResponse(r, ticket_id), cancellationToken);
     }
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
@@ -207,16 +185,11 @@ internal partial class HaloPsaMcpTools {
     public static Task<string> HalopsaListActions(
         AppConfig appConfig,
         IMessageBus bus,
-        PatternHub playbooks,
         [Description("Ticket ID")] int ticket_id,
         [Description("Most actions to return (1-500, default 20)")] int limit = 20,
         CancellationToken cancellationToken = default) =>
-        InvokeAsync<ListActionsResult>(bus, appConfig, new ListActionsQuery(ticket_id, limit),
-            async r => {
-                var hint = await BuildActionsPlaybookHintAsync(playbooks, r.Rows, cancellationToken).ConfigureAwait(false);
-                var extra = hint is not null ? new JsonObject { ["_playbooks"] = hint } : null;
-                return RenderRows("actions", r, HaloPsaMcpConstants.ActionSummaryFields, extra: extra);
-            }, cancellationToken);
+        Invoke<ListActionsResult>(bus, appConfig, new ListActionsQuery(ticket_id, limit),
+            r => RenderRows("actions", r, HaloPsaMcpConstants.ActionSummaryFields), cancellationToken);
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
@@ -273,7 +246,7 @@ internal partial class HaloPsaMcpTools {
 
     private static object Mismatch(FieldMismatch m) => new { field = m.Field, requested = m.Requested, saved = m.Actual };
 
-    internal static string FormatAddActionResponse(AddActionResult result, int ticketId, JsonObject? playbooksHint = null) {
+    internal static string FormatAddActionResponse(AddActionResult result, int ticketId) {
         var action = HaloPsaJson.First(result.Data);
         var actionId = action is { } a ? HaloPsaJson.Int(a, "id") : null;
         var statusChange = result.StatusBefore != result.StatusRequested;
@@ -288,7 +261,7 @@ internal partial class HaloPsaMcpTools {
             message = $"Action added to ticket #{ticketId}; status kept at {result.StatusRequested}" +
                       (TicketStatuses.IsClosed(result.StatusRequested) ? " (the ticket stays closed)." : ".");
         }
-        var payload = new JsonObject {
+        return ToJson(new JsonObject {
             ["success"] = actionId.HasValue && result.StatusApplied,
             ["ticket_id"] = ticketId,
             ["action_id"] = actionId,
@@ -301,10 +274,6 @@ internal partial class HaloPsaMcpTools {
             },
             ["sendemail"] = result.EmailRequested,
             ["message"] = message
-        };
-        if (playbooksHint is not null) {
-            payload["_playbooks"] = playbooksHint;
-        }
-        return ToJson(payload);
+        });
     }
 }

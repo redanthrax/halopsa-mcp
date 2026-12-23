@@ -14,6 +14,7 @@ internal static class StdioHost {
         UnixFilePermissions.TrySetDirectoryUserOnly("logs");
 
         var builder = WebApplication.CreateBuilder(args);
+        builder.Configuration.AddUserSecretsAndEnvironment(args);
 
         builder.UseHaloPsaMcpSerilog(logFormat, McpHostMode.DesktopStdio);
         builder.AddHaloPsaMcpCore(appConfig, McpHostMode.DesktopStdio)

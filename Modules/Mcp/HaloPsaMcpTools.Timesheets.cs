@@ -5,6 +5,7 @@ using HaloPsaMcp.Modules.HaloPsa.Commands.Timesheets;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Appointments;
 using HaloPsaMcp.Modules.HaloPsa.Queries.Timesheets;
+using HaloPsaMcp.Modules.HaloPsa.RawApi;
 using HaloPsaMcp.Modules.HaloPsa.Services;
 using ModelContextProtocol.Server;
 using Wolverine;
@@ -140,18 +141,29 @@ internal partial class HaloPsaMcpTools {
             r => r.Data, cancellationToken);
 
     [McpServerTool(ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = true)]
-    [Description(HaloPsaMcpConstants.HalopsaDeleteTimesheetEventDescription)]
+    [Description(HaloPsaMcpConstants.HalopsaDeleteTimesheetEventDescription + " " + DeleteConfirmationNote)]
     public static Task<string> HalopsaDeleteTimesheetEvent(
         AppConfig appConfig,
         IMessageBus bus,
+        HaloPsaClientFactory clientFactory,
+        IHttpContextAccessor? httpContextAccessor,
+        ApiPolicy policy,
+        ApiConfirmationTokens confirmationTokens,
         [Description("Timesheet event ID to delete")] int id,
-        CancellationToken cancellationToken = default) =>
-        Invoke<DeleteTimesheetEventResult>(bus, appConfig, new DeleteTimesheetEventCommand(id),
-            r => ToJson(new {
-                success = true,
-                event_id = r.Id,
-                message = $"Timesheet event #{r.Id} deleted. If it was on a ticket, HaloPSA keeps its Log Time actions there."
-            }), cancellationToken);
+        [Description("true to delete with confirmation_token; omit or false to preview only")] bool confirm = false,
+        [Description("Token from a previous preview, when the client can't ask the user")] string? confirmation_token = null,
+        McpServer? server = null,
+        CancellationToken cancellationToken = default) {
+        RequirePositive(id, "id");
+        return WithClient(clientFactory, httpContextAccessor, appConfig, client => ConfirmDeleteAsync(
+            client, server, policy, confirmationTokens, $"/api/TimesheetEvent/{id}", confirm, confirmation_token,
+            () => Invoke<DeleteTimesheetEventResult>(bus, appConfig, new DeleteTimesheetEventCommand(id),
+                r => ToJson(new {
+                    success = true,
+                    event_id = r.Id,
+                    message = $"Timesheet event #{r.Id} deleted. If it was on a ticket, HaloPSA keeps its Log Time actions there."
+                }), cancellationToken), cancellationToken), cancellationToken);
+    }
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = true)]
     [Description("List HaloPSA appointments in a UTC ISO 8601 date range: the signed-in agent's own unless agent_id or all_agents is set.")]

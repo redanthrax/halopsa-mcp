@@ -33,6 +33,7 @@ internal sealed class ElicitingMcpClient : IAsyncDisposable {
     }
 
     public ConcurrentQueue<string> Prompts { get; } = new();
+    public SemaphoreSlim ToolListChanges { get; } = new(0);
 
     /// <summary>Starts a client whose user answers the prompts in order; once the answers run out, the user cancels.</summary>
     public static async Task<ElicitingMcpClient> StartAsync(params bool[] answers) {
@@ -44,7 +45,13 @@ internal sealed class ElicitingMcpClient : IAsyncDisposable {
                 Capabilities = new ClientCapabilities {
                     Elicitation = new ElicitationCapability { Form = new FormElicitationCapability() }
                 },
-                Handlers = new McpClientHandlers { ElicitationHandler = pair.AnswerAsync }
+                Handlers = new McpClientHandlers {
+                    ElicitationHandler = pair.AnswerAsync,
+                    NotificationHandlers = [new(NotificationMethods.ToolListChangedNotification, (_, _) => {
+                        pair.ToolListChanges.Release();
+                        return default;
+                    })]
+                }
             });
         return pair;
     }
@@ -76,5 +83,6 @@ internal sealed class ElicitingMcpClient : IAsyncDisposable {
         await Task.WhenAny(_serverRun);
         await _server.DisposeAsync();
         _stop.Dispose();
+        ToolListChanges.Dispose();
     }
 }

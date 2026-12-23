@@ -27,18 +27,6 @@ internal partial class HaloPsaMcpTools {
         }
     }
 
-    private static async Task<string> InvokeAsync<TResult>(
-        IMessageBus bus, AppConfig appConfig, object message, Func<TResult, Task<string>> render,
-        CancellationToken cancellationToken)
-        where TResult : class {
-        try {
-            var result = await bus.InvokeAsync<TResult>(message, cancellationToken).ConfigureAwait(false);
-            return await render(result).ConfigureAwait(false);
-        } catch (UnauthorizedAccessException) {
-            return HaloPsaMcpConstants.AuthRequiredMessage(appConfig);
-        }
-    }
-
     private static Task<string> InvokeJson<TQuery, TResult>(
         IMessageBus bus, AppConfig appConfig, TQuery query, Func<TResult, JsonElement> select,
         CancellationToken cancellationToken)

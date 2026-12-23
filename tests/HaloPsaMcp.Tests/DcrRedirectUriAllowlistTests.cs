@@ -48,4 +48,19 @@ public class DcrRedirectUriAllowlistTests {
             Environment.SetEnvironmentVariable("MCP_DCR_ALLOWED_REDIRECT_URIS", null);
         }
     }
+
+    [Theory]
+    [InlineData("http://localhost:51234/callback", true)]
+    [InlineData("http://localhost/callback", true)]
+    [InlineData("http://localhost:51234/other", false)]
+    [InlineData("http://127.0.0.1:51234/callback", false)]
+    [InlineData("https://client.example:8443/callback", false)]
+    public void Only_loopback_entries_match_on_any_port(string candidate, bool allowed) {
+        Environment.SetEnvironmentVariable("MCP_DCR_ALLOWED_REDIRECT_URIS", "http://localhost/callback,https://client.example/callback");
+        try {
+            Assert.Equal(allowed, DcrRedirectUriAllowlist.Resolve().Allows(candidate));
+        } finally {
+            Environment.SetEnvironmentVariable("MCP_DCR_ALLOWED_REDIRECT_URIS", null);
+        }
+    }
 }

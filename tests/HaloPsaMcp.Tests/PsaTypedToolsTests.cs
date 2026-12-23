@@ -66,11 +66,10 @@ public sealed class PsaTypedToolsTests {
     }
 
     [Fact]
-    public async Task Appointment_create_update_and_delete_round_trip() {
+    public async Task Appointment_create_and_update_round_trip() {
         var (fixture, requests) = await CreateFixtureAsync((req, _) => (req.Method.Method, req.RequestUri!.AbsolutePath) switch {
             ("GET", "/api/Agent/me") => Json("""{"id":7}"""),
             ("POST", "/api/Appointment") => Json("""[{"id":55,"subject":"Onsite visit","agent_id":7}]"""),
-            ("DELETE", "/api/Appointment/55") => new HttpResponseMessage(HttpStatusCode.NoContent),
             _ => new HttpResponseMessage(HttpStatusCode.NotFound)
         });
         await using var _ = fixture;
@@ -83,9 +82,6 @@ public sealed class PsaTypedToolsTests {
         var updated = await HaloPsaMcpTools.HalopsaUpdateAppointment(fixture.Factory, null, AppCfg, 55, complete_status: true);
         Assert.Contains("\"success\": true", updated, StringComparison.Ordinal);
         Assert.Contains(requests, r => r.Method == "POST" && r.Path == "/api/Appointment" && r.Body!.Contains("\"complete_status\":1", StringComparison.Ordinal));
-
-        var deleted = await HaloPsaMcpTools.HalopsaDeleteAppointment(fixture.Factory, null, AppCfg, 55);
-        Assert.Contains("\"deleted_id\": 55", deleted, StringComparison.Ordinal);
 
         await Assert.ThrowsAsync<ToolInputException>(() =>
             HaloPsaMcpTools.HalopsaCreateAppointment(fixture.Factory, null, AppCfg, "Bad", "2026-12-14T17:00:00Z", "2026-12-14T16:00:00Z"));

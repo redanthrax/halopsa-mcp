@@ -9,8 +9,7 @@ namespace HaloPsaMcp.Modules.Mcp;
 /// <summary>What a tool call changes when it is not a read.</summary>
 internal enum McpToolTarget {
     HaloPsa,
-    Server,
-    External
+    Server
 }
 
 internal sealed record McpToolRiskInfo(ApiRiskTier Tier, McpToolTarget Target);
@@ -20,8 +19,6 @@ internal static class McpToolRisk {
     internal const string MetaKey = "halopsa/risk";
 
     private const string SetupCacheWebhookTool = "halopsa_setup_cache_webhook";
-    private const string TriggerFireTool = "halopsa_trigger_fire";
-    private const string PlaybooksLearnTool = "halopsa_playbooks_learn";
 
     /// <summary>Every tool that is not read-only, and the read-only tools that are not plain reads.</summary>
     internal static readonly IReadOnlyDictionary<string, McpToolRiskInfo> Tools = BuildTools();
@@ -37,16 +34,12 @@ internal static class McpToolRisk {
         Add(ApiRiskTier.ReadSensitive, McpToolTarget.HaloPsa, "query");
         Add(ApiRiskTier.Write, McpToolTarget.HaloPsa,
             "create_ticket", "update_ticket", "add_action", "upload_attachment", "link_tickets",
-            "create_user", "update_user", "create_asset", "update_asset",
+            "create_user", "update_user", "create_client", "update_client", "create_site", "update_site", "create_asset", "update_asset",
             "create_timesheet", "update_timesheet", "upsert_timesheet_event", "create_appointment", "update_appointment",
-            "create_kb_article", "update_kb_article", "workflow_proposal_approve");
+            "create_kb_article", "update_kb_article", "create_quote", "update_quote");
         Add(ApiRiskTier.Destructive, McpToolTarget.HaloPsa, "delete_timesheet_event", "delete_appointment", "api_invoke");
         Add(ApiRiskTier.Admin, McpToolTarget.HaloPsa, "setup_cache_webhook");
-        Add(ApiRiskTier.SideEffect, McpToolTarget.External, "trigger_fire");
-        Add(ApiRiskTier.Write, McpToolTarget.Server,
-            "clear_cache", "events_claim", "events_complete", "playbook_upsert", "playbooks_learn",
-            "workflow_proposal_create", "workflow_proposal_reject");
-        Add(ApiRiskTier.Destructive, McpToolTarget.Server, "playbook_delete");
+        Add(ApiRiskTier.Write, McpToolTarget.Server, "clear_cache", "events_claim", "events_complete");
         return tools;
     }
 
@@ -60,11 +53,7 @@ internal static class McpToolRisk {
             ["destructive"] = !readOnly && (tool.Annotations?.DestructiveHint ?? true)
         };
         if (Info(tool.Name, readOnly) is { Tier: not (ApiRiskTier.Read or ApiRiskTier.ReadSensitive) } info) {
-            risk["changes"] = info.Target switch {
-                McpToolTarget.Server => "server",
-                McpToolTarget.External => "external",
-                _ => "halopsa"
-            };
+            risk["changes"] = info.Target == McpToolTarget.Server ? "server" : "halopsa";
         }
         if (IsPreview(result, tool.Name, arguments)) {
             risk["preview"] = true;
@@ -89,9 +78,7 @@ internal static class McpToolRisk {
 
     private static bool IsPreview(CallToolResult result, string tool, IDictionary<string, JsonElement>? arguments) => tool switch {
         SetupCacheWebhookTool => !Flag(arguments, "confirm", false),
-        TriggerFireTool => Flag(arguments, "dry_run", true),
-        PlaybooksLearnTool => !Has(arguments, "ticket_id") && Flag(arguments, "dry_run", true),
-        ApiRawAccess.InvokeTool => Reported(result)?.DryRun == true,
+        ApiRawAccess.InvokeTool or "halopsa_delete_appointment" or "halopsa_delete_timesheet_event" => Reported(result)?.DryRun == true,
         _ => false
     };
 
@@ -99,9 +86,6 @@ internal static class McpToolRisk {
         Flag(arguments, "send_email", false)
         || arguments is not null && arguments.TryGetValue("email_to", out var to)
             && to.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(to.GetString());
-
-    private static bool Has(IDictionary<string, JsonElement>? arguments, string name) =>
-        arguments is not null && arguments.TryGetValue(name, out var value) && value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined);
 
     private static bool Flag(IDictionary<string, JsonElement>? arguments, string name, bool fallback) {
         if (arguments is null || !arguments.TryGetValue(name, out var value)) {

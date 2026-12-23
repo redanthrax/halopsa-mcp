@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -19,7 +20,8 @@ public sealed class McpToolsetHostTests : IAsyncLifetime {
 
     private readonly string _tempDir = Path.Combine(Path.GetTempPath(), "halopsa-mcp-toolsets-" + Guid.NewGuid().ToString("N"));
     private readonly Dictionary<string, string?> _priorEnv = [];
-    private readonly List<HttpRequestMessage> _haloRequests = [];
+    private readonly ConcurrentQueue<HttpRequestMessage> _haloRequests = [];
+    private readonly HashSet<string> _refusedPaths = [];
     private readonly bool _priorFallback = TokenStoreRuntime.DisableDefaultFallback;
     private WebApplication? _app;
     private HttpClient _client = null!;
@@ -43,7 +45,10 @@ public sealed class McpToolsetHostTests : IAsyncLifetime {
 
         var halo = new StubHttpHandler {
             Responder = request => {
-                _haloRequests.Add(request);
+                _haloRequests.Enqueue(request);
+                if (_refusedPaths.Contains(request.RequestUri!.AbsolutePath)) {
+                    return new HttpResponseMessage(HttpStatusCode.Forbidden);
+                }
                 return new HttpResponseMessage(HttpStatusCode.OK) {
                     Content = new StringContent("""{"id":5,"status_id":2}""", Encoding.UTF8, "application/json")
                 };
@@ -122,7 +127,7 @@ public sealed class McpToolsetHostTests : IAsyncLifetime {
         (await McpAsync("tools/list")).GetProperty("tools").EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!);
 
     [Fact]
-    public async Task Default_toolsets_list_the_core_tools_without_opt_in_or_removed_ones() {
+    public async Task Default_toolsets_list_everything_but_events_and_removed_tools() {
         await StartAsync();
 
         var tools = await ToolsAsync();
@@ -131,9 +136,10 @@ public sealed class McpToolsetHostTests : IAsyncLifetime {
         Assert.Contains("halopsa_list_lookups", tools.Keys);
         Assert.Contains("halopsa_download_attachment", tools.Keys);
         Assert.Contains("halopsa_db_catalog", tools.Keys);
-        Assert.DoesNotContain("halopsa_list_invoices", tools.Keys);
-        Assert.DoesNotContain("halopsa_list_quotes", tools.Keys);
-        Assert.DoesNotContain("halopsa_list_projects", tools.Keys);
+        Assert.Contains("halopsa_list_invoices", tools.Keys);
+        Assert.Contains("halopsa_list_quotes", tools.Keys);
+        Assert.Contains("halopsa_list_projects", tools.Keys);
+        Assert.DoesNotContain("halopsa_events_list", tools.Keys);
         Assert.DoesNotContain(McpToolsetsTests.RemovedTools, tools.ContainsKey);
         Assert.All(tools.Values, t => Assert.Contains(
             t.GetProperty("annotations").GetProperty("readOnlyHint").ValueKind, new[] { JsonValueKind.True, JsonValueKind.False }));
@@ -142,6 +148,21 @@ public sealed class McpToolsetHostTests : IAsyncLifetime {
         Assert.False(addAction.GetProperty("destructiveHint").GetBoolean());
         Assert.True(tools["halopsa_list_tickets"].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
         Assert.Contains("ticket_id", tools["halopsa_add_action"].GetProperty("inputSchema").GetProperty("properties").EnumerateObject().Select(p => p.Name));
+    }
+
+    [Fact]
+    public async Task Tools_for_areas_HaloPsa_refuses_are_left_out_of_the_users_list() {
+        _refusedPaths.UnionWith(["/api/Supplier", "/api/Quotation"]);
+        await StartAsync();
+
+        var result = await McpAsync("tools/list");
+
+        var names = result.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToList();
+        Assert.DoesNotContain("halopsa_list_suppliers", names);
+        Assert.DoesNotContain("halopsa_create_quote", names);
+        Assert.Contains("halopsa_list_invoices", names);
+        Assert.Contains("halopsa_api_get", names);
+        Assert.Equal("private", result.GetProperty("cacheScope").GetString());
     }
 
     [Fact]

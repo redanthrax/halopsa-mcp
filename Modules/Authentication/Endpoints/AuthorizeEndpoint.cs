@@ -6,6 +6,7 @@ using HaloPsaMcp.Modules.Common.Models;
 using HaloPsaMcp.Modules.Common.Security;
 using HaloPsaMcp.Modules.HaloPsa.Models;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace HaloPsaMcp.Modules.Authentication.Endpoints;
 
@@ -17,10 +18,15 @@ internal static class AuthorizeEndpoint {
     public static void MapAuthorize(this IEndpointRouteBuilder app) {
         app.MapGet("/authorize", Authorize)
             .RequireRateLimiting("oauth");
+        app.MapPost("/authorize", Decide)
+            .DisableAntiforgery()
+            .WithMetadata(new RequestSizeLimitAttribute(MaxDecisionBytes))
+            .RequireRateLimiting("oauth");
     }
 
     private const int MaxStateChars = 4_096;
     private const int MaxChallengeChars = 128;
+    private const int MaxDecisionBytes = 4 * 1024;
 
     private static IResult Authorize(
         AppConfig config,
@@ -28,6 +34,7 @@ internal static class AuthorizeEndpoint {
         ClientRegistrationStore clientStore,
         IOAuthFlowStore flowStore,
         ILogger<AuthorizeMarker> logger,
+        HttpContext context,
         [FromQuery] string? client_id,
         [FromQuery] string? redirect_uri,
         [FromQuery] string? code_challenge,
@@ -114,13 +121,14 @@ internal static class AuthorizeEndpoint {
         var clientCode = Convert.ToHexString(RandomNumberGenerator.GetBytes(16))
             .ToLower(CultureInfo.InvariantCulture);
         var haloPsaVerifier = PkceHelper.GenerateCodeVerifier();
-        var haloPsaChallenge = PkceHelper.GenerateCodeChallenge(haloPsaVerifier);
-        var oauthState = Convert.ToHexString(RandomNumberGenerator.GetBytes(16))
+        var request = Convert.ToHexString(RandomNumberGenerator.GetBytes(16))
             .ToLower(CultureInfo.InvariantCulture);
+        var clientRedirect = RedirectUriNormalizer.Normalize(redirect_uri);
 
-        flowStore.AddPending(oauthState, new PendingAuth {
+        flowStore.AddPending(request, new PendingAuth {
             HaloPsaVerifier = haloPsaVerifier,
-            ClientRedirectUri = RedirectUriNormalizer.Normalize(redirect_uri),
+            ClientRedirectUri = clientRedirect,
+            BrowserHash = SignInBrowserCookie.Issue(context, config),
             ClientState = state,
             ClientCodeChallenge = code_challenge,
             ClientCode = clientCode,
@@ -129,16 +137,48 @@ internal static class AuthorizeEndpoint {
             Expires = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 10 * 60 * 1000
         });
 
+        return ConsentPage.Ask(context, registered.ClientName, clientRedirect, haloPsaConfig.Url, request);
+    }
+
+    private static IResult Decide(
+        AppConfig config,
+        HaloPsaConfig haloPsaConfig,
+        IOAuthFlowStore flowStore,
+        ILogger<AuthorizeMarker> logger,
+        HttpContext context,
+        [FromForm] string? request,
+        [FromForm] string? decision) {
+        if (string.IsNullOrEmpty(request)
+            || !flowStore.TryRemovePending(request, out var pending)
+            || pending is not { IsDirectLogin: false, Approved: false }
+            || DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() > pending.Expires
+            || !SignInBrowserCookie.Matches(context, config, pending.BrowserHash)) {
+            logger.LogWarning("Sign-in approval rejected — request unknown, expired or from another browser | request={RequestHint}",
+                SecretRedactor.Hint(request));
+            return ConsentPage.Failed(context);
+        }
+
+        if (!string.Equals(decision, "continue", StringComparison.Ordinal)) {
+            var refused = QueryHelpers.AddQueryString(pending.ClientRedirectUri, "error", "access_denied");
+            return Results.Redirect(string.IsNullOrEmpty(pending.ClientState)
+                ? refused
+                : QueryHelpers.AddQueryString(refused, "state", pending.ClientState));
+        }
+
+        var oauthState = Convert.ToHexString(RandomNumberGenerator.GetBytes(16))
+            .ToLower(CultureInfo.InvariantCulture);
+        flowStore.AddPending(oauthState, pending with { Approved = true });
+
         var haloPsaAuthUrl = PkceHelper.BuildAuthUrl(
             haloPsaConfig.Url,
             haloPsaConfig.ClientId,
             haloPsaConfig.GetTenant(),
             AppConfigRuntime.OAuthCallbackUrl(config),
             oauthState,
-            haloPsaChallenge);
+            PkceHelper.GenerateCodeChallenge(pending.HaloPsaVerifier));
 
         logger.LogInformation("Authorize OK | client={ClientId} state={StateHint}",
-            SecretRedactor.Hint(client_id), SecretRedactor.Hint(oauthState));
+            SecretRedactor.Hint(pending.ClientId), SecretRedactor.Hint(oauthState));
         return Results.Redirect(haloPsaAuthUrl);
     }
 

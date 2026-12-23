@@ -50,7 +50,7 @@ What to ask, which tools run and what comes back. Ask in your own words: the too
 
 > *"Send that and set the ticket to waiting on the customer."*
 
-`halopsa_list_lookups` finds the status, and `halopsa_add_action` runs with `send_email` and `new_status_id`. The ticket is read back: if HaloPSA's workflow kept the old status, you're told.
+`halopsa_list_lookups` finds the status, and `halopsa_add_action` runs with `send_email` and `new_status_id`. You're shown the email and asked before it is sent. The ticket is read back: if HaloPSA's workflow kept the old status, you're told.
 
 > *"Is anything waiting for my approval?"*
 

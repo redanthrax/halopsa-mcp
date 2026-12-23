@@ -11,5 +11,6 @@ internal sealed record RegisteredClient {
     public required long CreatedAt { get; init; }
     /// <summary>Unix ms when client was last used (/authorize or /token).</summary>
     public long LastUsedAt { get; init; }
+    public string? ClientName { get; init; }
     public bool HasSignedIn { get; init; }
 }

@@ -1,3 +1,4 @@
+using HaloPsaMcp.Modules.HaloPsa.Catalog;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -20,22 +21,32 @@ internal partial class HaloPsaMcpTools {
     private static async Task<string> ConfirmDeleteAsync(
         HaloPsaClient client, McpServer? server, ApiPolicy policy, ApiConfirmationTokens tokens, string endpoint,
         bool confirm, string? confirmationToken, Func<Task<string>> delete, CancellationToken cancellationToken) {
-        var target = await DeleteTargetAsync(client, endpoint, cancellationToken).ConfigureAwait(false);
+        var target = await PreviewAsync(client, endpoint, DeletePreviewFields, cancellationToken).ConfigureAwait(false);
         var preview = new JsonObject {
             ["dry_run"] = true,
             ["request"] = "DELETE " + endpoint,
-            ["tier"] = "destructive",
+            ["tier"] = ApiTiers.Name(ApiRiskTier.Destructive),
             ["target"] = target
         };
+        return await ConfirmWriteAsync(
+            server, policy, tokens, ApiConfirmationBinding.For("DELETE", endpoint, null, client.SessionId),
+            $"Delete this from HaloPSA?\nDELETE {endpoint}\nTarget: {DescribeTarget(target)}", preview,
+            confirm, confirmationToken, delete, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string DescribeTarget(JsonNode? target) => target is null ? "couldn't be read" : McpInteractions.Describe(target);
+
+    private static async Task<string> ConfirmWriteAsync(
+        McpServer? server, ApiPolicy policy, ApiConfirmationTokens tokens, ApiConfirmationBinding binding, string prompt, JsonObject preview,
+        bool confirm, string? confirmationToken, Func<Task<string>> write, CancellationToken cancellationToken) {
         if (McpInteractions.CanAsk(server)) {
-            var prompt = $"Delete this from HaloPSA?\nDELETE {endpoint}\nTarget: {(target is null ? "couldn't be read" : McpInteractions.Describe(target))}";
             var outcome = await McpInteractions.TryConfirmAsync(server, prompt, cancellationToken).ConfigureAwait(false);
             if (outcome == ElicitationOutcome.Confirmed) {
-                return await delete().ConfigureAwait(false);
+                return await write().ConfigureAwait(false);
             }
             preview["message"] = outcome == ElicitationOutcome.Declined
                 ? "The user declined. Nothing was changed."
-                : "Nothing was changed. The confirmation prompt couldn't be shown to the user; try again, or delete it in HaloPSA.";
+                : "Nothing was changed. The confirmation prompt couldn't be shown to the user; try again, or make the change in HaloPSA.";
             return ToJson(preview);
         }
         if (policy.Options.RequireHumanConfirmation) {
@@ -43,10 +54,10 @@ internal partial class HaloPsaMcpTools {
             return ToJson(preview);
         }
         var decision = await new TokenApiWriteConfirmer(tokens).ConfirmAsync(
-            ApiConfirmationBinding.For("DELETE", endpoint, null, client.SessionId), confirm, confirmationToken, cancellationToken).ConfigureAwait(false);
+            binding, confirm, confirmationToken, cancellationToken).ConfigureAwait(false);
         switch (decision.State) {
             case ApiConfirmationState.Approved:
-                return await delete().ConfigureAwait(false);
+                return await write().ConfigureAwait(false);
             case ApiConfirmationState.Rejected:
                 throw new ToolInputException(decision.Reason ?? "confirmation rejected");
         }
@@ -56,10 +67,11 @@ internal partial class HaloPsaMcpTools {
         return ToJson(preview);
     }
 
-    private static async Task<JsonNode?> DeleteTargetAsync(HaloPsaClient client, string endpoint, CancellationToken cancellationToken) {
+    private static async Task<JsonNode?> PreviewAsync(
+        HaloPsaClient client, string endpoint, string[] fields, CancellationToken cancellationToken) {
         try {
             var data = await client.GetAsync<JsonElement>(endpoint, cancellationToken: cancellationToken).ConfigureAwait(false);
-            return Trimmed(JsonSerializer.SerializeToNode(TrimFields(HaloPsaJson.First(data) ?? data, DeletePreviewFields)));
+            return Trimmed(JsonSerializer.SerializeToNode(TrimFields(HaloPsaJson.First(data) ?? data, fields)));
         } catch (Exception ex) when (ex is HttpRequestException or JsonException
             || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested)) {
             return null;

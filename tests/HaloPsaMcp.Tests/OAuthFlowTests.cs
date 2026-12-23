@@ -111,6 +111,8 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         return new HttpResponseMessage(HttpStatusCode.NotFound);
     }
 
+    private static readonly string BrowserId = new('a', 64);
+
     private string PendingSignIn(bool desktop) {
         var state = Guid.NewGuid().ToString("N");
         _app!.Services.GetRequiredService<IOAuthFlowStore>().AddPending(state, new PendingAuth {
@@ -119,7 +121,9 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
             ClientCodeChallenge = "challenge",
             ClientCode = desktop ? "" : "client-code",
             Expires = DateTimeOffset.UtcNow.AddMinutes(10).ToUnixTimeMilliseconds(),
-            IsDirectLogin = desktop
+            IsDirectLogin = desktop,
+            Approved = true,
+            BrowserHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(BrowserId)))
         });
         return state;
     }
@@ -133,7 +137,8 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
             ? new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.", new TimeoutException())
             : new HttpRequestException("Connection refused");
 
-        using var response = await _client.GetAsync($"/callback?code=halo-code&state={state}");
+        using var response = await BrowserSignIn.GetAsync(
+            _client, $"/callback?code=halo-code&state={state}", "halopsa-mcp-signin=" + BrowserId);
 
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
         Assert.Contains("didn't answer", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString(), StringComparison.Ordinal);
@@ -167,16 +172,77 @@ public sealed class OAuthFlowTests : IAsyncLifetime {
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("client_id").GetString()!;
     }
 
+    private Task<HttpResponseMessage> ConsentAsync(string clientId, string challenge) => _client.GetAsync(
+        $"/authorize?client_id={clientId}&redirect_uri={Uri.EscapeDataString(RedirectUri)}" +
+        $"&code_challenge={challenge}&code_challenge_method=S256&state=client-state");
+
+    [Fact]
+    public async Task Consent_names_the_destination_and_escapes_the_client_name() {
+        using var registered = await _client.PostAsJsonAsync("/register",
+            new { redirect_uris = new[] { RedirectUri }, client_name = "<b>Evil</b>\u202e\nname" });
+        var clientId = (await registered.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("client_id").GetString()!;
+
+        using var consent = await ConsentAsync(clientId, Pkce().Challenge);
+        var html = await consent.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, consent.StatusCode);
+        Assert.Contains("<strong>client.example</strong>", html, StringComparison.Ordinal);
+        Assert.Contains("&lt;b&gt;Evil&lt;/b&gt;name", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<b>Evil", html, StringComparison.Ordinal);
+        Assert.Contains("frame-ancestors 'none'", consent.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
+        var cookie = Assert.Single(consent.Headers.GetValues("Set-Cookie"));
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=lax", cookie, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Cancelling_returns_access_denied_to_the_client() {
+        using var consent = await ConsentAsync(await RegisterClientAsync(), Pkce().Challenge);
+        using var cancelled = await BrowserSignIn.AnswerAsync(_client, consent, "cancel");
+
+        Assert.Equal(RedirectUri + "?error=access_denied&state=client-state", cancelled.Headers.Location!.ToString());
+        Assert.Equal(0, _haloTokenCalls);
+    }
+
+    [Fact]
+    public async Task A_sign_in_can_only_be_approved_and_finished_in_the_browser_that_started_it() {
+        var clientId = await RegisterClientAsync();
+        var otherBrowser = "halopsa-mcp-signin=" + new string('a', 64);
+
+        using var first = await ConsentAsync(clientId, Pkce().Challenge);
+        using var approvedElsewhere = await BrowserSignIn.AnswerAsync(_client, first, cookie: otherBrowser);
+        Assert.Equal(HttpStatusCode.BadRequest, approvedElsewhere.StatusCode);
+
+        using var second = await ConsentAsync(clientId, Pkce().Challenge);
+        using var approved = await BrowserSignIn.AnswerAsync(_client, second);
+        var state = QueryHelpers.ParseQuery(approved.Headers.Location!.Query)["state"].ToString();
+        using var finishedElsewhere = await BrowserSignIn.GetAsync(_client, $"/callback?code=halo-code&state={state}", otherBrowser);
+        Assert.Equal(HttpStatusCode.BadRequest, finishedElsewhere.StatusCode);
+        Assert.Equal(0, _haloTokenCalls);
+    }
+
+    [Fact]
+    public async Task The_callback_refuses_a_request_nobody_approved() {
+        using var consent = await ConsentAsync(await RegisterClientAsync(), Pkce().Challenge);
+        var request = await BrowserSignIn.RequestIdAsync(consent);
+
+        using var callback = await BrowserSignIn.GetAsync(
+            _client, $"/callback?code=halo-code&state={request}", BrowserSignIn.Cookie(consent));
+
+        Assert.Equal(HttpStatusCode.BadRequest, callback.StatusCode);
+        Assert.Equal(0, _haloTokenCalls);
+    }
+
     private async Task<string> AuthorizeAndCallbackAsync(string clientId, string challenge) {
-        using var authorize = await _client.GetAsync(
-            $"/authorize?client_id={clientId}&redirect_uri={Uri.EscapeDataString(RedirectUri)}" +
-            $"&code_challenge={challenge}&code_challenge_method=S256&state=client-state");
+        using var consent = await ConsentAsync(clientId, challenge);
+        using var authorize = await BrowserSignIn.AnswerAsync(_client, consent);
         Assert.Equal(HttpStatusCode.Redirect, authorize.StatusCode);
         var haloAuthorize = authorize.Headers.Location!;
         Assert.StartsWith(HaloUrl, haloAuthorize.ToString(), StringComparison.Ordinal);
         var haloState = QueryHelpers.ParseQuery(haloAuthorize.Query)["state"].ToString();
 
-        using var callback = await _client.GetAsync($"/callback?code=halo-code&state={haloState}");
+        using var callback = await BrowserSignIn.GetAsync(
+            _client, $"/callback?code=halo-code&state={haloState}", BrowserSignIn.Cookie(consent));
         Assert.Equal(HttpStatusCode.Redirect, callback.StatusCode);
         var back = callback.Headers.Location!;
         Assert.StartsWith(RedirectUri, back.ToString(), StringComparison.Ordinal);

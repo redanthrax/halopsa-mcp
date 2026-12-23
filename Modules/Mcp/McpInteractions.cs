@@ -82,20 +82,20 @@ internal static class McpInteractions {
     };
 
     /// <summary>Renders JSON for a confirmation prompt: long values are cut, the shortest fields come first, and anything left out is counted.</summary>
-    internal static string Describe(JsonNode? node) {
-        var text = Shorten(node)?.ToJsonString(PromptJson) ?? "null";
+    internal static string Describe(JsonNode? node, int maxValueChars = PromptValueChars) {
+        var text = Shorten(node, maxValueChars)?.ToJsonString(PromptJson) ?? "null";
         var count = node is JsonArray { Count: > 1 } items ? $"({items.Count} records) " : "";
         return count + Cut(text, PromptDetailChars);
     }
 
-    private static JsonNode? Shorten(JsonNode? node) =>
+    private static JsonNode? Shorten(JsonNode? node, int maxValueChars) =>
         node switch {
             null => null,
             JsonObject obj => new JsonObject(obj
-                .Select(p => KeyValuePair.Create(p.Key, Shorten(p.Value)))
+                .Select(p => KeyValuePair.Create(p.Key, Shorten(p.Value, maxValueChars)))
                 .OrderBy(p => p.Value?.ToJsonString().Length ?? 0)),
-            JsonArray array => new JsonArray([.. array.Select(Shorten)]),
-            JsonValue value when value.GetValueKind() == JsonValueKind.String => JsonValue.Create(Cut(value.GetValue<string>(), PromptValueChars)),
+            JsonArray array => new JsonArray([.. array.Select(item => Shorten(item, maxValueChars))]),
+            JsonValue value when value.GetValueKind() == JsonValueKind.String => JsonValue.Create(Cut(value.GetValue<string>(), maxValueChars)),
             _ => node.DeepClone()
         };
 

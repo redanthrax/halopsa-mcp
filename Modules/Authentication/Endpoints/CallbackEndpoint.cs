@@ -26,6 +26,7 @@ internal static class CallbackEndpoint {
         ITokenStore tokenStorage,
         IOAuthFlowStore flowStore,
         ILogger<CallbackMarker> logger,
+        HttpContext context,
         [FromQuery] string? code,
         [FromQuery] string? state,
         [FromQuery] string? error) {
@@ -40,6 +41,12 @@ internal static class CallbackEndpoint {
             logger.LogWarning("Callback rejected — state expired/unknown | stateHint={StateHint}",
                 SecretRedactor.Hint(state));
             return Results.BadRequest("State expired or unknown — please try connecting again");
+        }
+
+        if (!pending.IsDirectLogin
+            && (!pending.Approved || !SignInBrowserCookie.Matches(context, config, pending.BrowserHash))) {
+            logger.LogWarning("Callback rejected — not approved in this browser | stateHint={StateHint}", SecretRedactor.Hint(state));
+            return ConsentPage.Failed(context);
         }
 
         var httpClient = httpClientFactory.CreateClient();

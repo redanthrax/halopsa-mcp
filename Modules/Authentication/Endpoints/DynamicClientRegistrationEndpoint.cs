@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using HaloPsaMcp.Modules.Authentication.Models;
 using HaloPsaMcp.Modules.Authentication.Services;
@@ -21,6 +22,7 @@ internal static class DynamicClientRegistrationEndpoint {
     }
 
     private const int MaxBodyBytes = 32 * 1024;
+    private const int MaxClientNameChars = 80;
     private const int MaxRedirectUris = 10;
     private const int MaxRedirectUriChars = 2_048;
 
@@ -120,6 +122,7 @@ internal static class DynamicClientRegistrationEndpoint {
             ClientId = clientId,
             ClientSecret = null,
             RedirectUris = redirectUris,
+            ClientName = ClientName(body),
             CreatedAt = now,
             LastUsedAt = now
         };
@@ -139,6 +142,18 @@ internal static class DynamicClientRegistrationEndpoint {
             response_types = new[] { "code" },
             token_endpoint_auth_method = "none"
         });
+    }
+
+    private static string? ClientName(JsonElement? body) {
+        if (body is not { ValueKind: JsonValueKind.Object } json || !json.TryGetProperty("client_name", out var name)
+            || name.ValueKind != JsonValueKind.String) {
+            return null;
+        }
+        var printable = name.GetString()!.EnumerateRunes()
+            .Where(r => Rune.GetUnicodeCategory(r) is not (UnicodeCategory.Control or UnicodeCategory.Format
+                or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator))
+            .Take(MaxClientNameChars);
+        return string.Concat(printable).Trim();
     }
 
     internal sealed class RegisterMarker { }

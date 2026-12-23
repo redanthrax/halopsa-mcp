@@ -231,10 +231,14 @@ internal static class HaloPsaMcpConstants
         {AuthNotice}
         """;
 
+    private const string EmailConfirmationNote =
+        " With an email, asks the user first when the client can; otherwise the first call changes nothing and returns " +
+        "a confirmation_token: show the preview to the user, then repeat the call with confirm=true and the token.";
+
     internal const string HalopsaCreateTicketDescription =
         "Create a ticket. Sends no email unless send_email=true. Tenants often require ticket_type_id, category_1 and impact: " +
         "halopsa_get_ticket_type lists a type's form fields and halopsa_list_lookups the allowed values (categories are text). " +
-        "The result lists fields HaloPSA saved differently. Not retried on failure: check halopsa_list_tickets before trying again.";
+        "The result lists fields HaloPSA saved differently. Not retried on failure: check halopsa_list_tickets before trying again." + EmailConfirmationNote;
 
     internal const string HalopsaUpdateTicketDescription =
         "Update ticket fields; only those you pass change. The ticket is read back and fields HaloPSA didn't apply are listed. " +
@@ -246,7 +250,7 @@ internal static class HaloPsaMcpConstants
         "Quiet by default: hidden from the end user, sendemail=false, and the ticket keeps its current status, so a note never " +
         "reopens a closed ticket and an outcome's default status (such as a waiting status that pauses the SLA) never applies. " +
         "To close or reopen, pass that outcome and new_status_id: the ticket is read back and the result says if HaloPSA's " +
-        "workflow kept the old status. Not retried on failure.";
+        "workflow kept the old status. Not retried on failure." + EmailConfirmationNote;
 
     internal const string HalopsaListActionsDescription = $"""
         List actions (notes/updates) for a specific HaloPSA ticket, with each action's old and new status. Returns summary fields only.

@@ -192,7 +192,7 @@ public sealed class McpToolsetHostTests : IAsyncLifetime {
 
     [Fact]
     public async Task Tool_results_carry_risk_metadata() {
-        await StartAsync();
+        await StartAsync(("HALOPSA_API_MAX_TIER", "side-effect"));
 
         var read = await McpAsync("tools/call", "halopsa_get_ticket", new { id = 5 });
         var write = await McpAsync("tools/call", "halopsa_add_action", new { ticket_id = 5, outcome_id = 3, note = "x", send_email = true });

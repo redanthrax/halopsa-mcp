@@ -78,7 +78,8 @@ internal static class McpToolRisk {
 
     private static bool IsPreview(CallToolResult result, string tool, IDictionary<string, JsonElement>? arguments) => tool switch {
         SetupCacheWebhookTool => !Flag(arguments, "confirm", false),
-        ApiRawAccess.InvokeTool or "halopsa_delete_appointment" or "halopsa_delete_timesheet_event" => Reported(result)?.DryRun == true,
+        ApiRawAccess.InvokeTool or "halopsa_delete_appointment" or "halopsa_delete_timesheet_event"
+            or "halopsa_create_ticket" or "halopsa_add_action" => Reported(result)?.DryRun == true,
         _ => false
     };
 

@@ -102,7 +102,8 @@ public sealed class SplitPublicUrlTests : IAsyncLifetime {
     [InlineData(AuthBase + "/mcp")]
     [InlineData(PublicBase + "/mcp")]
     public async Task Authorize_accepts_the_resource_and_sends_HaloPSA_the_auth_base_callback(string resource) {
-        using var authorize = await AuthorizeAsync(resource);
+        using var consent = await AuthorizeAsync(resource);
+        using var authorize = await BrowserSignIn.AnswerAsync(_client, consent);
 
         Assert.Equal(HttpStatusCode.Redirect, authorize.StatusCode);
         var halo = authorize.Headers.Location!;

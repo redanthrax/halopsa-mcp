@@ -13,7 +13,6 @@ obj/
 # Secrets & Environment
 .env
 .env.*
-!.env.example
 data/
 *.json
 !appsettings.json

@@ -61,15 +61,12 @@ Use this when your HaloPSA tenant requires confidential clients.
 
 Best for individual technicians running Claude Desktop, Claude Code, Cursor, VS Code / GitHub Copilot, or another local MCP host.
 
-1. Copy `.env.example` to `.env` and fill in your HaloPSA details:
+1. Store your HaloPSA details as [.NET user secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets), from the repository folder:
    ```bash
-   HALOPSA_URL=https://yourcompany.halopsa.com
-   HALOPSA_CLIENT_ID=your-client-id
-   HALOPSA_TOKEN_STORE=./data/tokens.json
-   HALOPSA_DPKEY_DIR=./data/dp-keys
-   AUTH_BASE_URL=http://localhost:3000
-   LOG_FORMAT=text
+   dotnet user-secrets set HALOPSA_URL https://yourcompany.halopsa.com
+   dotnet user-secrets set HALOPSA_CLIENT_ID your-client-id
    ```
+   They live in your user profile, outside the repository, and are kept as plain text. Without the .NET SDK, set them as environment variables, for example in the MCP host's `env` block.
 
 2. Build (if running natively with the .NET 11 SDK):
    ```bash
@@ -78,7 +75,7 @@ Best for individual technicians running Claude Desktop, Claude Code, Cursor, VS 
 
 3. Add the server to your MCP host config:
 
-   > The host's `env` block does not pass through `wsl.exe`. Put env vars in `.env`.
+   > The host's `env` block does not pass through `wsl.exe`. Set the user secrets inside WSL.
 
    **WSL (recommended on Windows):**
    ```json
@@ -107,7 +104,7 @@ Best for individual technicians running Claude Desktop, Claude Code, Cursor, VS 
      }
    }
    ```
-   Put `HALOPSA_URL`, `HALOPSA_CLIENT_ID` and (if port 3000 is taken) `HTTP_PORT` in `.env`; the sign-in page is `http://localhost:<port>/login`. Clients that start several instances (such as Claude Desktop) share one sign-in.
+   It uses your user secrets when the .NET SDK is installed; otherwise add `HALOPSA_URL` and `HALOPSA_CLIENT_ID` to `env`. If port 3000 is taken, set `HTTP_PORT` too; the sign-in page is `http://localhost:<port>/login`. Clients that start several instances (such as Claude Desktop) share one sign-in.
 
    **Native Windows:**
    ```json
@@ -136,9 +133,13 @@ Best for self-hosted team servers, remote MCP connectors (Claude.ai, ChatGPT, Co
 The shipped `docker-compose.yml` runs the image with hardened defaults: non-root UID 1001, `read_only: true`, `cap_drop: ALL`, `no-new-privileges`, tmpfs `/tmp`, and a single `./data` bind mount for tokens + DataProtection keys.
 
 ```bash
-cp .env.example .env   # fill in HALOPSA_URL, HALOPSA_CLIENT_ID, HALOPSA_DPKEY_SECRET, and DCR guard
+export HALOPSA_URL=https://yourcompany.halopsa.com HALOPSA_CLIENT_ID=your-client-id
+export HALOPSA_DPKEY_SECRET=...           # see below
+export MCP_DCR_INITIAL_ACCESS_TOKEN=...   # or MCP_DCR_ALLOWED_REDIRECT_URIS
 docker compose up -d
 ```
+
+On a machine with the .NET SDK you can keep these as user secrets instead: `(source scripts/user-secrets.sh && docker compose up -d)` in bash.
 
 `HALOPSA_DPKEY_SECRET` encrypts the DataProtection key ring in `./data`, and HTTP mode won't start without it (or `HALOPSA_DPKEY_CERT_FILE`). Generate it once with `openssl rand -hex 32` and keep it outside `./data` and its backups. Don't change it once users have signed in: the server can't read the key ring without the secret it was written with, so every session would be lost.
 
@@ -358,7 +359,7 @@ extraEnv:
 
 ## Configuration reference
 
-Every setting is an environment variable (a `.env` file in the working directory or a parent is read too, for settings the environment doesn't already have; copy `.env.example`). When you run from source, .NET user secrets work too (`dotnet user-secrets set HALOPSA_CLIENT_SECRET ...`); an environment variable wins over a user secret. Settings marked *(secret)* also accept `<NAME>_FILE`, the path of a file holding the value, which is the safer choice in containers. Out-of-range or invalid values for toolsets, write policy, cache, inbox, channel and tool timeout settings stop the server at startup with the reason.
+Every setting is an environment variable or a .NET user secret (`dotnet user-secrets set HALOPSA_CLIENT_SECRET ...`, for a server running on your own machine); an environment variable wins over a user secret. The server doesn't read `.env` files. Settings marked *(secret)* also accept `<NAME>_FILE`, the path of a file holding the value, which is the safer choice in containers. Out-of-range or invalid values for toolsets, write policy, cache, inbox, channel and tool timeout settings stop the server at startup with the reason.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|

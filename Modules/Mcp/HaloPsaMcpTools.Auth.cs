@@ -51,7 +51,7 @@ internal partial class HaloPsaMcpTools {
     };
 
     [McpServerTool(ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Desktop stdio setup helper. Returns whether .env and OAuth are configured, if a HaloPSA session exists, the login URL, and next steps for the user. Call this when the user is installing or troubleshooting local MCP setup.")]
+    [Description("Desktop stdio setup helper. Returns whether settings and OAuth are configured, if a HaloPSA session exists, the login URL, and next steps for the user. Call this when the user is installing or troubleshooting local MCP setup.")]
     public static async Task<string> HalopsaSetup(
         AppConfig appConfig, ITokenStore tokenStore, CancellationToken cancellationToken = default) {
         var authenticated = await tokenStore.HasValidTokensAsync(cancellationToken).ConfigureAwait(false);

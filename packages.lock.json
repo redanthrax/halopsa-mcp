@@ -2,15 +2,6 @@
   "version": 1,
   "dependencies": {
     "net11.0": {
-      "DotNetEnv": {
-        "type": "Direct",
-        "requested": "[3.2.0, )",
-        "resolved": "3.2.0",
-        "contentHash": "2q+PD+aJcRW9QuRcIv4F8WbvEDxI6cwxzZJec2i45cBY4cAKCAoW4ZPkApJ7H82wr6Yfmxx/0kb1nLnRmZrGZA==",
-        "dependencies": {
-          "Superpower": "3.0.0"
-        }
-      },
       "Microsoft.AspNetCore.DataProtection.Extensions": {
         "type": "Direct",
         "requested": "[11.0.1, )",
@@ -255,11 +246,6 @@
         "type": "Transitive",
         "resolved": "0.55.0",
         "contentHash": "GIfgOvuF8MpU52bprhwtDEtx0gmVIGOepM8bw0lH/TSMD0rg1Xp+5Y53kPG8rFVdcpbNANlhDQ5mEVVPO3/2Tg=="
-      },
-      "Superpower": {
-        "type": "Transitive",
-        "resolved": "3.0.0",
-        "contentHash": "bjKbAYWePooCAvPxQq+3KnmcLfRggMyRoXmtBMlmCG71bdwBHrO6rmRJ2DRIodg5aztNcxeZXBUVWT+H+MZUhw=="
       },
       "System.IO.Hashing": {
         "type": "Transitive",
